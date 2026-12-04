@@ -54,7 +54,7 @@ class MarkdownParserTest {
             | Name | Example | Link |
             | :--- | :---: | ---: |
             | shell | `a | b` | [x](https://example.com/a_(b)) |
-            | escaped | a\\|b | value |
+            | escaped | a\|b | value |
             """.trimIndent(),
         )
         val table = blocks.filterIsInstance<MdBlock.Table>().single()

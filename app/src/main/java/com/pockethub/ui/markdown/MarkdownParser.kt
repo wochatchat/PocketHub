@@ -769,7 +769,7 @@ internal fun truncateOversized(markdown: String): String {
     val prefix = markdown.substring(0, cut)
     val open = openFenceAtEnd(prefix)
     val closure = open?.let { "\n${it.first.toString().repeat(it.second)}\n" } ?: ""
-    return prefix + closure + "\n*[Content too large — showing the first part]*"
+    return prefix + closure + "*[Content too large — showing the first part]*"
 }
 
 private fun openFenceAtEnd(markdown: String): Pair<Char, Int>? {
