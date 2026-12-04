@@ -8,25 +8,68 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import kotlin.math.roundToInt
 
+private val HTML_PRE_BLOCK = Regex(
+    "<pre\\b[^>]*>([\\s\\S]*?)</\\s*pre\\s*>",
+    setOf(RegexOption.IGNORE_CASE),
+)
+private val HTML_CODE_OPEN = Regex(
+    "<code\\b([^>]*)>",
+    RegexOption.IGNORE_CASE,
+)
+private val HTML_CODE_CLOSE = Regex("</\\s*code\\s*>", RegexOption.IGNORE_CASE)
+private val HTML_CODE_LANG = Regex(
+    "(?:language|lang|highlight-source)-([a-zA-Z0-9_+.#-]+)",
+    RegexOption.IGNORE_CASE,
+)
+
+/** Convert HTML code blocks before generic HTML cleanup can discard their structure. */
+private fun normalizeHtmlCodeBlocks(markdown: String): String = HTML_PRE_BLOCK.replace(markdown) { match ->
+    val raw = match.groupValues[1]
+    val open = HTML_CODE_OPEN.find(raw)
+    val lang = open?.groupValues?.getOrNull(1)?.let { HTML_CODE_LANG.find(it)?.groupValues?.getOrNull(1) }
+    val code = raw
+        .replace(HTML_CODE_OPEN, "")
+        .replace(HTML_CODE_CLOSE, "")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&amp;", "&")
+        .trim('\n', '\r')
+    val maxBackticks = Regex("`+").findAll(code).maxOfOrNull { it.value.length } ?: 0
+    val marker = "`".repeat((maxBackticks + 1).coerceAtLeast(3))
+    "\n$marker${lang ?: ""}\n$code\n$marker\n"
+}
+
+private fun String.removeYamlFrontMatter(): String {
+    if (!startsWith("---\n")) return this
+    val end = indexOf("\n---", startIndex = 4)
+    if (end < 0) return this
+    val after = end + 4
+    if (after < length && getOrNull(after) !in listOf('\n', '\r')) return this
+    return substring(after).trimStart('\n', '\r')
+}
+
 internal fun cleanMarkdown(markdown: String): String {
     // Normalize CRLF first so line-based parsing (headings, lists, tables)
     // doesn't trip over stray \r characters from Windows-edited READMEs.
     val normalized = markdown.replace("\r\n", "\n")
-    // Protect fenced code blocks — HTML cleaning / entity decoding must not
-    // rewrite code samples (a `<!-- -->` or `<b>` inside a fence is content).
-    // Backreference so an opening fence of N+ markers only closes at a run of
-    // the same length — nested triple-backtick fences inside quadruple fences
-    // (common in "how to write markdown" docs) stay protected as content.
+        .removeYamlFrontMatter()
+    // Shield existing fences before handling HTML <pre>. Then shield the
+    // fences generated for HTML code blocks as well. This two-pass shield is
+    // what keeps `<`, entities and HTML-looking examples byte-for-byte intact
+    // while still allowing ordinary README HTML around them to normalize.
     val fenceRegex = Regex("(`{3,})[\\s\\S]*?\\1|(~{3,})[\\s\\S]*?\\2")
-    val parts = mutableListOf<String>()
-    var last = 0
-    for (m in fenceRegex.findAll(normalized)) {
-        parts.add(cleanSegment(normalized.substring(last, m.range.first)))
-        parts.add(m.value)
-        last = m.range.last + 1
+    val protected = mutableListOf<String>()
+    fun shieldFences(input: String): String = fenceRegex.replace(input) {
+        val index = protected.size
+        protected += it.value
+        "\u0007$index\u0007"
     }
-    parts.add(cleanSegment(normalized.substring(last)))
-    return parts.joinToString("")
+    val shielded = shieldFences(normalizeHtmlCodeBlocks(shieldFences(normalized)))
+    var cleaned = cleanSegment(shielded)
+    protected.forEachIndexed { index, block ->
+        cleaned = cleaned.replace("\u0007$index\u0007", block)
+    }
+    return cleaned
 }
 
 private fun cleanSegment(markdown: String): String {
@@ -549,9 +592,9 @@ internal fun htmlTableToMarkdown(tableHtml: String): String {
         val cells = RX_TD.findAll(tr.groupValues[1]).toList()
         if (cells.isEmpty()) continue
         val rowAlign = mutableListOf<Int>()
-        val texts = cells.map { c ->
+        val texts = cells.flatMap { c ->
             val attrs = c.groupValues[2]
-            rowAlign.add(when {
+            val alignment = when {
                 RX_ALIGN_STYLE.find(attrs) != null -> when (RX_ALIGN_STYLE.find(attrs)!!.groupValues[1]) {
                     "center" -> 1; "right" -> 2; else -> 0
                 }
@@ -559,20 +602,26 @@ internal fun htmlTableToMarkdown(tableHtml: String): String {
                     "center" -> 1; "right" -> 2; else -> 0
                 }
                 else -> 0
-            })
+            }
+            val colspan = Regex("colspan\\s*=\\s*[\"']?(\\d+)", RegexOption.IGNORE_CASE)
+                .find(attrs)?.groupValues?.getOrNull(1)?.toIntOrNull()?.coerceIn(1, 20) ?: 1
             // Inline HTML → ready markdown FIRST (pass 1), then structural
             // tags are stripped below (pass 2). Markdown links/images produced
             // here are preserved verbatim by the tag strip. HTML cells
             // sometimes carry BLOCK-level markdown (### headings, - bullets) —
             // strip the markers so they don't leak as literal "###" inside
             // the cell.
-            convertCellInlineHtml(c.groupValues[3])
-            .replace(RX_TAG_STRIP, " ")
+            val text = convertCellInlineHtml(c.groupValues[3])
+                .replace(RX_TAG_STRIP, " ")
                 .replace(RX_CELL_HEADING, "")
                 .replace(RX_CELL_BULLET, "")
                 .replace(RX_WS, " ")
                 .trim()
                 .replace("|", "\\|")
+            repeat(colspan) {
+                rowAlign += alignment
+            }
+            List(colspan) { text }
         }
         // Header = a row built from <th> cells ONLY. Screenshot/logo grids
         // (<table><tr><td><img …) have no header at all — promoting their
@@ -651,14 +700,52 @@ internal fun looksLikeTableRow(line: String): Boolean {
 
 internal fun splitTableRow(line: String): List<String> {
     val raw = line.trim()
-    // GFM: a pipe inside a cell must be escaped as \| — hide it before
-    // splitting on |, restore afterwards. (Very common in code-sample tables.)
-    val masked = raw.replace("\\|", "\u0001")
-    val hasLeading = masked.startsWith("|")
-    val hasTrailing = masked.endsWith("|")
-    var cells = masked.split("|").map { it.trim().replace("\u0001", "|") }
-    if (hasLeading && cells.isNotEmpty()) cells = cells.drop(1)
-    if (hasTrailing && cells.isNotEmpty()) cells = cells.dropLast(1)
+    if (raw.isEmpty()) return emptyList()
+
+    // Split only on structural pipes. Real READMEs frequently put pipes in
+    // inline code, link destinations, shell snippets, and escaped cell text;
+    // a plain String.split("|") turns those into phantom columns.
+    val cells = mutableListOf<String>()
+    var start = 0
+    var codeTicks = 0
+    var parenDepth = 0
+    var escaped = false
+    var index = 0
+    while (index < raw.length) {
+        val c = raw[index]
+        if (escaped) {
+            escaped = false
+            index++
+            continue
+        }
+        if (c == '\\') {
+            escaped = true
+            index++
+            continue
+        }
+        if (c == '`') {
+            var end = index
+            while (end < raw.length && raw[end] == '`') end++
+            val run = end - index
+            codeTicks = if (codeTicks == 0) run else if (run == codeTicks) 0 else codeTicks
+            index = end
+            continue
+        }
+        if (codeTicks == 0) {
+            when (c) {
+                '(' -> parenDepth++
+                ')' -> if (parenDepth > 0) parenDepth--
+                '|' -> if (parenDepth == 0) {
+                    cells += raw.substring(start, index).trim().replace("\\|", "|")
+                    start = index + 1
+                }
+            }
+        }
+        index++
+    }
+    cells += raw.substring(start).trim().replace("\\|", "|")
+    if (raw.startsWith("|") && cells.isNotEmpty()) cells.removeAt(0)
+    if (raw.endsWith("|") && cells.isNotEmpty()) cells.removeAt(cells.lastIndex)
     return cells
 }
 
@@ -673,10 +760,33 @@ private const val MAX_MARKDOWN_CHARS = 200_000
  */
 internal fun truncateOversized(markdown: String): String {
     if (markdown.length <= MAX_MARKDOWN_CHARS) return markdown
-    // Cut at a line boundary so we don't split a construct mid-way.
-    val cut = markdown.lastIndexOf('\n', MAX_MARKDOWN_CHARS).takeIf { it > 0 }
+    // Cut at a line boundary so we don't split a construct mid-way. If the
+    // boundary is inside a fenced block, close that block first; otherwise
+    // every later line can be interpreted as code and the truncation marker is
+    // invisible. The marker itself is deliberately placed outside code.
+    var cut = markdown.lastIndexOf('\n', MAX_MARKDOWN_CHARS).takeIf { it > 0 }
         ?: MAX_MARKDOWN_CHARS
-    return markdown.substring(0, cut) + "\n\n<!-- truncated -->\n\n*[Content too large — showing the first part]*"
+    val prefix = markdown.substring(0, cut)
+    val open = openFenceAtEnd(prefix)
+    val closure = open?.let { "\n${it.first.toString().repeat(it.second)}\n" } ?: ""
+    return prefix + closure + "\n*[Content too large — showing the first part]*"
+}
+
+private fun openFenceAtEnd(markdown: String): Pair<Char, Int>? {
+    var active: Pair<Char, Int>? = null
+    for (line in markdown.lines()) {
+        val match = RX_FENCE_OPEN_LINE.find(line) ?: continue
+        val marker = match.groupValues[1]
+        val current = active
+        active = if (current == null) {
+            marker[0] to marker.length
+        } else if (marker[0] == current.first && marker.length >= current.second && match.groupValues[2].trim().isEmpty()) {
+            null
+        } else {
+            current
+        }
+    }
+    return active
 }
 
 internal fun parseMarkdown(src: String): List<MdBlock> = parseMarkdownInner(src, 0)

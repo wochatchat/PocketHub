@@ -31,5 +31,5 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Compile release
-        run: ./gradlew :app:assembleRelease --no-daemon
+      - name: Compile release and run unit tests
+        run: ./gradlew :app:assembleRelease :app:testDebugUnitTest --no-daemon
