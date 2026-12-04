@@ -61,7 +61,7 @@ class MarkdownParserTest {
         assertEquals(listOf("Name", "Example", "Link"), table.headers)
         assertEquals(listOf("shell", "`a | b`", "[x](https://example.com/a_(b))"), table.rows[0])
         assertEquals(listOf("escaped", "a|b", "value"), table.rows[1])
-        assertEquals(listOf(1, 1, 2), table.alignments)
+        assertEquals(listOf(0, 1, 2), table.alignments)
     }
 
     @Test
