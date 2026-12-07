@@ -52,6 +52,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pockethub.R
 import com.pockethub.data.remote.GitHubApi
+import com.pockethub.util.getCappedText
 import com.pockethub.util.userMessage
 import com.pockethub.ui.markdown.MarkdownText
 import com.pockethub.ui.components.Haptics
@@ -60,8 +61,12 @@ import android.util.Base64
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
 
 import androidx.compose.foundation.clickable
 
@@ -79,6 +84,7 @@ class FileViewerViewModel @Inject constructor(
     private val api: GitHubApi,
     private val json: kotlinx.serialization.json.Json,
     private val issueReporter: com.pockethub.data.reporting.IssueReporter,
+    @javax.inject.Named("publicOkHttp") private val publicOkHttp: OkHttpClient,
 ) : ViewModel() {
 
     data class State(
@@ -92,44 +98,57 @@ class FileViewerViewModel @Inject constructor(
 
     private val _state = MutableStateFlow(State())
     val state = _state.asStateFlow()
+    private var loadJob: kotlinx.coroutines.Job? = null
+    private var loadRequestId = 0
 
     fun load(owner: String, repo: String, path: String, ref: String?) {
-        val requested = "$owner/$repo@$ref::$path"
         if (_state.value.path == path && _state.value.ref == ref && _state.value.content != null) return
-        viewModelScope.launch {
+        loadJob?.cancel()
+        val requestId = ++loadRequestId
+        loadJob = viewModelScope.launch {
             _state.update { it.copy(path = path, ref = ref, isLoading = true, error = null, content = null) }
             try {
                 val element = api.getContents(owner, repo, path, ref)
                 val fetched = (element as? kotlinx.serialization.json.JsonObject)
                     ?.let { json.decodeFromJsonElement<GitHubApi.ContentEntry>(it) }
                 if (fetched == null) {
-                    _state.update { it.copy(isLoading = false, error = "Unexpected response") }
+                    if (requestId == loadRequestId) _state.update { it.copy(isLoading = false, error = "Unexpected response") }
                     return@launch
                 }
-                val decoded: String? = when {
-                    com.pockethub.util.FileTypes.isKnownBinary(fetched.path) -> null
-                    fetched.encoding == "base64" && fetched.content.isNotBlank() -> {
-                        try {
-                            Base64.decode(fetched.content.replace("\n", ""), Base64.DEFAULT)
-                                .toString(Charsets.UTF_8)
-                        } catch (_: Exception) { null }
-                    }
-                    fetched.encoding != "base64" && fetched.downloadUrl != null -> {
-                        // Large text file (>1MB): GitHub omits base64 — fetch raw.
-                        runCatching {
-                            val req = okhttp3.Request.Builder().url(fetched.downloadUrl!!).build()
-                            okhttp3.OkHttpClient().newCall(req).execute().use { resp ->
-                                if (!resp.isSuccessful) null else resp.body?.string()
+                val decoded: String? = withContext(Dispatchers.IO) {
+                    when {
+                        com.pockethub.util.FileTypes.isKnownBinary(fetched.path) -> null
+                        fetched.encoding == "base64" && fetched.content.isNotBlank() ->
+                            runCatching {
+                                Base64.decode(fetched.content.replace("\n", ""), Base64.DEFAULT)
+                                    .toString(Charsets.UTF_8)
+                            }.getOrNull()
+                        fetched.encoding != "base64" -> fetched.downloadUrl?.let { rawUrl ->
+                            try {
+                                val request = Request.Builder().url(rawUrl).build()
+                                publicOkHttp.getCappedText(request)
+                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                null
                             }
-                        }.getOrNull()
+                        }
+                        else -> null
                     }
-                    else -> null
                 }
-                val binary = decoded == null || com.pockethub.util.FileTypes.looksBinary(decoded)
+                val binary = decoded?.let { content ->
+                    withContext(Dispatchers.Default) {
+                        com.pockethub.util.FileTypes.looksBinary(content)
+                    }
+                } ?: true
+                if (requestId != loadRequestId) return@launch
                 _state.update {
                     it.copy(isLoading = false, content = if (binary) null else decoded, isBinary = binary)
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
+                if (requestId != loadRequestId) return@launch
                 issueReporter.reportError("FileViewer", "load", e)
                 _state.update { it.copy(isLoading = false, error = e.userMessage("Failed to load file")) }
             }

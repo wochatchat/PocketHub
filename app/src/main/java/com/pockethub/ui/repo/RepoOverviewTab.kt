@@ -265,12 +265,12 @@ internal fun OverviewTab(
                     }
 
                     // Homepage — clickable through the shared link handler.
-                    if (!data.homepage.isNullOrBlank()) {
+                    data.homepage?.takeIf { it.isNotBlank() }?.let { homepage ->
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .clip(MaterialTheme.shapes.small)
-                                .clickable { onLinkClick(data.homepage!!, com.pockethub.ui.markdown.LinkKind.EXTERNAL) }
+                                .clickable { onLinkClick(homepage, com.pockethub.ui.markdown.LinkKind.EXTERNAL) }
                                 .padding(horizontal = 2.dp, vertical = 2.dp),
                         ) {
                             Icon(
@@ -281,7 +281,7 @@ internal fun OverviewTab(
                             )
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                data.homepage!!,
+                                homepage,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.primary,
                                 maxLines = 1,

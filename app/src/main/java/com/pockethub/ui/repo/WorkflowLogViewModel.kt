@@ -60,6 +60,7 @@ private class JobLogUnavailable : Exception()
 class WorkflowLogViewModel @Inject constructor(
     private val api: GitHubApi,
     savedStateHandle: SavedStateHandle,
+    @javax.inject.Named("publicOkHttp") private val http: OkHttpClient,
 ) : ViewModel() {
 
     private val owner: String = savedStateHandle["owner"] ?: ""
@@ -68,11 +69,11 @@ class WorkflowLogViewModel @Inject constructor(
     val initialJobId: Long = savedStateHandle["jobId"] ?: 0L
 
     /**
-     * Bare client for the pre-signed blob URL. The DI client attaches a GitHub
-     * Bearer token to every host (AuthInterceptor) — Azure blob storage rejects
-     * signed URLs that carry a foreign Authorization header.
+     * The injected no-auth client is used for the pre-signed blob URL. The
+     * main DI client attaches a GitHub Bearer token to every host; Azure blob
+     * storage rejects that foreign Authorization header. Reusing the public
+     * client also keeps log polling on one connection pool.
      */
-    private val http = OkHttpClient()
 
     data class UiState(
         val jobs: List<GitHubApi.WorkflowJob> = emptyList(),

@@ -137,8 +137,11 @@ object NetworkModule {
     @javax.inject.Named("publicOkHttp")
     fun providePublicOkHttpClient(dns: okhttp3.Dns): OkHttpClient =
         OkHttpClient.Builder()
-            .followRedirects(false)
-            .followSslRedirects(false)
+            // Raw GitHub content and release assets commonly respond with a
+            // redirect. This client has no auth interceptor, so following it
+            // is safe and avoids a second manual request in file viewers.
+            .followRedirects(true)
+            .followSslRedirects(true)
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
             .writeTimeout(15, TimeUnit.SECONDS)

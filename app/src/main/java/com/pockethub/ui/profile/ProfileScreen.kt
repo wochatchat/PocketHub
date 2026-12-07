@@ -327,10 +327,10 @@ private fun ProfileHeader(user: User?, activeAccount: AccountEntity?) {
                 // layout stable instead of rendering two empty Text rows.
                 Text(stringResource(R.string.profile_loading), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (!user?.bio.isNullOrBlank()) {
+            user?.bio?.takeIf { it.isNotBlank() }?.let { bio ->
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    user!!.bio!!,
+                    bio,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 3,

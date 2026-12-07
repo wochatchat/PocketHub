@@ -502,10 +502,10 @@ private fun UserHeader(
                     )
                 }
             }
-            if (!user?.bio.isNullOrBlank()) {
+            user?.bio?.takeIf { it.isNotBlank() }?.let { bio ->
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    user!!.bio!!,
+                    bio,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 3,

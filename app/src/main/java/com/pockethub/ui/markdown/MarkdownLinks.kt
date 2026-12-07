@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 
 enum class LinkKind {
@@ -87,52 +88,57 @@ fun interface LinkResolver {
     operator fun invoke(ref: String): String?
 }
 
+private val ISSUE_NUMBER_REGEX = Regex("\\d+")
+private val GITHUB_USER_REGEX = Regex("^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$")
+private val DOCUMENT_EXTENSION_REGEX = Regex("\\.(md|markdown|txt|rst|adoc)$", RegexOption.IGNORE_CASE)
+private val RELATIVE_PATH_REGEX = Regex("^(?:\\.{0,2}/)?[A-Za-z0-9_./\\-]+$")
+private val REPOSITORY_REFERENCE_REGEX = Regex("^([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)(?:#(\\d+))?$")
+private val COMMIT_SHA_REGEX = Regex("^[0-9a-f]{40}$")
+
 @Composable
-internal fun rememberLinkResolver(repoContext: String?): LinkResolver = LinkResolver { ref ->
-    val raw = ref.trim()
-    if (raw.isEmpty()) return@LinkResolver null
-    if (raw.startsWith("http://") || raw.startsWith("https://")) return@LinkResolver raw
-    if (raw.startsWith("mailto:")) return@LinkResolver raw
-    val gh = "https://github.com"
-    if (raw.startsWith("#")) {
-        val num = raw.removePrefix("#").trim()
-        if (repoContext != null && num.matches(Regex("\\d+"))) return@LinkResolver "$gh/$repoContext/issues/$num"
-        return@LinkResolver null
-    }
-    if (raw.startsWith("@")) {
-        val user = raw.removePrefix("@")
-        if (user.matches(Regex("^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$"))) return@LinkResolver "$gh/$user"
-        return@LinkResolver null
-    }
-    // Treat the URL as relative to repo if it starts with `/` or `./` or `../`
-    if ((raw.startsWith("/") || raw.startsWith("./") || raw.startsWith("../")) && repoContext != null) {
-        return@LinkResolver "$gh/$repoContext/${raw.removePrefix("./")}"
-    }
-    // Relative doc/file links without a ./ prefix: `README_zh-CN.md`,
-    // `docs/faq.md`. The old owner/repo regex mis-parsed `docs/faq.md` as
-    // repo "faq.md" of owner "docs". Disambiguate by document extension and
-    // segment count: exactly one slash without a doc extension is a repo
-    // slug ("owner/repo", incl. dotted names like "mrdoob/three.js").
-    val lastSegment = raw.substringAfterLast('/')
-    val docExt = Regex("\\.(md|markdown|txt|rst|adoc)$", RegexOption.IGNORE_CASE)
-    if (repoContext != null && !raw.contains(':') && !raw.startsWith("#") && !raw.startsWith("@") &&
-        raw.matches(Regex("^(?:\\.{0,2}/)?[A-Za-z0-9_./\\-]+$"))
-    ) {
-        val slashCount = raw.count { it == '/' }
-        val isFile = (slashCount <= 1 && docExt.containsMatchIn(lastSegment)) || slashCount >= 2
-        if (isFile) {
+internal fun rememberLinkResolver(repoContext: String?): LinkResolver = remember(repoContext) {
+    LinkResolver { ref ->
+        val raw = ref.trim()
+        if (raw.isEmpty()) return@LinkResolver null
+        if (raw.startsWith("http://") || raw.startsWith("https://")) return@LinkResolver raw
+        if (raw.startsWith("mailto:")) return@LinkResolver raw
+        val gh = "https://github.com"
+        if (raw.startsWith("#")) {
+            val num = raw.removePrefix("#").trim()
+            if (repoContext != null && ISSUE_NUMBER_REGEX.matches(num)) {
+                return@LinkResolver "$gh/$repoContext/issues/$num"
+            }
+            return@LinkResolver null
+        }
+        if (raw.startsWith("@")) {
+            val user = raw.removePrefix("@")
+            if (GITHUB_USER_REGEX.matches(user)) return@LinkResolver "$gh/$user"
+            return@LinkResolver null
+        }
+        // Treat the URL as relative to repo if it starts with `/` or `./` or `../`.
+        if ((raw.startsWith("/") || raw.startsWith("./") || raw.startsWith("../")) && repoContext != null) {
             return@LinkResolver "$gh/$repoContext/${raw.removePrefix("./")}"
         }
+        // Relative doc/file links without a ./ prefix: `README_zh-CN.md`,
+        // `docs/faq.md`. Disambiguate them from owner/repo references.
+        val lastSegment = raw.substringAfterLast('/')
+        if (repoContext != null && !raw.contains(':') &&
+            RELATIVE_PATH_REGEX.matches(raw)
+        ) {
+            val slashCount = raw.count { it == '/' }
+            val isFile = (slashCount <= 1 && DOCUMENT_EXTENSION_REGEX.containsMatchIn(lastSegment)) || slashCount >= 2
+            if (isFile) return@LinkResolver "$gh/$repoContext/${raw.removePrefix("./")}"
+        }
+        val repoIssue = REPOSITORY_REFERENCE_REGEX.matchEntire(raw)
+        if (repoIssue != null) {
+            val (owner, name, num) = repoIssue.destructured
+            return@LinkResolver if (num.isNotEmpty()) "$gh/$owner/$name/issues/$num" else "$gh/$owner/$name"
+        }
+        if (COMMIT_SHA_REGEX.matches(raw) && repoContext != null) {
+            return@LinkResolver "$gh/$repoContext/commit/$raw"
+        }
+        null
     }
-    val repoIssue = Regex("^([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)(?:#(\\d+))?$").matchEntire(raw)
-    if (repoIssue != null) {
-        val (owner, name, num) = repoIssue.destructured
-        return@LinkResolver if (num.isNotEmpty()) "$gh/$owner/$name/issues/$num" else "$gh/$owner/$name"
-    }
-    if (raw.matches(Regex("^[0-9a-f]{40}$")) && repoContext != null) {
-        return@LinkResolver "$gh/$repoContext/commit/$raw"
-    }
-    null
 }
 
 // ── Image resolver ───────────────────────────────────────────────────
@@ -148,22 +154,27 @@ fun interface ImageResolver {
     operator fun invoke(src: String): String
 }
 
+private val PARENT_PATH_REGEX = Regex("(?:\\.\\./)+")
+
 @Composable
-internal fun rememberImageResolver(repoContext: String?, defaultBranch: String?): ImageResolver = ImageResolver { src ->
-    val raw = src.trim()
-    if (raw.isEmpty()) return@ImageResolver raw
-    if (raw.startsWith("http://") || raw.startsWith("https://")) return@ImageResolver raw
-    if (raw.startsWith("//")) return@ImageResolver "https:$raw"
-    if (raw.startsWith("data:")) return@ImageResolver raw
-    if (repoContext.isNullOrBlank()) return@ImageResolver raw
-    val parts = repoContext.split("/")
-    val owner = parts.getOrNull(0)
-    val repo = parts.getOrNull(1)
-    if (owner.isNullOrBlank() || repo.isNullOrBlank()) return@ImageResolver raw
-    val branch = defaultBranch?.ifBlank { null } ?: "main"
-    val path = raw.removePrefix("./").removePrefix("/").replace(Regex("(?:\\.\\./)+"), "")
-    "https://raw.githubusercontent.com/$owner/$repo/$branch/$path"
-}
+internal fun rememberImageResolver(repoContext: String?, defaultBranch: String?): ImageResolver =
+    remember(repoContext, defaultBranch) {
+        ImageResolver { src ->
+            val raw = src.trim()
+            if (raw.isEmpty()) return@ImageResolver raw
+            if (raw.startsWith("http://") || raw.startsWith("https://")) return@ImageResolver raw
+            if (raw.startsWith("//")) return@ImageResolver "https:$raw"
+            if (raw.startsWith("data:")) return@ImageResolver raw
+            if (repoContext.isNullOrBlank()) return@ImageResolver raw
+            val parts = repoContext.split("/")
+            val owner = parts.getOrNull(0)
+            val repo = parts.getOrNull(1)
+            if (owner.isNullOrBlank() || repo.isNullOrBlank()) return@ImageResolver raw
+            val branch = defaultBranch?.ifBlank { null } ?: "main"
+            val path = raw.removePrefix("./").removePrefix("/").replace(PARENT_PATH_REGEX, "")
+            "https://raw.githubusercontent.com/$owner/$repo/$branch/$path"
+        }
+    }
 
 /**
  * GitHub avatar hosts: profile avatars / identicons render at the small wall

@@ -37,9 +37,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -67,6 +69,8 @@ import androidx.compose.ui.unit.dp
  * PocketHub motion tokens. One place to keep every animation consistent:
  * springs for interactions (press / selection), tweens for entrances.
  */
+private val LocalSkeletonShift = staticCompositionLocalOf<androidx.compose.runtime.State<Float>?> { null }
+
 object Motion {
     /** Interactive press / toggle springs — snappy with a slight bounce. */
     fun press() = spring<Float>(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow)
@@ -214,7 +218,7 @@ fun StaggeredAppear(
         androidx.compose.foundation.layout.Box(modifier) { content() }
         return
     }
-    var visible by remember { mutableStateOf(false) }
+    var visible by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) { visible = true }
     val delay = (index * Motion.STAGGER_STEP_MS).coerceAtMost(Motion.MAX_STAGGER_MS)
     AnimatedVisibility(
@@ -236,16 +240,20 @@ fun SkeletonBox(
     cornerRadius: Dp = 10.dp,
     shape: Shape? = null,
 ) {
-    val transition = rememberInfiniteTransition(label = "skeleton")
-    val shift by transition.animateFloat(
-        initialValue = -1f,
-        targetValue = 2f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1100, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "skeleton_shift",
-    )
+    val sharedShift = LocalSkeletonShift.current
+    val fallbackTransition = if (sharedShift == null) {
+        val transition = rememberInfiniteTransition(label = "skeleton")
+        transition.animateFloat(
+            initialValue = -1f,
+            targetValue = 2f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1100, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "skeleton_shift",
+        )
+    } else null
+    val shift = sharedShift?.value ?: fallbackTransition!!.value
     val base = MaterialTheme.colorScheme.surfaceVariant
     val highlight = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
     val shapeOrDefault = shape ?: RoundedCornerShape(cornerRadius)
@@ -291,13 +299,25 @@ fun SkeletonList(
     horizontalPadding: Dp = 16.dp,
     spacing: Dp = 8.dp,
 ) {
-    Column(
-        modifier
-            .fillMaxWidth()
-            .padding(top = topPadding, start = horizontalPadding, end = horizontalPadding),
-        verticalArrangement = Arrangement.spacedBy(spacing),
-    ) {
-        repeat(rows) { SkeletonCardRow() }
+    val transition = rememberInfiniteTransition(label = "skeleton_list")
+    val shift = transition.animateFloat(
+        initialValue = -1f,
+        targetValue = 2f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1100, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "skeleton_list_shift",
+    )
+    CompositionLocalProvider(LocalSkeletonShift provides shift) {
+        Column(
+            modifier
+                .fillMaxWidth()
+                .padding(top = topPadding, start = horizontalPadding, end = horizontalPadding),
+            verticalArrangement = Arrangement.spacedBy(spacing),
+        ) {
+            repeat(rows) { SkeletonCardRow() }
+        }
     }
 }
 
