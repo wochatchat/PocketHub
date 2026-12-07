@@ -353,7 +353,7 @@ class CodeBrowserViewModel @Inject constructor(
         if (cached.isNotEmpty()) {
             _state.update { it.copy(lastCommits = it.lastCommits + cached) }
         }
-        val toFetch = entries.filter { cacheKey(it.path) !in commitCache }
+        val toFetch = entries.filter { !commitCache.containsKey(cacheKey(it.path)) }
             // Cap protects the API rate limit on huge directories. Cached entries
             // are excluded first, so re-visiting a directory costs nothing and the
             // timestamps eventually cover the whole list across visits.
