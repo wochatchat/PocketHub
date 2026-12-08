@@ -137,9 +137,10 @@ class NotificationsViewModel @Inject constructor(
                     _unreadCount.value = visible.size
                     hasLoadedUnread = true
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 issueReporter.reportError("Notifications", "load", e)
-                if (e is kotlinx.coroutines.CancellationException) throw e
                 if (requestId != loadRequestId) return@launch
                 _error.update { e.userMessage("Failed to load notifications") }
             } finally {
@@ -181,6 +182,8 @@ class NotificationsViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 api.markNotificationRead(threadId)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 issueReporter.reportError("Notifications", "markRead", e)
                 _notifications.value = before
@@ -207,6 +210,8 @@ class NotificationsViewModel @Inject constructor(
             try {
                 api.unsubscribeThread(threadId)
                 _actionMessage.update { "Unsubscribed from this thread" }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 issueReporter.reportError("Notifications", "unsubscribe", e)
                 // Unsubscribe failed — restore the thread so the user can retry.
@@ -227,6 +232,8 @@ class NotificationsViewModel @Inject constructor(
                 _unreadCount.value = 0
                 // Reload from cache so the local state reflects the server truth.
                 load(all = currentTab.value == NotifTab.ALL)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 issueReporter.reportError("Notifications", "markAllRead", e)
                 // Server still says some are unread; reload rather than pretend it worked.
