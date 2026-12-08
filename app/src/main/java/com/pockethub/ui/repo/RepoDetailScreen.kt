@@ -181,12 +181,12 @@ fun RepoDetailScreen(
             }
         }
     }
-    // When the Code tab changes branch, mirror it to the workflows tab so the
-    // workflow run list & dispatch dialog follow the current branch automatically.
-    // CodeBrowserViewModel itself doesn't need resetting here — its ref is scoped
-    // to the repo and gets cleared on navigation via the Compose nav graph.
-    LaunchedEffect(owner, repo, codeBrowserRef) {
-        if (repoData != null) vm.onBranchChanged(owner, repo, codeBrowserRef)
+    // Only an explicitly selected Code-tab ref is a branch change. The null ref
+    // means "use the repository default"; using the fallback defaultBranch here
+    // would cancel the initial README request and fetch the same content twice.
+    LaunchedEffect(owner, repo, codeBrowserState.ref) {
+        val selectedRef = codeBrowserState.ref ?: return@LaunchedEffect
+        if (repoData != null) vm.onBranchChanged(owner, repo, selectedRef)
     }
     // Load secondary data when its tab becomes visible. Starting every tab's
     // request during the overview launch made the first frame compete with
@@ -202,7 +202,7 @@ fun RepoDetailScreen(
             vm.loadWorkflowRuns(owner, repo)
             // Chip-row sources: workflow definitions + branch names. Loaded
             // lazily on first tab visit; a no-op when already present.
-            if (workflows.isEmpty()) vm.loadWorkflows(owner, repo)
+            if (workflows.isEmpty()) vm.loadWorkflows(owner, repo, codeBrowserRef)
             if (branches.isEmpty()) vm.loadBranches(owner, repo)
         }
     }

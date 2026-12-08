@@ -33,7 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -67,12 +67,12 @@ fun ReposScreen(
     onTabChanged: (ReposTab) -> Unit = {},
     vm: ReposViewModel = hiltViewModel(),
 ) {
-    val repos by vm.repos.collectAsState()
-    val isLoading by vm.isLoading.collectAsState()
-    val isRefreshing by vm.isRefreshing.collectAsState()
-    val error by vm.error.collectAsState()
-    val tab by vm.currentTab.collectAsState()
-    val filter by vm.currentFilter.collectAsState()
+    val repos by vm.repos.collectAsStateWithLifecycle()
+    val isLoading by vm.isLoading.collectAsStateWithLifecycle()
+    val isRefreshing by vm.isRefreshing.collectAsStateWithLifecycle()
+    val error by vm.error.collectAsStateWithLifecycle()
+    val tab by vm.currentTab.collectAsStateWithLifecycle()
+    val filter by vm.currentFilter.collectAsStateWithLifecycle()
     val listState = com.pockethub.ui.components.rememberRestorableGridState(contentReady = repos.isNotEmpty())
 
     // Re-entry reload plus one-shot tab request from the profile stats. Unit is

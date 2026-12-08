@@ -30,7 +30,7 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -76,16 +76,16 @@ fun SearchScreen(
         // Request focus for the search TextField
         focusRequester.requestFocus()
     }
-    val query by vm.query.collectAsState()
-    val tab by vm.currentTab.collectAsState()
-    val repos by vm.repos.collectAsState()
-    val users by vm.users.collectAsState()
-    val code by vm.code.collectAsState()
-    val issues by vm.issues.collectAsState()
-    val isLoading by vm.isLoading.collectAsState()
-    val isLoadingMore by vm.isLoadingMore.collectAsState()
-    val error by vm.error.collectAsState()
-    val searchedQuery by vm.searchedQuery.collectAsState()
+    val query by vm.query.collectAsStateWithLifecycle()
+    val tab by vm.currentTab.collectAsStateWithLifecycle()
+    val repos by vm.repos.collectAsStateWithLifecycle()
+    val users by vm.users.collectAsStateWithLifecycle()
+    val code by vm.code.collectAsStateWithLifecycle()
+    val issues by vm.issues.collectAsStateWithLifecycle()
+    val isLoading by vm.isLoading.collectAsStateWithLifecycle()
+    val isLoadingMore by vm.isLoadingMore.collectAsStateWithLifecycle()
+    val error by vm.error.collectAsStateWithLifecycle()
+    val searchedQuery by vm.searchedQuery.collectAsStateWithLifecycle()
 
     val listState = com.pockethub.ui.components.rememberRestorableListState(
         contentReady = repos.isNotEmpty() || users.isNotEmpty() || issues.isNotEmpty(),

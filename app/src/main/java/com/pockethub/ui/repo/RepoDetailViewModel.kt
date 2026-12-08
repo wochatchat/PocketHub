@@ -282,10 +282,26 @@ class RepoDetailViewModel @Inject constructor(
     var currentTab = MutableStateFlow(RepoTab.OVERVIEW)
     internal var loadedOwner: String? = null
     internal var loadedRepo: String? = null
+    private var repoLoadJob: Job? = null
+    private var repoLoadRequestId = 0
 
     fun loadRepo(owner: String, repo: String, force: Boolean = false): Job? {
-        if (!force && loadedOwner == owner && loadedRepo == repo && _repo.value != null) return null
+        val repoChanged = loadedOwner != owner || loadedRepo != repo
+        if (!force && !repoChanged && _repo.value != null) return null
         loadedOwner = owner; loadedRepo = repo
+        if (repoChanged) {
+            // A fast repo switch must invalidate the previous README response
+            // before the new load coroutine gets a chance to start.
+            readmeJob?.cancel()
+            readmeRequestId++
+            readmeRequestKey = null
+            _repo.value = null
+            _readme.value = null
+            _readmeMissing.value = false
+            _translatedReadme.value = null
+            _showTranslated.value = false
+            readmeRef = null
+        }
         // Reset workflow branch when switching repos — the previous repo's branch
         // has no meaning here. Branches list also gets cleared so the dialog
         // doesn't show stale selections from a different repo.
@@ -295,11 +311,17 @@ class RepoDetailViewModel @Inject constructor(
         _workflowFilterId.update { null }
         _workflowFilterBranch.update { null }
         _currentSlug = "$owner/$repo"
-        return viewModelScope.launch {
+        repoLoadJob?.cancel()
+        val requestId = ++repoLoadRequestId
+        val job = viewModelScope.launch {
             _isLoading.update { true }
             _error.update { null }
             try {
                 if (force) {
+                    // Invalidate both the cache entry and any in-flight README
+                    // request so a pull-to-refresh cannot reuse stale work.
+                    readmeJob?.cancel()
+                    readmeRequestId++
                     cache.invalidateRepo(owner, repo)
                     _repo.value = null
                     _readme.value = null
@@ -309,8 +331,10 @@ class RepoDetailViewModel @Inject constructor(
                 // parallel instead of sequencing it after getRepository +
                 // history write, which cost an extra round trip before the
                 // overview tab had anything to render (blank-readme complaint).
-                loadReadme(owner, repo)
-                _repo.update { cache.getRepository(owner, repo) }
+                loadReadme(owner, repo, force = force)
+                val loadedRepository = cache.getRepository(owner, repo)
+                if (requestId != repoLoadRequestId) return@launch
+                _repo.value = loadedRepository
                 _repo.value?.let { r ->
                     history.recordVisit(
                         owner,
@@ -329,13 +353,19 @@ class RepoDetailViewModel @Inject constructor(
                 }
                 checkStar(owner, repo)
                 checkWatch(owner, repo)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
-                issueReporter.reportError("RepoDetail", "loadRepo", e)
-                _error.update { e.userMessage("Failed to load repo") }
+                if (requestId == repoLoadRequestId) {
+                    issueReporter.reportError("RepoDetail", "loadRepo", e)
+                    _error.update { e.userMessage("Failed to load repo") }
+                }
             } finally {
-                _isLoading.update { false }
+                if (requestId == repoLoadRequestId) _isLoading.update { false }
             }
         }
+        repoLoadJob = job
+        return job
     }
 
     /** Force-refresh the visible repository tab and its related data. */
@@ -376,38 +406,55 @@ class RepoDetailViewModel @Inject constructor(
     internal val _commitsRefreshTick = MutableStateFlow(0)
     val commitsRefreshTick: StateFlow<Int> = _commitsRefreshTick.asStateFlow()
 
-    /** Branch the current README was loaded for — used to skip redundant reloads. */
+    /** Branch the current README was loaded for — null means the repository default. */
     internal var readmeRef: String? = null
+    private var readmeJob: Job? = null
+    private var readmeRequestKey: String? = null
+    private var readmeRequestId = 0
 
     private val _isLoadingReadme = MutableStateFlow(false)
     /** True while a README fetch is in flight — overview shows a skeleton instead of blank space. */
     val isLoadingReadme: StateFlow<Boolean> = _isLoadingReadme.asStateFlow()
 
-    fun loadReadme(owner: String, repo: String, ref: String? = null): Job = viewModelScope.launch {
-        _isLoadingReadme.update { true }
-        try {
-            val resp = cache.getReadme(owner, repo, ref = ref)
-            val markdown = if (resp.encoding == "base64" && resp.content.isNotBlank()) {
-                decodeBase64(resp.content)
-            } else {
-                resp.content
+    fun loadReadme(owner: String, repo: String, ref: String? = null, force: Boolean = false): Job {
+        val key = "$owner/$repo@${ref.orEmpty()}"
+        if (!force && readmeRequestKey == key && readmeJob?.isActive == true) return readmeJob!!
+        readmeJob?.cancel()
+        val requestId = ++readmeRequestId
+        readmeRequestKey = key
+        val job = viewModelScope.launch {
+            _isLoadingReadme.update { true }
+            try {
+                val resp = cache.getReadme(owner, repo, ref = ref)
+                if (requestId != readmeRequestId) return@launch
+                val markdown = if (resp.encoding == "base64" && resp.content.isNotBlank()) {
+                    decodeBase64(resp.content)
+                } else {
+                    resp.content
+                }
+                // GitHub renders .rst/.adoc server-side but the API returns raw
+                // source — convert the RST subset to markdown so directives don't
+                // render as literal text (obs-studio's `.. image::` wall).
+                val converted = if (isRstReadme(resp.name)) rstToMarkdown(markdown) else markdown
+                _readme.update { converted }
+                _readmeMissing.update { converted.isNullOrBlank() }
+                readmeRef = ref
+                // Settings enabled a target language → translate the freshly loaded
+                // README automatically so the 译文 state matches the user's choice.
+                maybeAutoTranslate()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (requestId == readmeRequestId) {
+                    _readme.update { null }
+                    _readmeMissing.update { true }
+                }
+            } finally {
+                if (requestId == readmeRequestId) _isLoadingReadme.update { false }
             }
-            // GitHub renders .rst/.adoc server-side but the API returns raw
-            // source — convert the RST subset to markdown so directives don't
-            // render as literal text (obs-studio's `.. image::` wall).
-            val converted = if (isRstReadme(resp.name)) rstToMarkdown(markdown) else markdown
-            _readme.update { converted }
-            _readmeMissing.update { converted.isNullOrBlank() }
-            readmeRef = ref
-            // Settings enabled a target language → translate the freshly loaded
-            // README automatically so the 译文 state matches the user's choice.
-            maybeAutoTranslate()
-        } catch (_: Exception) {
-            _readme.update { null }
-            _readmeMissing.update { true }
-        } finally {
-            _isLoadingReadme.update { false }
         }
+        readmeJob = job
+        return job
     }
 
     /**
@@ -418,13 +465,19 @@ class RepoDetailViewModel @Inject constructor(
      * list and dispatch dialog follow the current Code tab branch automatically.
      */
     fun onBranchChanged(owner: String, repo: String, ref: String?) {
-        if (readmeRef == ref && _readme.value != null) return
-        _translatedReadme.update { null }
-        _showTranslated.update { false }
-        loadReadme(owner, repo, ref)
+        // CodeBrowserViewModel stores an explicit default-branch selection, while
+        // the initial README request uses null to mean the same default. Normalize
+        // both values so selecting the default branch does not fetch README twice.
+        val defaultBranch = _repo.value?.defaultBranch
+        val readmeRef = ref?.takeUnless { it == defaultBranch }
+        if (this.readmeRef != readmeRef || _readme.value == null) {
+            _translatedReadme.update { null }
+            _showTranslated.update { false }
+            loadReadme(owner, repo, readmeRef)
+        }
         // Mirror to workflows tab so the workflow run list & dispatch dialog follow
         // the current Code tab branch automatically.
-        val branch = ref ?: _repo.value?.defaultBranch
+        val branch = ref ?: defaultBranch
         if (branch != null && branch != _workflowBranch.value) {
             _workflowBranch.update { branch }
             loadWorkflows(owner, repo, branch)

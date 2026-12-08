@@ -49,6 +49,10 @@ class NotificationsViewModel @Inject constructor(
     private val _notifications = MutableStateFlow<List<GitHubNotification>>(emptyList())
     val notifications: StateFlow<List<GitHubNotification>> = _notifications
 
+    /** Badge data is kept separate so the home shell does not observe the full list. */
+    private val _unreadCount = MutableStateFlow(0)
+    val unreadCount: StateFlow<Int> = _unreadCount.asStateFlow()
+
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
@@ -62,18 +66,57 @@ class NotificationsViewModel @Inject constructor(
     var reasonFilter = MutableStateFlow(ReasonFilter.ALL)
 
     private var loadJob: Job? = null
+    private var unreadCountJob: Job? = null
     private var loadRequestId = 0
+    private var hasLoadedUnread = false
+    private var knownUnreadIds: Set<String> = emptySet()
+    private var loadedTab: NotifTab? = null
+    private var loadingTab: NotifTab? = null
 
-    init { load() }
+    /** Called by the notification screen; load its visible tab only when needed. */
+    fun loadIfNeeded() {
+        val tab = currentTab.value
+        if (loadedTab == tab || (loadJob?.isActive == true && loadingTab == tab)) return
+        load()
+    }
+
+    /** Called by the home/profile badge without forcing the full list onto the UI. */
+    fun loadUnreadCountIfNeeded() {
+        if (!hasLoadedUnread) loadUnreadCount()
+    }
+
+    private fun loadUnreadCount() {
+        if (hasLoadedUnread || unreadCountJob?.isActive == true) return
+        unreadCountJob = viewModelScope.launch {
+            try {
+                val result = cache.getNotifications(perPage = 80, all = false, participating = false)
+                val unread = result.filter { it.isEffectivelyUnread() }
+                knownUnreadIds = unread.mapTo(mutableSetOf()) { it.id }
+                _unreadCount.value = unread.size
+                hasLoadedUnread = true
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                issueReporter.reportError("Notifications", "loadUnreadCount", e)
+            }
+        }
+    }
 
     fun load(all: Boolean? = null) {
         val tab = currentTab.value
         val showAll = all ?: (tab == NotifTab.ALL)
+        // A full unread-list request supersedes the lightweight badge request;
+        // keeping both alive would waste one network slot and race the count.
+        if (tab == NotifTab.UNREAD) {
+            unreadCountJob?.cancel()
+            unreadCountJob = null
+        }
         // Cancel any in-flight load: a slow older response (e.g. from a previous
         // tab) must never land after a newer one, otherwise the spinner is
         // cleared by stale data or the list shows the wrong tab's content.
         loadJob?.cancel()
         val requestId = ++loadRequestId
+        loadingTab = tab
         loadJob = viewModelScope.launch {
             _isLoading.update { true }
             _error.update { null }
@@ -84,8 +127,15 @@ class NotificationsViewModel @Inject constructor(
                 // UNREAD tab falls back to the all=false list and filters to effectively
                 // unread threads client-side; PARTICIPATING / ALL show the server list
                 // as-is (they were already scoped server-side).
-                _notifications.update {
-                    if (tab == NotifTab.UNREAD) result.filter { it.isEffectivelyUnread() } else result
+                val visible = if (tab == NotifTab.UNREAD) result.filter { it.isEffectivelyUnread() } else result
+                _notifications.value = visible
+                loadedTab = tab
+                // Keep the badge based on the server's unread view even when the
+                // user is browsing another notification tab.
+                if (tab == NotifTab.UNREAD) {
+                    knownUnreadIds = visible.mapTo(mutableSetOf()) { it.id }
+                    _unreadCount.value = visible.size
+                    hasLoadedUnread = true
                 }
             } catch (e: Exception) {
                 issueReporter.reportError("Notifications", "load", e)
@@ -93,7 +143,10 @@ class NotificationsViewModel @Inject constructor(
                 if (requestId != loadRequestId) return@launch
                 _error.update { e.userMessage("Failed to load notifications") }
             } finally {
-                if (requestId == loadRequestId) _isLoading.update { false }
+                if (requestId == loadRequestId) {
+                    loadingTab = null
+                    _isLoading.update { false }
+                }
             }
         }
     }
@@ -116,6 +169,11 @@ class NotificationsViewModel @Inject constructor(
         // doesn't leave the local list showing the thread as read while GitHub still
         // has it as unread (the next refresh would revert it and confuse the user).
         val before = _notifications.value
+        val wasCountedUnread = hasLoadedUnread && threadId in knownUnreadIds
+        if (wasCountedUnread) {
+            knownUnreadIds = knownUnreadIds - threadId
+            _unreadCount.update { (it - 1).coerceAtLeast(0) }
+        }
         _notifications.update { list ->
             list.map { if (it.id == threadId) it.copy(unread = false) else it }
                 .filter { currentTab.value != NotifTab.UNREAD || it.unread }
@@ -126,6 +184,10 @@ class NotificationsViewModel @Inject constructor(
             } catch (e: Exception) {
                 issueReporter.reportError("Notifications", "markRead", e)
                 _notifications.value = before
+                if (wasCountedUnread) {
+                    knownUnreadIds = knownUnreadIds + threadId
+                    _unreadCount.update { it + 1 }
+                }
                 _error.update { e.userMessage("Failed to mark read") }
             }
         }
@@ -135,6 +197,11 @@ class NotificationsViewModel @Inject constructor(
         // Optimistic local hide — same pattern as markRead, but also pull the thread
         // out of the list entirely so the user sees it disappear immediately.
         val before = _notifications.value
+        val wasCountedUnread = hasLoadedUnread && threadId in knownUnreadIds
+        if (wasCountedUnread) {
+            knownUnreadIds = knownUnreadIds - threadId
+            _unreadCount.update { (it - 1).coerceAtLeast(0) }
+        }
         _notifications.update { list -> list.filter { it.id != threadId } }
         viewModelScope.launch {
             try {
@@ -144,6 +211,10 @@ class NotificationsViewModel @Inject constructor(
                 issueReporter.reportError("Notifications", "unsubscribe", e)
                 // Unsubscribe failed — restore the thread so the user can retry.
                 _notifications.value = before
+                if (wasCountedUnread) {
+                    knownUnreadIds = knownUnreadIds + threadId
+                    _unreadCount.update { it + 1 }
+                }
                 _actionMessage.update { e.userMessage("Failed to unsubscribe") }
             }
         }
@@ -153,11 +224,13 @@ class NotificationsViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 api.markAllNotificationsRead()
+                _unreadCount.value = 0
                 // Reload from cache so the local state reflects the server truth.
                 load(all = currentTab.value == NotifTab.ALL)
             } catch (e: Exception) {
                 issueReporter.reportError("Notifications", "markAllRead", e)
                 // Server still says some are unread; reload rather than pretend it worked.
+                hasLoadedUnread = false
                 load(all = currentTab.value == NotifTab.ALL)
                 _error.update { e.userMessage("Failed to mark all as read") }
             }

@@ -30,6 +30,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.navigation.navDeepLink
 import com.pockethub.ui.auth.LoginScreen
+import com.pockethub.ui.notifications.NotificationsViewModel
 import com.pockethub.ui.repo.RepoDetailScreen
 import com.pockethub.ui.repos.ReposTab
 import com.pockethub.ui.settings.SettingsScreen
@@ -309,8 +310,14 @@ fun PocketHubApp(
                     Routes.NOTIFICATIONS,
                     deepLinks = listOf(navDeepLink { uriPattern = Routes.DEEP_LINK_NOTIFICATIONS }),
                 ) {
+                    // Keep the badge and notification actions on the HOME shell
+                    // in sync with the full notification screen. The home entry
+                    // exists for both normal navigation and signed-in deep links.
+                    val homeEntry = remember(navController) { navController.getBackStackEntry(Routes.HOME) }
+                    val notificationsVm: NotificationsViewModel = hiltViewModel(homeEntry)
                     com.pockethub.ui.notifications.NotificationsScreen(
                         modifier = Modifier.fillMaxSize(),
+                        vm = notificationsVm,
                         onNavigateToRepo = { owner, repo -> navController.navigate(Routes.repoDetail(owner, repo)) },
                         onNavigateToIssue = { o, r, n -> navController.navigate(Routes.issueDetail(o, r, n)) },
                         onNavigateToPR = { o, r, n -> navController.navigate(Routes.prDetail(o, r, n)) },

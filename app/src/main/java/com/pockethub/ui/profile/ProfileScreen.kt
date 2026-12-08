@@ -58,7 +58,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -94,32 +94,32 @@ fun ProfileScreen(
     showTopBar: Boolean = true,
     vm: ProfileViewModel = hiltViewModel(),
 ) {
-    val user by vm.user.collectAsState()
-    val isRefreshing by vm.isLoading.collectAsState()
+    val user by vm.user.collectAsStateWithLifecycle()
+    val isRefreshing by vm.isLoading.collectAsStateWithLifecycle()
     val listState = com.pockethub.ui.components.rememberRestorableListState(contentReady = user != null)
-    val activeAccount by vm.activeAccount.collectAsState()
-    val starredTotal by vm.starredTotal.collectAsState()
-    val workTab by vm.workTab.collectAsState()
-    val workItems by vm.workItems.collectAsState()
-    val isLoadingWork by vm.isLoadingWork.collectAsState()
-    val workError by vm.workError.collectAsState()
+    val activeAccount by vm.activeAccount.collectAsStateWithLifecycle()
+    val starredTotal by vm.starredTotal.collectAsStateWithLifecycle()
+    val workTab by vm.workTab.collectAsStateWithLifecycle()
+    val workItems by vm.workItems.collectAsStateWithLifecycle()
+    val isLoadingWork by vm.isLoadingWork.collectAsStateWithLifecycle()
+    val workError by vm.workError.collectAsStateWithLifecycle()
 
     // Followers / following bottom sheet — the stats row opens it in place
     // (same style as the user-detail sheet) instead of navigating away.
     // 0 = followers, 1 = following, -1 = hidden.
     var followSheetTab by rememberSaveable { mutableIntStateOf(-1) }
-    val followers by vm.followers.collectAsState()
-    val followingList by vm.followingList.collectAsState()
-    val isLoadingFollowLists by vm.isLoadingFollowLists.collectAsState()
-    val followListsFailed by vm.followListsFailed.collectAsState()
-    val followListsPermission by vm.followListsPermission.collectAsState()
+    val followers by vm.followers.collectAsStateWithLifecycle()
+    val followingList by vm.followingList.collectAsStateWithLifecycle()
+    val isLoadingFollowLists by vm.isLoadingFollowLists.collectAsStateWithLifecycle()
+    val followListsFailed by vm.followListsFailed.collectAsStateWithLifecycle()
+    val followListsPermission by vm.followListsPermission.collectAsStateWithLifecycle()
 
     // Unread badge for the top-right bell. When embedded in the home shell this
     // resolves to the same NotificationsViewModel the shell holds (same nav
     // entry scope); standalone it fetches its own.
     val badgeNotifVm: com.pockethub.ui.notifications.NotificationsViewModel = hiltViewModel()
-    val badgeNotifications by badgeNotifVm.notifications.collectAsState()
-    val unreadCount = badgeNotifications.count { it.unread }
+    val unreadCount by badgeNotifVm.unreadCount.collectAsStateWithLifecycle()
+    LaunchedEffect(badgeNotifVm) { badgeNotifVm.loadUnreadCountIfNeeded() }
 
     Scaffold(
         topBar = {

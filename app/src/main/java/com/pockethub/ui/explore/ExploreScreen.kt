@@ -37,7 +37,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -99,21 +99,21 @@ fun ExploreScreen(
     refreshTrigger: Int = 0,
     vm: ExploreViewModel = hiltViewModel(),
 ) {
-    val section by vm.section.collectAsState()
-    val isLoading by vm.isLoading.collectAsState()
-    val error by vm.error.collectAsState()
-    val trending by vm.trending.collectAsState()
-    val featured by vm.featured.collectAsState()
-    val feed by vm.feed.collectAsState()
-    val feedAvailable by vm.feedAvailable.collectAsState()
-    val selectedLang by vm.trendingLang.collectAsState()
-    val selectedRange by vm.trendingRange.collectAsState()
-    val komiCategory by vm.komiCategory.collectAsState()
-    val komiPlatform by vm.komiPlatform.collectAsState()
-    val trendingSource by vm.trendingSourceOption.collectAsState()
-    val featuredSource by vm.featuredSourceOption.collectAsState()
-    val followingSource by vm.followingSourceOption.collectAsState()
-    val pinnedRepos by vm.pinnedRepos.collectAsState()
+    val section by vm.section.collectAsStateWithLifecycle()
+    val isLoading by vm.isLoading.collectAsStateWithLifecycle()
+    val error by vm.error.collectAsStateWithLifecycle()
+    val trending by vm.trending.collectAsStateWithLifecycle()
+    val featured by vm.featured.collectAsStateWithLifecycle()
+    val feed by vm.feed.collectAsStateWithLifecycle()
+    val feedAvailable by vm.feedAvailable.collectAsStateWithLifecycle()
+    val selectedLang by vm.trendingLang.collectAsStateWithLifecycle()
+    val selectedRange by vm.trendingRange.collectAsStateWithLifecycle()
+    val komiCategory by vm.komiCategory.collectAsStateWithLifecycle()
+    val komiPlatform by vm.komiPlatform.collectAsStateWithLifecycle()
+    val trendingSource by vm.trendingSourceOption.collectAsStateWithLifecycle()
+    val featuredSource by vm.featuredSourceOption.collectAsStateWithLifecycle()
+    val followingSource by vm.followingSourceOption.collectAsStateWithLifecycle()
+    val pinnedRepos by vm.pinnedRepos.collectAsStateWithLifecycle()
 
     // Bring up trending data on first composition; later filter changes are driven
     // by the chips via vm.setTrendingFilters(...).
