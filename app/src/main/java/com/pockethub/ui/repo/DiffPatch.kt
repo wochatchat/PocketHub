@@ -3,6 +3,7 @@ package com.pockethub.ui.repo
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,10 +13,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Reply
 import androidx.compose.material.icons.automirrored.outlined.Send
@@ -126,18 +129,22 @@ fun DiffPatchWithComment(
     modifier: Modifier = Modifier,
 ) {
     val lines = remember(patch) { parsePatch(patch) }
-    // Group review comments by anchored new line ONCE per (patch, comments)
-    // change — the per-line filter inside the loop used to be O(lines ×
-    // comments) on every recomposition of large diffs. Key is Int? on purpose:
-    // comments on deleted lines carry line=null and the old code anchored them
-    // on every '-'/'@@' row (newNumber==null) — that quirk is preserved.
+    // Group review comments by anchor in one pass. The previous implementation
+    // scanned the complete comment list once for every root thread, which was
+    // visible when a PR had many inline conversations.
     val threadsByLine = remember(reviewComments, filename) {
+        val fileComments = reviewComments.filter { it.path == filename }
+        val repliesByRoot = fileComments
+            .asSequence()
+            .filter { it.inReplyToId != null }
+            .groupBy { it.inReplyToId!! }
         val byLine = mutableMapOf<Int?, MutableList<List<GitHubApi.ReviewComment>>>()
-        val roots = reviewComments.filter { it.path == filename && it.inReplyToId == null }
-        for (root in roots) {
-            val replies = reviewComments.filter { it.path == filename && it.inReplyToId == root.id }
-            byLine.getOrPut(root.line) { mutableListOf() }.add(listOf(root) + replies)
-        }
+        fileComments.asSequence()
+            .filter { it.inReplyToId == null }
+            .forEach { root ->
+                byLine.getOrPut(root.line) { mutableListOf() }
+                    .add(listOf(root) + repliesByRoot[root.id].orEmpty())
+            }
         byLine
     }
     // Track which line is currently being commented — show an inline input below it.
@@ -148,127 +155,144 @@ fun DiffPatchWithComment(
     var replyBody by remember { mutableStateOf("") }
 
     val hScroll = rememberScrollState()
-    val vScroll = rememberScrollState()
+    val diffListState = rememberLazyListState()
+    val widestLineChars = remember(lines) {
+        lines.maxOfOrNull { it.content.length + 8 } ?: 0
+    }
 
-    Column(
+    // Keep the code surface wide enough for ordinary source lines while capping
+    // pathological single lines so their measurement cannot allocate a giant
+    // unbounded layout. Very long lines wrap within the cap and remain readable.
+    BoxWithConstraints(
         modifier
             .fillMaxWidth()
             .heightIn(max = 360.dp)
-            .verticalScroll(vScroll)
-            .horizontalScroll(hScroll)
             .clip(RoundedCornerShape(4.dp))
-            .background(MaterialTheme.colorScheme.surface)
-            .padding(6.dp),
-        verticalArrangement = Arrangement.spacedBy(0.dp),
+            .background(MaterialTheme.colorScheme.surface),
     ) {
-        lines.forEachIndexed { idx, line ->
-            // Threads pre-grouped by anchor line above — O(1) lookup here.
-            // Null key matches null newNumber ('-' / '@@' rows) as before.
-            val anchoredHere = threadsByLine[line.newNumber] ?: emptyList()
-
-            // Background color tuned per line type.
-            val bg = when (line.type) {
-                '+' -> MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
-                '-' -> MaterialTheme.colorScheme.error.copy(alpha = 0.08f)
-                '@' -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                else -> androidx.compose.ui.graphics.Color.Transparent
-            }
-            val lineColor = when (line.type) {
-                '+' -> MaterialTheme.colorScheme.primary
-                '-' -> MaterialTheme.colorScheme.error
-                '@' -> MaterialTheme.colorScheme.secondary
-                else -> MaterialTheme.colorScheme.onSurface
-            }
-            val commentable = (line.type == '+' && line.newNumber != null)
-
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .background(bg)
-                    .clickable(enabled = commentable) {
-                        activeLine = if (activeLine == line.newNumber) null
-                                     else line.newNumber
-                        draftBody = ""
-                    }
-                    .padding(horizontal = 4.dp, vertical = 1.dp),
-                verticalAlignment = Alignment.CenterVertically,
+        val estimatedWidth = (widestLineChars.coerceAtMost(320).dp * 8f) + 48.dp
+        val contentWidth = maxWidth.coerceAtLeast(estimatedWidth)
+        Row(Modifier.horizontalScroll(hScroll)) {
+            LazyColumn(
+                state = diffListState,
+                modifier = Modifier
+                    .width(contentWidth)
+                    .heightIn(max = 348.dp)
+                    .padding(6.dp),
+                verticalArrangement = Arrangement.spacedBy(0.dp),
             ) {
-                // Line numbers
-                val lnStr = (line.newNumber ?: line.oldNumber)?.let { "%4d".format(it) } ?: "    "
-                Text(lnStr, style = tyLineNum(), color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
-                Spacer(Modifier.width(4.dp))
-                val prefix = when (line.type) {
-                    '+' -> "+"; '-' -> "-"; '@' -> " "; else -> " "
-                }
-                Text(
-                    "$prefix${line.content}",
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontFamily = FontFamily.Monospace,
-                        lineHeight = MaterialTheme.typography.bodySmall.lineHeight,
-                    ),
-                    color = lineColor,
-                )
-            }
+                // Lazy rows are the important part here: a large patch now
+                // composes only the visible lines and their nearby threads.
+                itemsIndexed(
+                    items = lines,
+                    key = { index, _ -> "diff-line-$index" },
+                    contentType = { _, line -> line.type },
+                ) { _, line ->
+                    val anchoredHere = threadsByLine[line.newNumber].orEmpty()
+                    val bg = when (line.type) {
+                        '+' -> MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
+                        '-' -> MaterialTheme.colorScheme.error.copy(alpha = 0.08f)
+                        '@' -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                        else -> androidx.compose.ui.graphics.Color.Transparent
+                    }
+                    val lineColor = when (line.type) {
+                        '+' -> MaterialTheme.colorScheme.primary
+                        '-' -> MaterialTheme.colorScheme.error
+                        '@' -> MaterialTheme.colorScheme.secondary
+                        else -> MaterialTheme.colorScheme.onSurface
+                    }
+                    val commentable = line.type == '+' && line.newNumber != null
 
-            // Render every thread whose root is anchored at this line.
-            anchoredHere.forEach { thread ->
-                val root = thread.first()
-                val info = threadState[root.id]
-                InlineCommentThread(
-                    thread = thread,
-                    isResolved = info?.isResolved == true,
-                    currentLogin = currentLogin,
-                    isBusy = thread.any { it.id in busyCommentIds },
-                    canResolve = info?.threadId?.isNotBlank() == true,
-                    replyOpen = replyTo == root.id,
-                    replyBody = replyBody,
-                    onReplyToggle = {
-                        replyTo = if (replyTo == root.id) null else root.id
-                        replyBody = ""
-                    },
-                    onReplyBodyChange = { replyBody = it },
-                    onSubmitReply = {
-                        onReply(root.id, replyBody.trim())
-                        replyTo = null
-                        replyBody = ""
-                    },
-                    onResolve = { onResolve(root.id) },
-                    onUnresolve = { onUnresolve(root.id) },
-                    onEdit = { c -> onEdit(c.id, c.body) },
-                    onDelete = { c -> onDelete(c.id) },
-                    isSendingComment = isSendingComment,
-                )
-            }
-
-            // Show inline comment composer when this is the active anchor line.
-            if (commentable && activeLine != null && line.newNumber == activeLine) {
-                Column(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 6.dp)) {
-                    OutlinedTextField(
-                        value = draftBody,
-                        onValueChange = { draftBody = it },
-                        placeholder = { Text("Comment on this line…") },
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = !isSendingComment,
-                        minLines = 2,
-                    )
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(
-                            onClick = {
-                                val lineAnchor = line.newNumber ?: return@TextButton
-                                onPostLineComment(filename, commitId, lineAnchor, draftBody.trim(), null)
-                                activeLine = null
-                                draftBody = ""
-                            },
-                            enabled = draftBody.isNotBlank() && !isSendingComment,
+                    Column(Modifier.fillMaxWidth()) {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .background(bg)
+                                .clickable(enabled = commentable) {
+                                    activeLine = if (activeLine == line.newNumber) null else line.newNumber
+                                    draftBody = ""
+                                }
+                                .padding(horizontal = 4.dp, vertical = 1.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            if (isSendingComment) {
-                                CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
-                                Spacer(Modifier.width(6.dp))
-                            } else {
-                                Icon(Icons.AutoMirrored.Outlined.Send, null, modifier = Modifier.size(14.dp))
-                                Spacer(Modifier.width(6.dp))
+                            val lineNumber = (line.newNumber ?: line.oldNumber)?.let { "%4d".format(it) } ?: "    "
+                            Text(lineNumber, style = tyLineNum(), color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
+                            Spacer(Modifier.width(4.dp))
+                            val prefix = when (line.type) {
+                                '+' -> "+"
+                                '-' -> "-"
+                                else -> " "
                             }
-                            Text("Send")
+                            Text(
+                                "$prefix${line.content}",
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontFamily = FontFamily.Monospace,
+                                    lineHeight = MaterialTheme.typography.bodySmall.lineHeight,
+                                ),
+                                color = lineColor,
+                            )
+                        }
+
+                        anchoredHere.forEach { thread ->
+                            val root = thread.first()
+                            val info = threadState[root.id]
+                            InlineCommentThread(
+                                thread = thread,
+                                isResolved = info?.isResolved == true,
+                                currentLogin = currentLogin,
+                                isBusy = thread.any { it.id in busyCommentIds },
+                                canResolve = info?.threadId?.isNotBlank() == true,
+                                replyOpen = replyTo == root.id,
+                                replyBody = replyBody,
+                                onReplyToggle = {
+                                    replyTo = if (replyTo == root.id) null else root.id
+                                    replyBody = ""
+                                },
+                                onReplyBodyChange = { replyBody = it },
+                                onSubmitReply = {
+                                    onReply(root.id, replyBody.trim())
+                                    replyTo = null
+                                    replyBody = ""
+                                },
+                                onResolve = { onResolve(root.id) },
+                                onUnresolve = { onUnresolve(root.id) },
+                                onEdit = { c -> onEdit(c.id, c.body) },
+                                onDelete = { c -> onDelete(c.id) },
+                                isSendingComment = isSendingComment,
+                            )
+                        }
+
+                        if (commentable && activeLine == line.newNumber) {
+                            Column(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 6.dp)) {
+                                OutlinedTextField(
+                                    value = draftBody,
+                                    onValueChange = { draftBody = it },
+                                    placeholder = { Text("Comment on this line…") },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    enabled = !isSendingComment,
+                                    minLines = 2,
+                                )
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                    TextButton(
+                                        onClick = {
+                                            val lineAnchor = line.newNumber ?: return@TextButton
+                                            onPostLineComment(filename, commitId, lineAnchor, draftBody.trim(), null)
+                                            activeLine = null
+                                            draftBody = ""
+                                        },
+                                        enabled = draftBody.isNotBlank() && !isSendingComment,
+                                    ) {
+                                        if (isSendingComment) {
+                                            CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                                            Spacer(Modifier.width(6.dp))
+                                        } else {
+                                            Icon(Icons.AutoMirrored.Outlined.Send, null, modifier = Modifier.size(14.dp))
+                                            Spacer(Modifier.width(6.dp))
+                                        }
+                                        Text("Send")
+                                    }
+                                }
+                            }
                         }
                     }
                 }

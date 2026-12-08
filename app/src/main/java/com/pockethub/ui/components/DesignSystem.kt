@@ -41,7 +41,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -452,10 +456,16 @@ fun rememberRestorableScrollState(contentReady: Boolean): ScrollState {
             scrollState.scrollTo(savedValue.coerceAtMost(scrollState.maxValue))
         }
     }
-    // Mirror the live position — but never while re-applying it, or the
-    // intermediate clamped offsets would overwrite the restore target.
-    LaunchedEffect(scrollState.value) {
-        if (!restoring) savedValue = scrollState.value
+    // Persist only after the user pauses. Reading the offset as an effect key
+    // restarted a coroutine for every pixel of a fling and wrote saveable state
+    // on the hot path, which made long README scrolls compete with rendering.
+    LaunchedEffect(scrollState, restoring) {
+        snapshotFlow { Triple(scrollState.value, restoring, scrollState.maxValue) }
+            .distinctUntilChanged()
+            .debounce(120)
+            .collect { (value, isRestoring, _) ->
+                if (!isRestoring) savedValue = value
+            }
     }
     if (restoring) {
         // Content height keeps growing after the restore (markdown parse,
@@ -511,12 +521,24 @@ fun rememberRestorableListState(contentReady: Boolean): LazyListState {
             listState.scrollToItem(savedIndex, savedOffset)
         }
     }
-    // Mirror the live position continuously — never while re-applying it.
-    LaunchedEffect(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) {
-        if (!restoring) {
-            savedIndex = listState.firstVisibleItemIndex
-            savedOffset = listState.firstVisibleItemScrollOffset
+    // Persist after scrolling settles. The old effect restarted once per
+    // pixel during a fling and wrote two saveable values on the hot path.
+    LaunchedEffect(listState, restoring) {
+        snapshotFlow {
+            Triple(
+                listState.firstVisibleItemIndex,
+                listState.firstVisibleItemScrollOffset,
+                restoring,
+            )
         }
+            .distinctUntilChanged()
+            .debounce(120)
+            .collect { (index, offset, isRestoring) ->
+                if (!isRestoring) {
+                    savedIndex = index
+                    savedOffset = offset
+                }
+            }
     }
     if (restoring) {
         // Watchdog: content that never reaches the target (data trimmed on
@@ -564,11 +586,23 @@ fun rememberRestorableGridState(contentReady: Boolean): LazyGridState {
             gridState.scrollToItem(savedIndex, savedOffset)
         }
     }
-    LaunchedEffect(gridState.firstVisibleItemIndex, gridState.firstVisibleItemScrollOffset) {
-        if (!restoring) {
-            savedIndex = gridState.firstVisibleItemIndex
-            savedOffset = gridState.firstVisibleItemScrollOffset
+    // Grid scrolling uses the same settled-position persistence as lists.
+    LaunchedEffect(gridState, restoring) {
+        snapshotFlow {
+            Triple(
+                gridState.firstVisibleItemIndex,
+                gridState.firstVisibleItemScrollOffset,
+                restoring,
+            )
         }
+            .distinctUntilChanged()
+            .debounce(120)
+            .collect { (index, offset, isRestoring) ->
+                if (!isRestoring) {
+                    savedIndex = index
+                    savedOffset = offset
+                }
+            }
     }
     if (restoring) {
         LaunchedEffect(Unit) {

@@ -23,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
 import kotlinx.coroutines.Dispatchers
@@ -104,15 +105,25 @@ fun MarkdownText(
     // parse per-block on the UI thread during first layout.
     // Bundle the render inputs into one equality-safe key: the inline pass
     // must re-run when the theme (any color) or the resolvers change.
-    val inlineCtx = InlineToken.Ctx(
-        resolver = linkResolver,
-        imageResolver = imageResolver,
-        codeBackgroundColor = codeBackgroundColor,
-        linkColor = linkColor,
-        downloadColor = downloadColor,
-        imageLinkColor = imageLinkColor,
-        externalColor = externalColor,
-    )
+    val inlineCtx = remember(
+        linkResolver,
+        imageResolver,
+        codeBackgroundColor,
+        linkColor,
+        downloadColor,
+        imageLinkColor,
+        externalColor,
+    ) {
+        InlineToken.Ctx(
+            resolver = linkResolver,
+            imageResolver = imageResolver,
+            codeBackgroundColor = codeBackgroundColor,
+            linkColor = linkColor,
+            downloadColor = downloadColor,
+            imageLinkColor = imageLinkColor,
+            externalColor = externalColor,
+        )
+    }
     val parsed by produceState<ParsedDoc>(
         initialValue = ParsedDoc(emptyList(), null),
         key1 = markdown,
@@ -139,7 +150,11 @@ fun MarkdownText(
                         )
                     }
                 }
-                ParsedDoc(blocks, null)
+                val gallery = LinkedHashSet<String>()
+                for ((_, parts) in blocks) {
+                    for (part in parts) if (part is InlineToken.Image) gallery.add(part.src)
+                }
+                ParsedDoc(blocks, null, gallery.toList())
             } catch (e: Throwable) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 ParsedDoc(emptyList(), e) // parser is total in practice; surface if it ever isn't
@@ -152,12 +167,8 @@ fun MarkdownText(
     // host screen (README, issues, PRs, comments, releases, file viewer) gets
     // ViewPager-style swiping between a document's images without having to
     // pass a gallery explicitly. A caller-supplied [imageGallery] still wins.
-    val effectiveGallery: List<String> = if (imageGallery.isNotEmpty()) imageGallery else {
-        val seen = LinkedHashSet<String>()
-        for ((_, parts) in parsed.blocks) {
-            for (part in parts) if (part is InlineToken.Image) seen.add(part.src)
-        }
-        seen.toList()
+    val effectiveGallery: List<String> = remember(imageGallery, parsed.gallery) {
+        if (imageGallery.isNotEmpty()) imageGallery else parsed.gallery
     }
 
     val onTap: (String, LinkKind) -> Unit = { url, kind ->
@@ -607,4 +618,5 @@ internal sealed class InlineToken {
 private data class ParsedDoc(
     val blocks: List<Pair<MdBlock, List<InlineToken>>>,
     val error: Throwable?,
+    val gallery: List<String> = emptyList(),
 )
