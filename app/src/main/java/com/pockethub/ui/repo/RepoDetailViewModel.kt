@@ -95,15 +95,28 @@ class RepoDetailViewModel @Inject constructor(
     val isLoadingReleases: StateFlow<Boolean> = _isLoadingReleases.asStateFlow()
 
     // Pagination state for the issues/PRs list.
-    internal var issuePage = 1
+    internal var issuePage = 0
     internal var issuesCanLoadMore = true
     internal var loadedIssueState: String? = null
+    internal var issueLoadJob: Job? = null
+    internal var issueRequestId = 0
 
     // PRs paginate independently (dedicated /pulls endpoint) — sharing the
     // issues page counter meant PRs drowned out by issues never appeared.
     internal var prPage = 1
     internal var pullsCanLoadMore = true
     internal var loadedPullState: String? = null
+    internal var pullsLoadJob: Job? = null
+    internal var pullsRequestId = 0
+
+    // The /pulls list omits comment counts. Keep the /issues pages already used
+    // to hydrate those counts so scrolling through later PR pages does not
+    // restart the same 1..5 page scan for every request.
+    internal var commentCountCacheKey: String? = null
+    internal val pullCommentCounts = mutableMapOf<Int, Int>()
+    internal val loadedCommentCountPages = mutableSetOf<Int>()
+    internal var commentCountReachedEnd = false
+
     internal val _isLoadingPulls = MutableStateFlow(false)
     val isLoadingPulls: StateFlow<Boolean> = _isLoadingPulls.asStateFlow()
     internal val _isLoadingMorePulls = MutableStateFlow(false)
@@ -290,11 +303,31 @@ class RepoDetailViewModel @Inject constructor(
         if (!force && !repoChanged && _repo.value != null) return null
         loadedOwner = owner; loadedRepo = repo
         if (repoChanged) {
-            // A fast repo switch must invalidate the previous README response
-            // before the new load coroutine gets a chance to start.
+            // A fast repo switch must invalidate every secondary response before
+            // the new load coroutine gets a chance to start.
             readmeJob?.cancel()
             readmeRequestId++
             readmeRequestKey = null
+            issueLoadJob?.cancel()
+            issueRequestId++
+            pullsLoadJob?.cancel()
+            pullsRequestId++
+            loadedIssueState = null
+            loadedPullState = null
+            issuePage = 0
+            prPage = 0
+            issuesCanLoadMore = true
+            pullsCanLoadMore = true
+            _isLoadingIssues.value = false
+            _isLoadingMoreIssues.value = false
+            _isLoadingPulls.value = false
+            _isLoadingMorePulls.value = false
+            pullCommentCounts.clear()
+            loadedCommentCountPages.clear()
+            commentCountCacheKey = null
+            commentCountReachedEnd = false
+            _issues.value = emptyList()
+            _pulls.value = emptyList()
             _repo.value = null
             _readme.value = null
             _readmeMissing.value = false
