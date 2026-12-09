@@ -66,7 +66,6 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -80,6 +79,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pockethub.data.model.FeedEvent
 import com.pockethub.data.model.Repository
 import com.pockethub.data.model.User
@@ -98,23 +98,23 @@ fun UserDetailScreen(
     onBack: () -> Unit,
     vm: UserDetailViewModel = hiltViewModel(),
 ) {
-    val user by vm.user.collectAsState()
-    val repos by vm.repos.collectAsState()
+    val user by vm.user.collectAsStateWithLifecycle()
+    val repos by vm.repos.collectAsStateWithLifecycle()
     // Belt-and-suspenders scroll restore (see ProfileScreen).
     val listState = com.pockethub.ui.components.rememberRestorableListState(contentReady = user != null)
-    val isLoading by vm.isLoading.collectAsState()
-    val error by vm.error.collectAsState()
-    val isFollowing by vm.isFollowing.collectAsState()
-    val isSelf by vm.isSelf.collectAsState()
-    val isOrganization by vm.isOrganization.collectAsState()
-    val followActionMessage by vm.followMessage.collectAsState()
-    val followListsFailed by vm.followListsFailed.collectAsState()
-    val followListsError by vm.followListsError.collectAsState()
-    val followListsPermission by vm.followListsPermission.collectAsState()
-    val followActionInProgress by vm.followActionInProgress.collectAsState()
-    val followers by vm.followers.collectAsState()
-    val followingList by vm.followingList.collectAsState()
-    val isLoadingFollowLists by vm.isLoadingFollowLists.collectAsState()
+    val isLoading by vm.isLoading.collectAsStateWithLifecycle()
+    val error by vm.error.collectAsStateWithLifecycle()
+    val isFollowing by vm.isFollowing.collectAsStateWithLifecycle()
+    val isSelf by vm.isSelf.collectAsStateWithLifecycle()
+    val isOrganization by vm.isOrganization.collectAsStateWithLifecycle()
+    val followActionMessage by vm.followMessage.collectAsStateWithLifecycle()
+    val followListsFailed by vm.followListsFailed.collectAsStateWithLifecycle()
+    val followListsError by vm.followListsError.collectAsStateWithLifecycle()
+    val followListsPermission by vm.followListsPermission.collectAsStateWithLifecycle()
+    val followActionInProgress by vm.followActionInProgress.collectAsStateWithLifecycle()
+    val followers by vm.followers.collectAsStateWithLifecycle()
+    val followingList by vm.followingList.collectAsStateWithLifecycle()
+    val isLoadingFollowLists by vm.isLoadingFollowLists.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     // Which follow list to show in the bottom sheet: 0 = followers, 1 = following, -1 = hidden.
@@ -170,10 +170,13 @@ fun UserDetailScreen(
             return@Scaffold
         }
 
-        val events by vm.events.collectAsState()
-        val isLoadingEvents by vm.isLoadingEvents.collectAsState()
+        val events by vm.events.collectAsStateWithLifecycle()
+        val isLoadingEvents by vm.isLoadingEvents.collectAsStateWithLifecycle()
     // rememberSaveable: survives navigate-away/back (see ProfileScreen).
     var sectionTab by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(sectionTab, login, user?.login) {
+        if (sectionTab == 1 && user != null) vm.loadEventsIfNeeded()
+    }
 
         com.pockethub.ui.components.RefreshContainer(
             isRefreshing = isLoading,
