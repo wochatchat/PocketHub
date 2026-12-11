@@ -43,7 +43,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -80,14 +80,14 @@ fun WorkflowRunDetailScreen(
     onOpenJobLogs: (GitHubApi.WorkflowJob) -> Unit = {},
     vm: WorkflowRunDetailViewModel = hiltViewModel(),
 ) {
-    val run by vm.run.collectAsState()
-    val jobs by vm.jobs.collectAsState()
-    val isLoading by vm.isLoading.collectAsState()
-    val error by vm.error.collectAsState()
-    val actionMessage by vm.actionMessage.collectAsState()
-    val artifacts by vm.artifacts.collectAsState()
-    val artifactsLoading by vm.artifactsLoading.collectAsState()
-    val artifactsError by vm.artifactsError.collectAsState()
+    val run by vm.run.collectAsStateWithLifecycle()
+    val jobs by vm.jobs.collectAsStateWithLifecycle()
+    val isLoading by vm.isLoading.collectAsStateWithLifecycle()
+    val error by vm.error.collectAsStateWithLifecycle()
+    val actionMessage by vm.actionMessage.collectAsStateWithLifecycle()
+    val artifacts by vm.artifacts.collectAsStateWithLifecycle()
+    val artifactsLoading by vm.artifactsLoading.collectAsStateWithLifecycle()
+    val artifactsError by vm.artifactsError.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current

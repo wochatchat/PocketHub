@@ -4,8 +4,13 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pockethub.data.remote.GitHubApi
+import com.pockethub.util.getCappedText
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -101,85 +106,89 @@ class WorkflowLogViewModel @Inject constructor(
 
     fun currentJob(): GitHubApi.WorkflowJob? = _state.value.jobs.firstOrNull { it.id == _state.value.jobId }
 
+    private var loadJob: Job? = null
+    private var requestId = 0L
+
     init {
         load(initialJobId)
     }
 
-    /** Load (or silently refresh) one job's log. Also refreshes the jobs list so
-     *  statuses stay current while live-polling an in-progress job. */
-    fun load(jobId: Long, silent: Boolean = false) = viewModelScope.launch {
+    /** Keep one request in flight; changing jobs cancels the previous download. */
+    fun load(jobId: Long, silent: Boolean = false): Job {
+        if (_state.value.jobId == jobId && loadJob?.isActive == true) return loadJob!!
+        val request = ++requestId
+        loadJob?.cancel()
+        val switchingJob = _state.value.jobId != jobId
+        if (switchingJob) expandedSteps.value = emptySet()
         _state.update {
             it.copy(
                 loading = !silent,
-                refreshing = silent && it.parsed != null,
+                refreshing = silent && !switchingJob && it.parsed != null,
+                parsed = if (switchingJob) null else it.parsed,
                 error = null,
                 notFound = false,
                 jobId = jobId,
             )
         }
-        try {
-            val jobs = runCatching { api.getWorkflowRunJobs(owner, repo, runId).jobs }
-                .getOrDefault(_state.value.jobs)
-            val job = jobs.firstOrNull { it.id == jobId }
-            val parsed = job?.let { fetchLog(it) }
-            _state.update {
-                it.copy(
-                    jobs = jobs,
-                    loading = false,
-                    refreshing = false,
-                    parsed = parsed,
-                    notFound = parsed == null,
-                )
+        return viewModelScope.launch {
+            try {
+                val jobs = try {
+                    api.getWorkflowRunJobs(owner, repo, runId).jobs
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // Cached metadata can still locate the selected job during
+                    // a transient refresh failure. First-load errors stay visible.
+                    _state.value.jobs.ifEmpty { throw e }
+                }
+                currentCoroutineContext().ensureActive()
+                if (request != requestId) return@launch
+                // Publish statuses even when this job has no downloadable log yet.
+                _state.update { it.copy(jobs = jobs) }
+                val parsed = jobs.firstOrNull { it.id == jobId }?.let { fetchLog(it) }
+                currentCoroutineContext().ensureActive()
+                if (request != requestId) return@launch
+                _state.update {
+                    it.copy(loading = false, refreshing = false, parsed = parsed, notFound = parsed == null)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: JobLogUnavailable) {
+                if (request == requestId) {
+                    _state.update { it.copy(loading = false, refreshing = false, parsed = null, notFound = true) }
+                }
+            } catch (e: Exception) {
+                if (request == requestId) {
+                    _state.update { it.copy(loading = false, refreshing = false, error = e.message ?: "error") }
+                }
             }
-        } catch (_: JobLogUnavailable) {
-            // Queued job (no log yet) or expired retention — the live-tail
-            // polling keeps retrying while the job is unfinished.
-            _state.update { it.copy(loading = false, refreshing = false, parsed = null, notFound = true) }
-        } catch (e: Exception) {
-            _state.update { it.copy(loading = false, refreshing = false, error = e.message ?: "error") }
+        }.also { loadJob = it }
+    }
+
+    fun refresh(): Job = load(_state.value.jobId, silent = true)
+
+    /** Fresh signed URL for download — the earlier one may be near expiry. */
+    suspend fun freshLocation(): String? {
+        val jobId = _state.value.jobId
+        return try {
+            api.getWorkflowJobLogsUrl(owner, repo, jobId).headers()["Location"]
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
         }
     }
 
-    fun refresh() = load(_state.value.jobId, silent = true)
-
-    /** Fresh signed URL for download — the earlier one may be near expiry. */
-    suspend fun freshLocation(): String? = withContext(Dispatchers.IO) {
-        runCatching {
-            api.getWorkflowJobLogsUrl(owner, repo, _state.value.jobId).headers()["Location"]
-        }.getOrNull()
-    }
-
-    private suspend fun fetchLog(job: GitHubApi.WorkflowJob): ParsedLog? = withContext(Dispatchers.IO) {
+    private suspend fun fetchLog(job: GitHubApi.WorkflowJob): ParsedLog {
         val resp = api.getWorkflowJobLogsUrl(owner, repo, job.id)
         val location = resp.headers()["Location"]
         if (resp.code() !in 300..399 || location.isNullOrBlank()) throw JobLogUnavailable()
-        val (text, truncated) = download(location)
-        parseLog(text, truncated, job)
-    }
-
-    private fun download(location: String): Pair<String, Boolean> {
-        val req = Request.Builder().url(location).build()
-        http.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) throw JobLogUnavailable()
-            val body = resp.body ?: throw JobLogUnavailable()
-            val sb = StringBuilder()
-            val buf = CharArray(16_384)
-            var total = 0
-            var truncated = false
-            body.charStream().use { reader ->
-                while (true) {
-                    val n = reader.read(buf)
-                    if (n < 0) break
-                    if (total + n > MAX_LOG_CHARS) {
-                        sb.append(buf, 0, MAX_LOG_CHARS - total)
-                        truncated = true
-                        break
-                    }
-                    sb.append(buf, 0, n)
-                    total += n
-                }
-            }
-            return sb.toString() to truncated
+        val request = Request.Builder().url(location).build()
+        // One extra character distinguishes a full log from a capped prefix.
+        val text = http.getCappedText(request, MAX_LOG_CHARS + 1) ?: throw JobLogUnavailable()
+        return withContext(Dispatchers.Default) {
+            currentCoroutineContext().ensureActive()
+            parseLog(text.take(MAX_LOG_CHARS), text.length > MAX_LOG_CHARS, job)
         }
     }
 
@@ -192,20 +201,20 @@ class WorkflowLogViewModel @Inject constructor(
          * Lines with no timestamp stick to the previous anchor.
          */
         fun parseLog(raw: String, truncated: Boolean, job: GitHubApi.WorkflowJob): ParsedLog {
-            val rawLines = raw.split("\n").map { it.removeSuffix("\r") }
-            val epoch = ArrayList<Long>(rawLines.size)
+            val epoch = ArrayList<Long>()
+            val display = ArrayList<String>()
             var last = 0L
-            for (line in rawLines) {
-                val m = LOG_TS.find(line)
-                val parsed = m?.let {
+            // Stream lines once: avoid retaining raw-line lists and matching
+            // every timestamp twice when a live log is refreshed.
+            for (rawLine in raw.splitToSequence('\n')) {
+                val line = rawLine.removeSuffix("\r").removePrefix("\uFEFF")
+                val match = LOG_TS.find(line)
+                val parsed = match?.let {
                     runCatching { OffsetDateTime.parse(it.groupValues[1]).toInstant().toEpochMilli() }.getOrNull()
                 }
                 if (parsed != null) last = parsed
                 epoch.add(last)
-            }
-            val display = rawLines.map { line ->
-                val m = LOG_TS.find(line) ?: return@map line.removePrefix("﻿")
-                line.substring(m.value.length)
+                display.add(if (match == null) line else line.substring(match.value.length))
             }
 
             val steps = job.steps

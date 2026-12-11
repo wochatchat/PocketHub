@@ -8,7 +8,11 @@ import com.pockethub.data.download.DownloadManager
 import com.pockethub.data.local.DownloadEntity
 import com.pockethub.data.remote.GitHubApi
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -133,33 +137,54 @@ class WorkflowRunDetailViewModel @Inject constructor(
         }
     }
 
-    fun loadRun(owner: String, repo: String, runId: Long) {
-        // Reuse cache if same run unless explicitly forced via retry.
-        if (loadedRunId == runId && _run.value != null) return
+    private var runLoadJob: Job? = null
+    private var jobsLoadJob: Job? = null
+    private var runRequestId = 0L
+
+    fun loadRun(owner: String, repo: String, runId: Long, force: Boolean = false) {
+        val sameRun = loadedOwner == owner && loadedRepo == repo && loadedRunId == runId
+        if (!force && sameRun && (_run.value != null || runLoadJob?.isActive == true || jobsLoadJob?.isActive == true)) return
+        val request = ++runRequestId
+        runLoadJob?.cancel()
+        jobsLoadJob?.cancel()
         loadedOwner = owner; loadedRepo = repo; loadedRunId = runId
-        viewModelScope.launch {
-            _isLoading.update { true }
-            _error.update { null }
+        if (!sameRun) {
+            _run.value = null
+            _jobs.value = emptyList()
+        }
+        _isLoading.value = true
+        _error.value = null
+        runLoadJob = viewModelScope.launch {
             try {
-                // Exact single-run fetch. (An earlier implementation pulled the
-                // 1-item runs list and fell back to whichever run came back —
-                // that displayed the wrong run whenever the clicked run wasn't
-                // the repo's newest.)
-                _run.update { api.getWorkflowRun(owner, repo, runId) }
+                val run = api.getWorkflowRun(owner, repo, runId)
+                currentCoroutineContext().ensureActive()
+                if (request == runRequestId) _run.value = run
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                issueReporter.reportError("WorkflowRunDetail", "loadRun", e)
-                _error.update { e.userMessage("Failed to load workflow run") }
+                if (request == runRequestId) {
+                    issueReporter.reportError("WorkflowRunDetail", "loadRun", e)
+                    _error.value = e.userMessage("Failed to load workflow run")
+                }
             } finally {
-                _isLoading.update { false }
+                if (request == runRequestId) _isLoading.value = false
             }
-            // Load jobs in parallel — these are the core of the screen.
-            viewModelScope.launch {
-                runCatching { api.getWorkflowRunJobs(owner, repo, runId) }
-                    .onSuccess { resp ->
-                        _jobs.update { resp.jobs }
-                        if (resp.jobs.isEmpty()) _error.update { "No jobs" }
-                    }
-                    .onFailure { e -> _error.update { e.userMessage("Failed to load jobs") } }
+        }
+        // Jobs are independent of metadata; start both requests immediately.
+        jobsLoadJob = viewModelScope.launch {
+            try {
+                val jobs = api.getWorkflowRunJobs(owner, repo, runId).jobs
+                currentCoroutineContext().ensureActive()
+                if (request == runRequestId) {
+                    _jobs.value = jobs
+                    if (jobs.isEmpty() && _error.value == null) _error.value = "No jobs"
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (request == runRequestId && _error.value == null) {
+                    _error.value = e.userMessage("Failed to load jobs")
+                }
             }
         }
     }
@@ -274,13 +299,11 @@ class WorkflowRunDetailViewModel @Inject constructor(
     }
 
     private fun loadRunForced(owner: String, repo: String, runId: Long) {
-        loadedRunId = null
-        loadRun(owner, repo, runId)
+        loadRun(owner, repo, runId, force = true)
     }
 
     fun retry(owner: String, repo: String, runId: Long) {
-        loadedRunId = null
-        loadRun(owner, repo, runId)
+        loadRun(owner, repo, runId, force = true)
     }
 
     fun clearActionMessage() { _actionMessage.update { null } }

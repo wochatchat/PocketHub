@@ -28,13 +28,18 @@ suspend fun OkHttpClient.getCappedText(request: Request, maxChars: Int = 1_000_0
             }
 
             override fun onResponse(call: Call, response: Response) {
-                response.use {
-                    if (!it.isSuccessful) {
-                        continuation.resume(null)
-                    } else {
-                        continuation.resume(it.readCappedText(maxChars))
+                val text = try {
+                    response.use {
+                        if (continuation.isCancelled) return
+                        if (it.isSuccessful) it.readCappedText(maxChars) else null
                     }
+                } catch (e: Exception) {
+                    // Body reads happen on OkHttp's callback thread. Propagate
+                    // a broken stream to the caller instead of crashing it.
+                    if (!continuation.isCancelled) continuation.resumeWithException(e)
+                    return
                 }
+                if (!continuation.isCancelled) continuation.resume(text)
             }
         })
     }
