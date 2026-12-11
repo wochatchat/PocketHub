@@ -18,9 +18,7 @@ internal fun PullRequestDetailViewModel.merge(owner: String, repo: String, numbe
             if (response.isSuccessful && result?.merged == true) {
                 _mergeResult.update { "Merged" }
                 // Refresh PR to show merged state
-                _pr.update { null }
-                loadedNumber = null
-                loadPullRequest(owner, repo, number)
+                loadPullRequest(owner, repo, number, force = true)
             } else {
                 _mergeResult.update { result?.message ?: "Merge failed (${response.code()})" }
             }
@@ -84,9 +82,7 @@ internal fun PullRequestDetailViewModel.submitReview(owner: String, repo: String
             }
             // Refresh the PR so mergeable / merge_state / requested reviewers
             // reflect the newly submitted review — same pattern as merge().
-            _pr.update { null }
-            loadedNumber = null
-            loadPullRequest(owner, repo, number)
+            loadPullRequest(owner, repo, number, force = true)
         } catch (e: Exception) {
             issueReporter.reportError("PullRequestDetail", "submitReview", e)
             _reviewResult.update { e.userMessage("Review 提交失败") }

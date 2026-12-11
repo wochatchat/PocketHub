@@ -4,7 +4,9 @@ package com.pockethub.ui.repo
 import androidx.lifecycle.viewModelScope
 import com.pockethub.util.userMessage
 import com.pockethub.data.remote.GitHubApi
-import com.pockethub.ui.components.CommentUiState
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -71,27 +73,45 @@ internal fun PullRequestDetailViewModel.deleteComment(commentId: Long) {
 }
 
 internal fun PullRequestDetailViewModel.toggleReaction(commentId: Long, content: GitHubApi.ReactionContent) {
-    val owner = loadedOwner ?: return
-    val repo = loadedRepo ?: return
+    val key = reads.key ?: return
     if (commentId in _busyComments.value) return
-    val mine = _viewerReactions.value[commentId]?.get(content.apiValue)
+    loadCommentReactions(commentId)
+    _busyComments.update { it + commentId }
+    val generation = reads.generation
     viewModelScope.launch {
-        _busyComments.update { it + commentId }
         try {
+            reactionJobs[commentId]?.join()
+            currentCoroutineContext().ensureActive()
+            if (generation != reads.generation || _comments.value.none { it.id == commentId }) return@launch
+            val comment = _comments.value.first { it.id == commentId }
+            if ((comment.reactions?.totalCount ?: 0) > 0 && commentId !in loadedReactions) {
+                throw IllegalStateException("Failed to load reaction ownership; please retry")
+            }
+            val mine = _viewerReactions.value[commentId]?.get(content.apiValue)
             if (mine != null) {
-                api.deleteIssueCommentReaction(owner, repo, commentId, mine)
-                _viewerReactions.update { all -> all[commentId]?.let { m -> all + (commentId to (m - content.apiValue)) } ?: all }
+                val response = api.deleteIssueCommentReaction(key.owner, key.repo, commentId, mine)
+                if (!response.isSuccessful) throw retrofit2.HttpException(response)
+                currentCoroutineContext().ensureActive()
+                if (generation != reads.generation) return@launch
+                _viewerReactions.update { all -> all + (commentId to (all[commentId].orEmpty() - content.apiValue)) }
                 _comments.update { list -> list.map { if (it.id == commentId) decrement(it, content) else it } }
             } else {
-                val created = api.createIssueCommentReaction(owner, repo, commentId, GitHubApi.ReactionRequest(content.apiValue))
-                _viewerReactions.update { all -> all[commentId]?.let { m -> all + (commentId to (m + (content.apiValue to created.id))) } ?: all + (commentId to mapOf(content.apiValue to created.id)) }
+                val created = api.createIssueCommentReaction(key.owner, key.repo, commentId, GitHubApi.ReactionRequest(content.apiValue))
+                currentCoroutineContext().ensureActive()
+                if (generation != reads.generation) return@launch
+                _viewerReactions.update { all -> all + (commentId to (all[commentId].orEmpty() + (content.apiValue to created.id))) }
+                loadedReactions += commentId
                 _comments.update { list -> list.map { if (it.id == commentId) increment(it, content) else it } }
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            issueReporter.reportError("PullRequestDetail", "toggleReaction", e)
-            _commentError.update { e.userMessage("Failed to toggle reaction") }
+            if (generation == reads.generation) {
+                issueReporter.reportError("PullRequestDetail", "toggleReaction", e)
+                _commentError.update { e.userMessage("Failed to toggle reaction") }
+            }
         } finally {
-            _busyComments.update { it - commentId }
+            if (key == reads.key) _busyComments.update { it - commentId }
         }
     }
 }
@@ -124,19 +144,4 @@ internal fun PullRequestDetailViewModel.decrement(c: GitHubApi.IssueComment, con
         GitHubApi.ReactionContent.EYES -> r.copy(eyes = (r.eyes - 1).coerceAtLeast(0))
     }
     return c.copy(reactions = rr)
-}
-
-internal fun PullRequestDetailViewModel.commentStates(): List<CommentUiState> {
-    val login = _currentLogin.value ?: return emptyList()
-    val busy = _busyComments.value
-    val vrs = _viewerReactions.value
-    return _comments.value.map { c ->
-        CommentUiState(
-            comment = c,
-            repoContext = "${loadedOwner.orEmpty()}/${loadedRepo.orEmpty()}",
-            isMine = c.user?.login == login,
-            viewerReactions = vrs[c.id].orEmpty(),
-            isReacting = c.id in busy,
-        )
-    }
 }

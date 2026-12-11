@@ -6,9 +6,9 @@ import com.pockethub.data.remote.GitHubApi
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 internal const val REVIEW_THREADS_QUERY = """
     query ReviewThreads(${'$'}owner: String!, ${'$'}repo: String!, ${'$'}number: Int!) {
@@ -264,49 +264,13 @@ internal suspend fun PullRequestDetailViewModel.runThreadMutation(mutation: Stri
  * swallowed (thread resolve buttons will refresh on demand instead).
  */
 internal suspend fun PullRequestDetailViewModel.fetchThreadState(owner: String, repo: String, number: Int) {
-    val resp = api.graphQL(
-        GitHubApi.GraphQLRequest(
-            query = REVIEW_THREADS_QUERY,
-            variables = mapOf(
-                "owner" to JsonPrimitive(owner),
-                "repo" to JsonPrimitive(repo),
-                "number" to JsonPrimitive(number),
-            ),
-        ),
-    )
-    val errs = resp.errors
-    if (!errs.isNullOrEmpty()) {
-        _inlineCommentError.update { errs.firstOrNull()?.message ?: "Failed to fetch thread status" }
-        return
-    }
-    val data = resp.data ?: return
-    val threads = data["repository"]?.jsonObject
-        ?.get("pullRequest")?.jsonObject
-        ?.get("reviewThreads")?.jsonObject
-        ?.get("nodes")?.jsonArray
-        ?: return
-    val map = mutableMapOf<Long, ThreadInfo>()
-    for (thread in threads) {
-        val threadObj = thread.jsonObject
-        val threadId = threadObj["id"]?.jsonPrimitive?.content ?: continue
-        val isResolved = threadObj["isResolved"]?.jsonPrimitive?.content?.toBooleanStrictOrNull() ?: continue
-        val firstComment = threadObj["comments"]?.jsonObject?.get("nodes")?.jsonArray?.firstOrNull()?.jsonObject
-        val dbId = firstComment?.get("databaseId")?.jsonPrimitive?.content?.toLongOrNull() ?: continue
-        map[dbId] = ThreadInfo(threadId = threadId, isResolved = isResolved)
-    }
-    _threadState.update { map }
+    val key = PullRequestDetailLoadState.Key(owner, repo, number)
+    val generation = reads.generation
+    if (reads.key != key) return
+    reads.loadThreads(force = true)?.join()
+    currentCoroutineContext().ensureActive()
+    if (reads.key != key || reads.generation != generation) throw CancellationException("PR changed")
+    reads.threadsError.value?.let { throw IllegalStateException(it) }
 }
 
 internal fun PullRequestDetailViewModel.clearInlineCommentError() { _inlineCommentError.update { null } }
-
-internal suspend fun PullRequestDetailViewModel.hydrateReactions(owner: String, repo: String) {
-    val current = accounts.getActiveLogin()
-    if (current.isBlank()) return
-    for (c in _comments.value) {
-        if (c.reactions == null || c.reactions.totalCount == 0) continue
-        runCatching { api.listIssueCommentReactions(owner, repo, c.id) }.onSuccess { list ->
-            val mine = list.filter { it.user?.login == current }.associate { it.content to it.id }
-            if (mine.isNotEmpty()) _viewerReactions.update { it + (c.id to mine) }
-        }
-    }
-}
