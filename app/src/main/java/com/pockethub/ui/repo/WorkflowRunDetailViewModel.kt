@@ -16,8 +16,8 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import java.io.File
 import javax.inject.Inject
@@ -69,73 +69,28 @@ class WorkflowRunDetailViewModel @Inject constructor(
     private val _actionMessage = MutableStateFlow<String?>(null)
     val actionMessage: StateFlow<String?> = _actionMessage
 
-    private val _artifacts = MutableStateFlow<List<ArtifactUi>>(emptyList())
-    val artifacts: StateFlow<List<ArtifactUi>> = _artifacts.asStateFlow()
-
-    private val _artifactsLoading = MutableStateFlow(false)
-    val artifactsLoading: StateFlow<Boolean> = _artifactsLoading.asStateFlow()
-
-    private val _artifactsError = MutableStateFlow<String?>(null)
-    val artifactsError: StateFlow<String?> = _artifactsError
+    private val artifactState = WorkflowArtifactsState(
+        scope = viewModelScope,
+        api = api,
+        downloadsForUrls = { urls -> downloadManager.flowByUrls(urls.toList()) },
+        loadFiles = { repoKey, artifact, download ->
+            withContext(Dispatchers.IO) {
+                val destDir = File(
+                    downloadManager.dirFor(repoKey),
+                    "extracted/${artifact.name}-${artifact.id}",
+                )
+                extractor.restoreOrExtract(File(download.localPath), destDir)
+            }
+        },
+        reportError = { action, error -> issueReporter.reportError("WorkflowRunDetail", action, error) },
+    )
+    val artifacts: StateFlow<List<ArtifactUi>> = artifactState.artifacts
+    val artifactsLoading: StateFlow<Boolean> = artifactState.loading
+    val artifactsError: StateFlow<String?> = artifactState.error
 
     private var loadedOwner: String? = null
     private var loadedRepo: String? = null
     private var loadedRunId: Long? = null
-
-    private var artifactsOwner: String? = null
-    private var artifactsRepo: String? = null
-    private var artifactsRunId: Long? = null
-
-    init {
-        // Mirror DownloadManager state into each artifact card and auto-extract
-        // once the zip download completes.
-        viewModelScope.launch {
-            downloadManager.allFlow().collect { downloads ->
-                val byUrl = downloads.associateBy { it.url }
-                _artifacts.update { list ->
-                    list.map { ui -> attachDownload(ui, byUrl[ui.artifact.archiveDownloadUrl]) }
-                }
-            }
-        }
-    }
-
-    /**
-     * Attach the current download state to an artifact card. A DONE entry whose
-     * extraction dir still exists is rehydrated straight from disk (no
-     * re-download / re-extract); a DONE zip that was never extracted triggers
-     * extraction. This is what lets card state survive screen re-entry.
-     */
-    private suspend fun attachDownload(ui: ArtifactUi, dl: DownloadEntity?): ArtifactUi {
-        if (dl == null) return ui.copy(download = null)
-        if (dl.status != "DONE") return ui.copy(download = dl)
-        if (ui.extractedFiles != null || ui.extracting) return ui.copy(download = dl)
-        val owner = artifactsOwner ?: return ui.copy(download = dl)
-        val repo = artifactsRepo ?: return ui.copy(download = dl)
-        val destDir = File(
-            downloadManager.dirFor("$owner/$repo"),
-            "extracted/${ui.artifact.name}-${ui.artifact.id}",
-        )
-        val restored = extractor.listExtracted(destDir)
-        if (restored != null) {
-            return ui.copy(download = dl, extracting = false, extractedFiles = restored)
-        }
-        triggerExtract(ui, dl)
-        return ui.copy(download = dl)
-    }
-
-    /**
-     * One-shot reconciliation after the artifact list loads. The downloads Room
-     * Flow only emits on table changes, so on a revisit (where it fired before
-     * the artifact list arrived) the DONE rows would otherwise never reach the
-     * cards — they'd show stale download buttons whose taps are silently
-     * no-opped by DownloadManager's dedupe.
-     */
-    private suspend fun syncDownloadState() {
-        val byUrl = downloadManager.allFlow().first().associateBy { it.url }
-        _artifacts.update { list ->
-            list.map { ui -> attachDownload(ui, byUrl[ui.artifact.archiveDownloadUrl]) }
-        }
-    }
 
     private var runLoadJob: Job? = null
     private var jobsLoadJob: Job? = null
@@ -190,31 +145,7 @@ class WorkflowRunDetailViewModel @Inject constructor(
     }
 
     fun loadArtifacts(owner: String, repo: String, runId: Long) {
-        if (artifactsRunId == runId && _artifacts.value.isNotEmpty()) return
-        artifactsOwner = owner; artifactsRepo = repo; artifactsRunId = runId
-        viewModelScope.launch {
-            _artifactsLoading.update { true }
-            _artifactsError.update { null }
-            try {
-                // Paginate to avoid dropping artifacts when a run uploads more
-                // than one page worth (API caps per_page at 100, guard at 5 pages).
-                val all = mutableListOf<GitHubApi.Artifact>()
-                var page = 1
-                while (true) {
-                    val resp = api.getWorkflowRunArtifacts(owner, repo, runId, perPage = 100, page = page)
-                    all += resp.artifacts
-                    if (resp.artifacts.size < 100 || page >= 5) break
-                    page++
-                }
-                _artifacts.update { all.map { ArtifactUi(artifact = it) } }
-                syncDownloadState()
-            } catch (e: Exception) {
-                issueReporter.reportError("WorkflowRunDetail", "loadArtifacts", e)
-                _artifactsError.update { e.userMessage("Failed to load artifacts") }
-            } finally {
-                _artifactsLoading.update { false }
-            }
-        }
+        artifactState.load(owner, repo, runId)
     }
 
     /** Queue an artifact zip download through the shared download manager. */
@@ -223,19 +154,11 @@ class WorkflowRunDetailViewModel @Inject constructor(
         val safeName = artifact.name.replace(Regex("[^A-Za-z0-9._-]"), "_")
         viewModelScope.launch {
             val existing = downloadManager.byUrl(artifact.archiveDownloadUrl)
-            // Already downloaded: don't enqueue a second copy — rehydrate the
-            // card (file list / retry) instead of a silent no-op when
-            // DownloadManager's dedupe swallows the duplicate enqueue.
-            if (existing?.status == "DONE") {
-                val dl = existing.takeIf { File(existing.localPath).exists() }
-                    ?: existing.copy(status = "FAILED", errorMsg = "File deleted")
-                _artifacts.update { list ->
-                    list.map { ui ->
-                        if (ui.artifact.archiveDownloadUrl == artifact.archiveDownloadUrl) attachDownload(ui, dl)
-                        else ui
-                    }
-                }
-                if (dl.status == "DONE") return@launch
+            // Reuse a completed zip; a tap after an extraction error retries
+            // the disk work without queueing another network download.
+            if (existing?.status == "DONE" && withContext(Dispatchers.IO) { File(existing.localPath).isFile }) {
+                artifactState.restoreDownload(owner, repo, runId, artifact, existing)
+                return@launch
             }
             downloadManager.enqueue(
                 DownloadManager.EnqueueRequest(
@@ -252,14 +175,13 @@ class WorkflowRunDetailViewModel @Inject constructor(
 
     /** Re-download an artifact whose download failed earlier. */
     fun retryArtifactDownload(artifact: GitHubApi.Artifact) {
-        val dl = _artifacts.value.firstOrNull { it.artifact.id == artifact.id }?.download ?: return
+        val dl = artifacts.value.firstOrNull { it.artifact.id == artifact.id }?.download ?: return
         viewModelScope.launch { downloadManager.retry(dl.url) }
     }
 
     /** Re-run just the artifact list fetch. */
     fun retryArtifacts(owner: String, repo: String, runId: Long) {
-        artifactsRunId = null
-        loadArtifacts(owner, repo, runId)
+        artifactState.load(owner, repo, runId, force = true)
     }
 
     /** Cancel a queued or in-progress run; surface success / failure to UI. */
@@ -307,40 +229,4 @@ class WorkflowRunDetailViewModel @Inject constructor(
     }
 
     fun clearActionMessage() { _actionMessage.update { null } }
-
-    /**
-     * Unpack a finished artifact zip into
-     * `…/PocketHub/{owner}/{repo}/extracted/{artifactName}-{id}/` so its files
-     * stay reachable via FileProvider (APK install / ACTION_VIEW).
-     */
-    private fun triggerExtract(ui: ArtifactUi, download: DownloadEntity) {
-        val owner = artifactsOwner ?: return
-        val repo = artifactsRepo ?: return
-        viewModelScope.launch(Dispatchers.IO) {
-            runCatching {
-                val zipFile = File(download.localPath)
-                val destDir = File(
-                    downloadManager.dirFor("$owner/$repo"),
-                    "extracted/${ui.artifact.name}-${ui.artifact.id}",
-                )
-                destDir.deleteRecursively()
-                extractor.extract(zipFile, destDir)
-            }.onSuccess { files ->
-                _artifacts.update { list ->
-                    list.map {
-                        if (it.artifact.id == ui.artifact.id) it.copy(extracting = false, extractedFiles = files, extractError = null)
-                        else it
-                    }
-                }
-            }.onFailure { e ->
-                issueReporter.reportError("WorkflowRunDetail", "extractArtifact", e)
-                _artifacts.update { list ->
-                    list.map {
-                        if (it.artifact.id == ui.artifact.id) it.copy(extracting = false, extractError = e.userMessage("Extraction failed"))
-                        else it
-                    }
-                }
-            }
-        }
-    }
 }

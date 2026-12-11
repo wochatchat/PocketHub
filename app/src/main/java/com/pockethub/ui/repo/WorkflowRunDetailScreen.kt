@@ -215,17 +215,15 @@ fun WorkflowRunDetailScreen(
 
             item { HorizontalDivider() }
 
-            item {
-                ArtifactsSection(
-                    artifacts = artifacts,
-                    loading = artifactsLoading,
-                    error = artifactsError,
-                    onDownload = { vm.downloadArtifact(owner, repo, runId, it) },
-                    onRetryDownload = { vm.retryArtifactDownload(it) },
-                    onRetryList = { vm.retryArtifacts(owner, repo, runId) },
-                    dateFmt = dateFmt,
-                )
-            }
+            artifactsSection(
+                artifacts = artifacts,
+                loading = artifactsLoading,
+                error = artifactsError,
+                onDownload = { vm.downloadArtifact(owner, repo, runId, it) },
+                onRetryDownload = { vm.retryArtifactDownload(it) },
+                onRetryList = { vm.retryArtifacts(owner, repo, runId) },
+                dateFmt = dateFmt,
+            )
 
             item { Spacer(Modifier.height(40.dp)) }
         }

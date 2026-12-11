@@ -17,6 +17,9 @@ interface DownloadDao {
     @Query("SELECT * FROM downloads ORDER BY updatedAt DESC")
     fun allFlow(): Flow<List<DownloadEntity>>
 
+    @Query("SELECT * FROM downloads WHERE url IN (:urls) ORDER BY url")
+    fun flowByUrls(urls: List<String>): Flow<List<DownloadEntity>>
+
     @Query("SELECT * FROM downloads WHERE status IN (:states) ORDER BY createdAt ASC")
     fun flowByStates(states: List<String>): Flow<List<DownloadEntity>>
 

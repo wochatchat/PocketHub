@@ -13,6 +13,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
@@ -86,8 +87,10 @@ class DownloadManager @Inject constructor(
     }
 
     fun allFlow(): Flow<List<DownloadEntity>> = dao.allFlow()
+    fun flowByUrls(urls: List<String>): Flow<List<DownloadEntity>> = dao.flowByUrls(urls).distinctUntilChanged()
     /** Current row for [url], if any — used by callers to dedupe / restore UI state. */
-    suspend fun byUrl(url: String): DownloadEntity? = dao.byUrl(url)    fun activeFlow(): Flow<List<DownloadEntity>> =
+    suspend fun byUrl(url: String): DownloadEntity? = dao.byUrl(url)
+    fun activeFlow(): Flow<List<DownloadEntity>> =
         dao.flowByStates(listOf("QUEUED", "IN_PROGRESS", "FAILED"))
     fun doneFlow(): Flow<List<DownloadEntity>> = dao.flowByState("DONE")
 
