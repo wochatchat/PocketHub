@@ -4,10 +4,12 @@ import androidx.lifecycle.ViewModel
 import com.pockethub.util.userMessage
 import androidx.lifecycle.viewModelScope
 import com.pockethub.data.model.Issue
-import com.pockethub.data.model.User
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import com.pockethub.data.remote.AccountRepository
 import com.pockethub.data.remote.GitHubApi
-import com.pockethub.ui.components.CommentUiState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -24,18 +26,19 @@ class IssueDetailViewModel @Inject constructor(
     private val attachmentUploader: com.pockethub.data.remote.AttachmentUploader,
     @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
 ) : ViewModel() {
-    private val _issue = MutableStateFlow<Issue?>(null)
+    private val reads = IssueDetailLoadState(viewModelScope, api) { action, error ->
+        issueReporter.reportError("IssueDetail", action, error)
+    }
+    private val _issue = reads.issue
     val issue: StateFlow<Issue?> = _issue
-    private val _comments = MutableStateFlow<List<GitHubApi.IssueComment>>(emptyList())
+    private val _comments = reads.comments
     val comments: StateFlow<List<GitHubApi.IssueComment>> = _comments
-    private val _repositoryLabels = MutableStateFlow<List<Issue.Label>>(emptyList())
-    val repositoryLabels: StateFlow<List<Issue.Label>> = _repositoryLabels
-    private val _milestones = MutableStateFlow<List<Issue.Milestone>>(emptyList())
-    val milestones: StateFlow<List<Issue.Milestone>> = _milestones
-    private val _assignableUsers = MutableStateFlow<List<User>>(emptyList())
-    val assignableUsers: StateFlow<List<User>> = _assignableUsers
-    private val _isLoading = MutableStateFlow(false)
-    val isLoading = _isLoading.asStateFlow()
+    val repositoryLabels = reads.labels.asStateFlow()
+    val milestones = reads.milestones.asStateFlow()
+    val assignableUsers = reads.assignees.asStateFlow()
+    val isLoading = reads.loading.asStateFlow()
+    val metadataLoading = reads.metadataLoading.asStateFlow()
+    val metadataError = reads.metadataError.asStateFlow()
     private val _isSendingComment = MutableStateFlow(false)
     val isSendingComment = _isSendingComment.asStateFlow()
     private val _isTogglingState = MutableStateFlow(false)
@@ -46,8 +49,7 @@ class IssueDetailViewModel @Inject constructor(
     /** True while a lock / unlock request is in flight. */
     private val _isLocking = MutableStateFlow(false)
     val isLocking = _isLocking.asStateFlow()
-    private val _error = MutableStateFlow<String?>(null)
-    val error: StateFlow<String?> = _error
+    val error = reads.error.asStateFlow()
     private val _actionMessage = MutableStateFlow<String?>(null)
     val actionMessage: StateFlow<String?> = _actionMessage
 
@@ -62,133 +64,73 @@ class IssueDetailViewModel @Inject constructor(
     private val _currentLogin = MutableStateFlow<String?>(null)
     val currentLogin: StateFlow<String?> = _currentLogin
 
-    // ── Comment pagination ────────────────────────────────────────────────
-    // GitHub's /issues/{n}/comments endpoint can't tell us total_count, so we
-    // page through it manually and infer "more available" from the Link header.
-    private val _commentsPage = MutableStateFlow(1)
-    private val _hasMoreComments = MutableStateFlow(false)
-    val hasMoreComments: StateFlow<Boolean> = _hasMoreComments.asStateFlow()
-    private val _isLoadingMoreComments = MutableStateFlow(false)
-    val isLoadingMoreComments: StateFlow<Boolean> = _isLoadingMoreComments.asStateFlow()
-    private val _commentsError = MutableStateFlow<String?>(null)
-    val commentsError: StateFlow<String?> = _commentsError.asStateFlow()
+    val hasMoreComments = reads.hasMoreComments.asStateFlow()
+    val isLoadingComments = reads.commentsLoading.asStateFlow()
+    val isLoadingMoreComments = reads.loadingMoreComments.asStateFlow()
+    val commentsError = reads.commentsError.asStateFlow()
+    val events = reads.events.asStateFlow()
+    val eventsError = reads.eventsError.asStateFlow()
 
-    /** Timeline events (labeled / assigned / closed / reopened / referenced …). */
-    private val _events = MutableStateFlow<List<GitHubApi.IssueEvent>>(emptyList())
-    val events: StateFlow<List<GitHubApi.IssueEvent>> = _events.asStateFlow()
-    private val _eventsError = MutableStateFlow<String?>(null)
-    val eventsError: StateFlow<String?> = _eventsError.asStateFlow()
-
-    private var loadedOwner: String? = null
-    private var loadedRepo: String? = null
-    private var loadedNumber: Int? = null
+    private val loadedOwner get() = reads.key?.owner
+    private val loadedRepo get() = reads.key?.repo
+    private val loadedNumber get() = reads.key?.number
 
     init {
         viewModelScope.launch { _currentLogin.value = accounts.getActiveLogin().takeIf { it.isNotBlank() } }
     }
 
-    fun loadIssue(owner: String, repo: String, number: Int) {
-        if (loadedNumber == number && _issue.value != null) return
-        loadedOwner = owner; loadedRepo = repo; loadedNumber = number
-        viewModelScope.launch {
-            _isLoading.value = true; _error.value = null
-            try { _issue.value = api.getIssue(owner, repo, number) }
-            catch (e: Exception) { _error.value = e.userMessage("Failed to load issue") }
-            finally { _isLoading.value = false }
-        }
-        // Load comments via the paginated helper (covers page-1 fresh fetch).
-        loadComments(firstPage = true)
-        loadTimelineEvents()
-        viewModelScope.launch { hydrateReactions(owner, repo) }
-    }
-
-    /** Fetch the issue's event timeline (labeled / assigned / closed / etc.). */
-    fun loadTimelineEvents() {
-        val owner = loadedOwner ?: return
-        val repo = loadedRepo ?: return
-        val number = loadedNumber ?: return
-        viewModelScope.launch {
-            _eventsError.value = null
-            try {
-                val resp = api.getIssueEvents(owner, repo, number)
-                _events.value = resp.body().orEmpty()
-            } catch (e: Exception) {
-                issueReporter.reportError("IssueDetail", "loadTimelineEvents", e)
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                _eventsError.value = e.userMessage("Failed to load events")
-            }
+    fun loadIssue(owner: String, repo: String, number: Int, force: Boolean = false) {
+        val previous = reads.generation
+        reads.load(owner, repo, number, force)
+        if (previous != reads.generation) {
+            reactionJobs.values.toList().forEach { it.cancel() }
+            reactionJobs.clear()
+            loadedReactions.clear()
+            _viewerReactions.value = emptyMap()
         }
     }
 
-    /**
-     * Fetch a fresh first page (clearing any prior state) or append the next
-     * page. Both share the same Response-based fetch — pagination metadata is
-     * read from the Link header since the endpoint returns no total_count.
-     */
-    fun loadComments(firstPage: Boolean) {
-        val owner = loadedOwner ?: return
-        val repo = loadedRepo ?: return
-        val number = loadedNumber ?: return
-        if (!firstPage && _isLoadingMoreComments.value) return
-        viewModelScope.launch {
-            if (firstPage) _comments.value = emptyList()
-            else _isLoadingMoreComments.value = true
-            _commentsError.value = null
-            val nextPage = if (firstPage) 1 else (_commentsPage.value + 1)
+    fun loadTimelineEvents() = reads.loadEvents()
+    fun loadMoreComments() = reads.loadComments(firstPage = false)
+    fun retryComments() = reads.retryComments()
+    fun loadMetadata(owner: String, repo: String) = reads.loadMetadata(owner, repo)
+
+    private val reactionJobs = mutableMapOf<Long, Job>()
+    private val loadedReactions = mutableSetOf<Long>()
+    private val reactionPermits = kotlinx.coroutines.sync.Semaphore(4)
+
+    /** Only visible comments need ownership details; counts come with the comment. */
+    fun loadCommentReactions(commentId: Long) {
+        val key = reads.key ?: return
+        val login = _currentLogin.value?.takeIf { it.isNotBlank() } ?: return
+        val comment = _comments.value.firstOrNull { it.id == commentId } ?: return
+        if ((comment.reactions?.totalCount ?: 0) == 0 || commentId in loadedReactions || commentId in reactionJobs) return
+        val generation = reads.generation
+        val job = viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             try {
-                val resp = api.getIssueComments(owner, repo, number, page = nextPage)
-                val items = resp.body().orEmpty()
-                if (firstPage) {
-                    _comments.value = items
-                    _commentsPage.value = 1
-                } else {
-                    if (items.isEmpty()) {
-                        _hasMoreComments.value = false
-                        return@launch
+                reactionPermits.acquire()
+                try {
+                    val list = api.listIssueCommentReactions(key.owner, key.repo, commentId)
+                    currentCoroutineContext().ensureActive()
+                    if (generation == reads.generation && reads.key == key &&
+                        _comments.value.any { it.id == commentId }) {
+                        val mine = list.filter { it.user?.login == login }.associate { it.content to it.id }
+                        _viewerReactions.update { it + (commentId to mine) }
+                        loadedReactions += commentId
                     }
-                    _comments.value = _comments.value + items
-                    _commentsPage.value = nextPage
+                } finally {
+                    reactionPermits.release()
                 }
-                _hasMoreComments.value = resp.headers()["link"]?.let { hasNext(it) } ?: false
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                issueReporter.reportError("IssueDetail", "loadComments", e)
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                _commentsError.value = e.userMessage("Failed to load comments")
+                if (generation == reads.generation) issueReporter.reportError("IssueDetail", "loadCommentReactions", e)
             } finally {
-                _isLoadingMoreComments.value = false
+                if (reactionJobs[commentId] === currentCoroutineContext()[Job]) reactionJobs.remove(commentId)
             }
         }
-    }
-
-    /**
-     * Append the next page of issue comments. Public alias Soy[loadComments].
-     * Kept for clarity at the call-site (mirrors repo search's `loadMore()`).
-     */
-    fun loadMoreComments() = loadComments(firstPage = false)
-
-    /** Inspect a GitHub Link header to determine whether a `rel="next"` URL is present. */
-    private fun hasNext(linkHeader: String): Boolean {
-        return linkHeader.contains("rel=\"next\"")
-    }
-
-    private suspend fun hydrateReactions(owner: String, repo: String) {
-        val current = accounts.getActiveLogin()
-        if (current.isBlank()) return
-        val snap = _comments.value
-        for (c in snap) {
-            if (c.reactions == null || c.reactions.totalCount == 0) continue
-            runCatching { api.listIssueCommentReactions(owner, repo, c.id) }.onSuccess { list ->
-                val mine = list.filter { it.user?.login == current }.associate { it.content to it.id }
-                if (mine.isNotEmpty()) _viewerReactions.update { it + (c.id to mine) }
-            }
-        }
-    }
-
-    fun loadMetadata(owner: String, repo: String) {
-        if (_repositoryLabels.value.isNotEmpty() || _milestones.value.isNotEmpty()) return
-        viewModelScope.launch { runCatching { api.getRepositoryLabels(owner, repo) }.onSuccess { _repositoryLabels.value = it } }
-        viewModelScope.launch { runCatching { api.getRepositoryMilestones(owner, repo) }.onSuccess { _milestones.value = it } }
-        viewModelScope.launch { runCatching { api.getRepositoryAssignees(owner, repo) }.onSuccess { _assignableUsers.value = it } }
+        reactionJobs[commentId] = job
+        job.start()
     }
 
     fun postComment(body: String, onSuccess: () -> Unit = {}) {
@@ -283,9 +225,20 @@ class IssueDetailViewModel @Inject constructor(
     fun toggleReaction(commentId: Long, content: GitHubApi.ReactionContent) {
         val owner = loadedOwner ?: return; val repo = loadedRepo ?: return
         if (commentId in _busyComments.value) return
-        val mine = _viewerReactions.value[commentId]?.get(content.apiValue)
+        loadCommentReactions(commentId)
+        _busyComments.update { it + commentId }
+        val generation = reads.generation
         viewModelScope.launch {
-            toggleReactionInternal(owner, repo, commentId, content, mine)
+            try {
+                // Ownership must finish before choosing create versus delete.
+                reactionJobs[commentId]?.join()
+                currentCoroutineContext().ensureActive()
+                if (generation != reads.generation) return@launch
+                val mine = _viewerReactions.value[commentId]?.get(content.apiValue)
+                toggleReactionInternal(owner, repo, commentId, content, mine)
+            } finally {
+                _busyComments.update { it - commentId }
+            }
         }
     }
 
@@ -294,19 +247,27 @@ class IssueDetailViewModel @Inject constructor(
         owner: String, repo: String, commentId: Long,
         content: GitHubApi.ReactionContent, mine: Long?,
     ) {
-        val local = _comments.value.firstOrNull { it.id == commentId } ?: return
+        if (_comments.value.none { it.id == commentId }) return
+        val generation = reads.generation
         _busyComments.update { it + commentId }
         try {
             if (mine != null) {
                 api.deleteIssueCommentReaction(owner, repo, commentId, mine)
+                currentCoroutineContext().ensureActive()
+                if (generation != reads.generation) return
                 _viewerReactions.update { all -> all[commentId]?.let { m -> all + (commentId to (m - content.apiValue)) } ?: all }
                 _comments.update { list -> list.map { if (it.id == commentId) decrement(it, content) else it } }
             } else {
                 val created = api.createIssueCommentReaction(owner, repo, commentId, GitHubApi.ReactionRequest(content.apiValue))
+                currentCoroutineContext().ensureActive()
+                if (generation != reads.generation) return
                 _viewerReactions.update { all -> all[commentId]?.let { m -> all + (commentId to (m + (content.apiValue to created.id))) } ?: all + (commentId to mapOf(content.apiValue to created.id)) }
                 _comments.update { list -> list.map { if (it.id == commentId) increment(it, content) else it } }
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
+            if (generation != reads.generation) return
             issueReporter.reportError("IssueDetail", "toggleReactionInternal", e)
             _actionMessage.value = e.userMessage("Failed to toggle reaction")
         } finally {
@@ -412,23 +373,6 @@ class IssueDetailViewModel @Inject constructor(
         }
     }
 
-    /** Build UI states for the CommentItem composable. */
-    fun commentStates(): List<CommentUiState> {
-        val login = _currentLogin.value ?: return emptyList()
-        val busy = _busyComments.value
-        val vrs = _viewerReactions.value
-        return _comments.value.map { c ->
-            CommentUiState(
-                comment = c,
-                repoContext = "${loadedOwner.orEmpty()}/${loadedRepo.orEmpty()}",
-                isMine = c.user?.login == login,
-                canModerate = false,
-                viewerReactions = vrs[c.id].orEmpty(),
-                isReacting = c.id in busy,
-            )
-        }
-    }
-
-    fun retry(owner: String, repo: String, number: Int) { loadedNumber = null; loadIssue(owner, repo, number) }
+    fun retry(owner: String, repo: String, number: Int) = loadIssue(owner, repo, number, force = true)
     fun clearActionMessage() { _actionMessage.value = null }
 }

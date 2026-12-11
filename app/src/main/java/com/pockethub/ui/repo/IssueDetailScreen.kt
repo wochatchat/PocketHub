@@ -56,7 +56,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.pockethub.ui.components.CommentUiState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -100,28 +105,27 @@ fun IssueDetailScreen(
     vm: IssueDetailViewModel = hiltViewModel(),
     downloadVm: com.pockethub.ui.download.DownloadViewModel = hiltViewModel(),
 ) {
-    val issue by vm.issue.collectAsState()
-    val comments by vm.comments.collectAsState()
-    // Touch these so comment rows re-compose when viewer reactions arrive async
-    // (currentLogin hydrates from disk; viewerReactions arrive after a /reactions call).
-    @Suppress("unused")
-    val currentLogin by vm.currentLogin.collectAsState()
-    @Suppress("unused")
-    val viewerReactions by vm.viewerReactions.collectAsState()
-    @Suppress("unused")
-    val busyComments by vm.busyComments.collectAsState()
-    val isLoading by vm.isLoading.collectAsState()
-    val error by vm.error.collectAsState()
-    val isSendingComment by vm.isSendingComment.collectAsState()
-    val isTogglingState by vm.isTogglingState.collectAsState()
-    val isSaving by vm.isSaving.collectAsState()
-    val isLocking by vm.isLocking.collectAsState()
-    val repositoryLabels by vm.repositoryLabels.collectAsState()
-    val milestones by vm.milestones.collectAsState()
-    val assignableUsers by vm.assignableUsers.collectAsState()
-    val actionMessage by vm.actionMessage.collectAsState()
-    val events by vm.events.collectAsState()
-    val eventsError by vm.eventsError.collectAsState()
+    val issue by vm.issue.collectAsStateWithLifecycle()
+    val comments by vm.comments.collectAsStateWithLifecycle()
+    val isLoading by vm.isLoading.collectAsStateWithLifecycle()
+    val error by vm.error.collectAsStateWithLifecycle()
+    val isSendingComment by vm.isSendingComment.collectAsStateWithLifecycle()
+    val isTogglingState by vm.isTogglingState.collectAsStateWithLifecycle()
+    val isSaving by vm.isSaving.collectAsStateWithLifecycle()
+    val isLocking by vm.isLocking.collectAsStateWithLifecycle()
+    val repositoryLabels by vm.repositoryLabels.collectAsStateWithLifecycle()
+    val milestones by vm.milestones.collectAsStateWithLifecycle()
+    val assignableUsers by vm.assignableUsers.collectAsStateWithLifecycle()
+    val metadataLoading by vm.metadataLoading.collectAsStateWithLifecycle()
+    val metadataError by vm.metadataError.collectAsStateWithLifecycle()
+    val hasMoreComments by vm.hasMoreComments.collectAsStateWithLifecycle()
+    val isLoadingComments by vm.isLoadingComments.collectAsStateWithLifecycle()
+    val isLoadingMoreComments by vm.isLoadingMoreComments.collectAsStateWithLifecycle()
+    val commentsError by vm.commentsError.collectAsStateWithLifecycle()
+    val actionMessage by vm.actionMessage.collectAsStateWithLifecycle()
+    val events by vm.events.collectAsStateWithLifecycle()
+    val eventsError by vm.eventsError.collectAsStateWithLifecycle()
+    val eventGroups = remember(events) { events.chunked(8) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -168,7 +172,9 @@ fun IssueDetailScreen(
 
     LaunchedEffect(owner, repo, issueNumber) {
         vm.loadIssue(owner, repo, issueNumber)
-        vm.loadMetadata(owner, repo)
+    }
+    LaunchedEffect(showEditDialog, owner, repo) {
+        if (showEditDialog) vm.loadMetadata(owner, repo)
     }
 
     Scaffold(
@@ -239,211 +245,215 @@ fun IssueDetailScreen(
             return@Scaffold
         }
 
-        val issueScroll = com.pockethub.ui.components.rememberRestorableScrollState(contentReady = issue != null)
-        Column(
-            modifier = Modifier
-                .padding(padding)
-                .fillMaxSize()
-                .verticalScroll(issueScroll)
-                .padding(16.dp),
+        LazyColumn(
+            modifier = Modifier.padding(padding).fillMaxSize(),
+            state = com.pockethub.ui.components.rememberRestorableListState(contentReady = issue != null),
+            contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             issue?.let { data ->
-                // Title + state badge
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(data.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    val stateColor = if (data.state == "open") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
-                    Box(
-                        Modifier.clip(CircleShape)
-                            .background(stateColor.copy(alpha = 0.12f), CircleShape)
-                            .padding(horizontal = 8.dp, vertical = 2.dp),
-                    ) {
-                        Text(stringResource(if (data.state == "open") R.string.issue_state_open else R.string.issue_state_closed), style = MaterialTheme.typography.labelSmall, color = stateColor)
-                    }
-                }
-
-                // Author info
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    val user = data.user
-                    if (user != null) {
-                        PhAsyncImage(
-                            model = user.avatarUrl,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp).clip(CircleShape)
-                                .clickable { onNavigateToUser(user.login) },
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            user.login,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.clickable { onNavigateToUser(user.login) },
-                        )
-                        Spacer(Modifier.width(6.dp))
-                    }
-                    Text(
-                        stringResource(R.string.issue_meta, data.number, data.comments),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-
-                // Labels — text color auto-picks black / white for contrast
-                // against the label's hex background (GitHub computes the same way).
-                if (data.labels.isNotEmpty()) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        data.labels.take(5).forEach { label ->
-                            val bg = runCatching { androidx.compose.ui.graphics.Color(("FF" + (label.color ?: "888888")).toLong(16)) }.getOrDefault(MaterialTheme.colorScheme.secondaryContainer)
-                            val textColor = rememberContrastColor(bg)
-                            Text(
-                                label.name,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = textColor,
-                                modifier = Modifier
-                                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(4.dp))
-                                    .background(bg)
-                                    .padding(horizontal = 6.dp, vertical = 2.dp),
-                            )
-                        }
-                    }
-                }
-
-                if (data.milestone != null || data.assignees.isNotEmpty()) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        data.milestone?.let { milestone ->
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Outlined.Label, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Spacer(Modifier.width(4.dp))
-                                Text(milestone.title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                item(key = "issue-header") {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        // Title + state badge
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(data.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                            val stateColor = if (data.state == "open") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                            Box(
+                                Modifier.clip(CircleShape)
+                                    .background(stateColor.copy(alpha = 0.12f), CircleShape)
+                                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                            ) {
+                                Text(stringResource(if (data.state == "open") R.string.issue_state_open else R.string.issue_state_closed), style = MaterialTheme.typography.labelSmall, color = stateColor)
                             }
                         }
-                        data.assignees.take(4).forEach { assignee ->
-                            PhAsyncImage(model = assignee.avatarUrl, contentDescription = assignee.login,
-                                modifier = Modifier.size(20.dp).clip(CircleShape).clickable { onNavigateToUser(assignee.login) })
+
+                        // Author info
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            val user = data.user
+                            if (user != null) {
+                                PhAsyncImage(
+                                    model = user.avatarUrl,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp).clip(CircleShape)
+                                        .clickable { onNavigateToUser(user.login) },
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    user.login,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.clickable { onNavigateToUser(user.login) },
+                                )
+                                Spacer(Modifier.width(6.dp))
+                            }
+                            Text(
+                                stringResource(R.string.issue_meta, data.number, data.comments),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
-                    }
-                }
 
-                Spacer(Modifier.height(4.dp))
-
-                // State toggle button
-                OutlinedButton(
-                    onClick = { vm.toggleIssueState() },
-                    enabled = !isTogglingState,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    if (isTogglingState) {
-                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                    } else {
-                        if (data.state == "open") {
-                            Icon(Icons.Outlined.CheckCircle, null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(stringResource(R.string.action_close_issue))
-                        } else {
-                            Icon(Icons.Outlined.Refresh, null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(stringResource(R.string.action_reopen_issue))
+                        // Labels — text color auto-picks black / white for contrast
+                        // against the label's hex background (GitHub computes the same way).
+                        if (data.labels.isNotEmpty()) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                data.labels.take(5).forEach { label ->
+                                    val bg = runCatching { androidx.compose.ui.graphics.Color(("FF" + (label.color ?: "888888")).toLong(16)) }.getOrDefault(MaterialTheme.colorScheme.secondaryContainer)
+                                    val textColor = rememberContrastColor(bg)
+                                    Text(
+                                        label.name,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = textColor,
+                                        modifier = Modifier
+                                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(4.dp))
+                                            .background(bg)
+                                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                                    )
+                                }
+                            }
                         }
-                    }
-                }
 
-                // Issue body
-                MarkdownText(
-                    markdown = data.body ?: stringResource(R.string.no_description),
-                    modifier = Modifier.fillMaxWidth(),
-                    repoContext = "$owner/$repo",
-                    onLinkClick = onLinkClick,
-                )
+                        if (data.milestone != null || data.assignees.isNotEmpty()) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                data.milestone?.let { milestone ->
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Outlined.Label, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(milestone.title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                                data.assignees.take(4).forEach { assignee ->
+                                    PhAsyncImage(model = assignee.avatarUrl, contentDescription = assignee.login,
+                                        modifier = Modifier.size(20.dp).clip(CircleShape).clickable { onNavigateToUser(assignee.login) })
+                                }
+                            }
+                        }
 
-                // Comments section
-                Spacer(Modifier.height(8.dp))
-                HorizontalDivider()
-                Text(stringResource(R.string.comments_title, comments.size), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                if (comments.isEmpty() && data.comments > 0) {
-                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                } else if (comments.isEmpty()) {
-                    Text(stringResource(R.string.no_comments_yet), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                } else {
-                    vm.commentStates().forEach { state ->
-                        CommentItem(
-                            state = state,
-                            onNavigateToUser = onNavigateToUser,
-                            onLinkClick = onLinkClick,
-                            onCopy = {
-                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                cm.setPrimaryClip(ClipData.newPlainText("comment", state.comment.body))
-                                scope.launch { snackbarHostState.showSnackbar("Copied") }
-                            },
-                            onEdit = { editingCommentId = state.comment.id; editingBody = state.comment.body },
-                            onDelete = { pendingDeleteId = state.comment.id },
-                            onAddReaction = { content -> vm.toggleReaction(state.comment.id, content) },
-                            onRemoveReaction = { content -> vm.toggleReaction(state.comment.id, content) },
-                        )
-                    }
-                    // Load-more row — appears only when the link header says more
-                    // pages exist. Lets the user pull in older comments incrementally
-                    // instead of being silently truncated at 50.
-                    val hasMore by vm.hasMoreComments.collectAsState()
-                    val isLoadingMore by vm.isLoadingMoreComments.collectAsState()
-                    val commentsError by vm.commentsError.collectAsState()
-                    if (hasMore) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 8.dp),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically,
+                        Spacer(Modifier.height(4.dp))
+
+                        // State toggle button
+                        OutlinedButton(
+                            onClick = { vm.toggleIssueState() },
+                            enabled = !isTogglingState,
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
-                            if (isLoadingMore) {
+                            if (isTogglingState) {
                                 CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                             } else {
-                                TextButton(onClick = { vm.loadMoreComments() }) {
-                                    Text(stringResource(R.string.load_more_comments))
+                                if (data.state == "open") {
+                                    Icon(Icons.Outlined.CheckCircle, null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(stringResource(R.string.action_close_issue))
+                                } else {
+                                    Icon(Icons.Outlined.Refresh, null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(stringResource(R.string.action_reopen_issue))
+                                }
+                            }
+                        }
+
+                    }
+                }
+                item(key = "issue-body") {
+                    MarkdownText(
+                        markdown = data.body ?: stringResource(R.string.no_description),
+                        modifier = Modifier.fillMaxWidth(),
+                        repoContext = "$owner/$repo",
+                        onLinkClick = onLinkClick,
+                    )
+                }
+                item(key = "comments-heading") {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Spacer(Modifier.height(8.dp))
+                        HorizontalDivider()
+                        Text(stringResource(R.string.comments_title, comments.size), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        if (comments.isEmpty() && isLoadingComments) {
+                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                        } else if (comments.isEmpty() && commentsError == null) {
+                            Text(stringResource(R.string.no_comments_yet), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+                items(comments, key = { "comment-${owner}-${repo}-${it.id}" }, contentType = { "comment" }) { comment ->
+                    val currentLogin by vm.currentLogin.collectAsStateWithLifecycle()
+                    val viewerReactions by vm.viewerReactions.collectAsStateWithLifecycle()
+                    val busyComments by vm.busyComments.collectAsStateWithLifecycle()
+                    val state = CommentUiState(
+                        comment = comment,
+                        repoContext = "$owner/$repo",
+                        isMine = currentLogin != null && comment.user?.login == currentLogin,
+                        viewerReactions = viewerReactions[comment.id].orEmpty(),
+                        isReacting = comment.id in busyComments,
+                    )
+                    LaunchedEffect(comment.id, currentLogin, comment.reactions) {
+                        vm.loadCommentReactions(comment.id)
+                    }
+                    CommentItem(
+                        state = state,
+                        onNavigateToUser = onNavigateToUser,
+                        onLinkClick = onLinkClick,
+                        onCopy = {
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            cm.setPrimaryClip(ClipData.newPlainText("comment", state.comment.body))
+                            scope.launch { snackbarHostState.showSnackbar("Copied") }
+                        },
+                        onEdit = { editingCommentId = state.comment.id; editingBody = state.comment.body },
+                        onDelete = { pendingDeleteId = state.comment.id },
+                        onAddReaction = { content -> vm.toggleReaction(state.comment.id, content) },
+                        onRemoveReaction = { content -> vm.toggleReaction(state.comment.id, content) },
+                    )
+                }
+                if (hasMoreComments || commentsError != null) {
+                    item(key = "comments-footer") {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            commentsError?.let { message ->
+                                Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                                if (isLoadingMoreComments || isLoadingComments) {
+                                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                                } else {
+                                    TextButton(onClick = { vm.retryComments() }) {
+                                        Text(stringResource(if (commentsError != null) R.string.action_retry else R.string.load_more_comments))
+                                    }
                                 }
                             }
                         }
                     }
-                    if (commentsError != null) {
-                        Text(
-                            commentsError!!,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                        )
-                    }
                 }
-
-                // Timeline events — labeled / assigned / closed / reopened / …
                 if (events.isNotEmpty()) {
-                    Spacer(Modifier.height(8.dp))
-                    HorizontalDivider()
-                    Text(stringResource(R.string.issue_activity), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    // Own compact container: the parent's 12dp spacedBy doubled
-                    // the visual gap between event rows to ~16dp.
-                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                        events.forEach { ev -> com.pockethub.ui.components.IssueEventRow(ev, onNavigateToUser) }
+                    item(key = "events-heading") {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            HorizontalDivider()
+                            Text(stringResource(R.string.issue_activity), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        }
                     }
-                    if (eventsError != null) {
-                        Text(
-                            eventsError!!,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                    // Small groups retain the compact spacing of the timeline
+                    // while keeping large activity histories out of composition.
+                    items(eventGroups, key = { "events-${it.first().id}" }, contentType = { "events" }) { group ->
+                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            group.forEach { event -> com.pockethub.ui.components.IssueEventRow(event, onNavigateToUser) }
+                        }
                     }
                 }
-
-
-                Spacer(Modifier.height(16.dp))
-
-                // Comment input box
-                val commentAttachments by vm.commentAttachments.collectAsState()
-                CommentInputBox(
-                    isSending = isSendingComment,
-                    attachments = commentAttachments,
-                    onAddImage = vm::addCommentAttachment,
-                    onRemoveAttachment = vm::removeCommentAttachment,
-                    onPost = { body -> vm.postComment(body) { } },
-                )
+                eventsError?.let { message ->
+                    item(key = "events-error") {
+                        Column {
+                            Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            TextButton(onClick = vm::loadTimelineEvents) { Text(stringResource(R.string.action_retry)) }
+                        }
+                    }
+                }
+                item(key = "comment-input-$owner/$repo#$issueNumber") {
+                    val commentAttachments by vm.commentAttachments.collectAsStateWithLifecycle()
+                    CommentInputBox(
+                        isSending = isSendingComment,
+                        attachments = commentAttachments,
+                        onAddImage = vm::addCommentAttachment,
+                        onRemoveAttachment = vm::removeCommentAttachment,
+                        onPost = { body -> vm.postComment(body) { } },
+                    )
+                }
             }
         }
     }
@@ -454,6 +464,9 @@ fun IssueDetailScreen(
             milestones = milestones,
             assignableUsers = assignableUsers,
             isSaving = isSaving,
+            metadataLoading = metadataLoading,
+            metadataError = metadataError,
+            onRetryMetadata = { vm.loadMetadata(owner, repo) },
             onDismiss = { if (!isSaving) showEditDialog = false },
             onSave = { title, body, labels, assignees, milestone ->
                 showEditDialog = false
@@ -500,6 +513,9 @@ private fun IssueEditDialog(
     milestones: List<com.pockethub.data.model.Issue.Milestone>,
     assignableUsers: List<com.pockethub.data.model.User>,
     isSaving: Boolean,
+    metadataLoading: Boolean,
+    metadataError: String?,
+    onRetryMetadata: () -> Unit,
     onDismiss: () -> Unit,
     onSave: (String, String, List<String>, List<String>, Int?) -> Unit,
 ) {
@@ -515,6 +531,11 @@ private fun IssueEditDialog(
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(title, { title = it }, label = { Text(stringResource(R.string.hint_issue_title)) }, enabled = !isSaving, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(body, { body = it }, label = { Text(stringResource(R.string.hint_issue_body)) }, enabled = !isSaving, modifier = Modifier.fillMaxWidth(), minLines = 4)
+                if (metadataLoading) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                metadataError?.let { message ->
+                    Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    TextButton(onClick = onRetryMetadata, enabled = !metadataLoading) { Text(stringResource(R.string.action_retry)) }
+                }
                 if (availableLabels.isNotEmpty()) {
                     Text(stringResource(R.string.issue_labels), style = MaterialTheme.typography.labelLarge)
                     androidx.compose.foundation.layout.FlowRow(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
@@ -557,7 +578,7 @@ private fun CommentInputBox(
     onRemoveAttachment: (Long) -> Unit,
     onPost: (String) -> Unit,
 ) {
-    var commentText by remember { mutableStateOf("") }
+    var commentText by rememberSaveable { mutableStateOf("") }
 
     Column(Modifier.fillMaxWidth().imePadding()) {
         OutlinedTextField(
