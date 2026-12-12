@@ -15,4 +15,3 @@ snapshots retrieved on the date above. Remote assets may change independently
 of the pinned repository; they retain their respective upstream ownership.
 The Compose regression maps each original URL to its own local file so size,
 row alignment and theme selection exercise the actual images without network.
-

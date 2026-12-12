@@ -138,7 +138,8 @@ class MarkdownPreparationTest {
     fun `offset matching keeps rich links email escapes and adjacent badges`() {
         val source = "Prefix [**bold**](https://example.com) user@example.com \\*literal\\* " +
             "[![a](a.svg)](https://example.com) \n [ \n ![b](b.svg) \n ](https://example.com)"
-        val parts = inline(source)
+        val paragraph = parseMarkdown(source).single() as MdBlock.Paragraph
+        val parts = inline(paragraph.text)
         assertEquals("Prefix bold user@example.com *literal* ", text(parts))
         assertEquals(2, parts.filterIsInstance<InlineToken.Image>().size)
         val span = parts.filterIsInstance<InlineToken.Text>().single().span
@@ -205,6 +206,26 @@ class MarkdownPreparationTest {
         val parts = inline("$first\n$second")
         assertEquals(3, parts.size)
         assertEquals("\n", (parts[1] as InlineToken.Text).span.text)
+    }
+
+    @Test
+    fun `prepared image rows merge soft wraps and preserve Markdown and HTML hard breaks`() = runTest {
+        val first = "![a](https://example.com/a.svg)"
+        val second = "![b](https://example.com/b.svg)"
+        val preparation = MarkdownPreparation()
+        for (gap in listOf("\n", " \n ", "&nbsp;\n&nbsp;")) {
+            val doc = preparation.prepare("$first$gap$second", "owner/repo", "main", ctx())
+            val parts = doc.blocks.single().second
+            assertEquals(gap, 2, parts.size)
+            assertTrue(parts.all { it is InlineToken.Image })
+        }
+        for (gap in listOf("  \n", "\\\n", "<br>", "<br/>")) {
+            val doc = preparation.prepare("$first$gap$second", "owner/repo", "main", ctx())
+            val parts = doc.blocks.single().second
+            assertEquals(gap, 3, parts.size)
+            assertTrue(parts.first() is InlineToken.Image && parts.last() is InlineToken.Image)
+            assertEquals(gap, "\n", (parts[1] as InlineToken.Text).span.text)
+        }
     }
 
     @Test
