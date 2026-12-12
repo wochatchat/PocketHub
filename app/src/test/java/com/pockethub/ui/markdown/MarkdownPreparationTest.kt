@@ -160,6 +160,21 @@ class MarkdownPreparationTest {
     }
 
     @Test
+    fun `centered paragraph keeps cached block key without leaking layout markers`() = runTest {
+        val preparation = MarkdownPreparation()
+        val source = "<div align=\"center\">\n\ncenter **bold** [link](https://example.com)\n\n</div>"
+        val doc = preparation.prepare(source, "owner/repo", "main", ctx())
+        val block = doc.blocks.single().first as MdBlock.Paragraph
+        assertTrue(block.centered)
+        val parts = doc.inlineParts.getValue(block.text)
+        assertEquals("center bold link", text(parts))
+        assertFalse(text(parts).contains(CENTER_MARK))
+        val span = parts.filterIsInstance<InlineToken.Text>().single().span
+        assertEquals("https://example.com", span.getStringAnnotations(LINK_TAG, 0, span.length).single().item)
+        assertSame(doc, preparation.prepare(source, "owner/repo", "main", ctx()))
+    }
+
+    @Test
     fun `inline and block scans propagate cancellation`() {
         var checks = 0
         try {

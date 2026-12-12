@@ -794,7 +794,7 @@ internal fun renderRichInline(
     fun flushText() {
         if (textBuffer.isNotEmpty()) {
             val str = stringFromSource(
-                textBuffer.toString(),
+                stripCenterMark(textBuffer.toString()),
                 resolver,
                 codeBackgroundColor,
                 linkColor,

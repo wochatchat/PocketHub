@@ -8,8 +8,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
@@ -32,10 +33,13 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class MarkdownDisplayTest {
     @get:Rule val compose = createComposeRule()
+    private var composeView: android.view.View? = null
 
     private fun show(markdown: String, onLink: (String, LinkKind) -> Unit = { _, _ -> }) {
         val loader = ImageLoader.Builder(RuntimeEnvironment.getApplication()).build()
         compose.setContent {
+            val view = LocalView.current
+            SideEffect { composeView = view }
             PocketHubTheme {
                 CompositionLocalProvider(LocalAppImageLoader provides loader) {
                     Box(Modifier.width(380.dp).fillMaxSize().background(MaterialTheme.colorScheme.background).padding(12.dp)) {
@@ -52,7 +56,17 @@ class MarkdownDisplayTest {
 
     private fun screenshot(name: String) {
         val target = File("build/reports/readme-corpus/screenshots").apply { mkdirs() }.resolve("$name.png")
-        target.outputStream().use { compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
+        compose.runOnIdle {
+            val view = checkNotNull(composeView) { "Compose view missing for $name" }.rootView
+            check(view.width > 0 && view.height > 0) { "Compose view was not measured for $name" }
+            val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            try {
+                view.draw(android.graphics.Canvas(bitmap))
+                target.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            } finally {
+                bitmap.recycle()
+            }
+        }
     }
 
     @Test
