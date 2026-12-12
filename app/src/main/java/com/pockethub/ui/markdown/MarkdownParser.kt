@@ -398,6 +398,9 @@ private fun cleanSegment(markdown: String): String {
             // inner <img> is converted separately).
             .replace(Regex("<\\s*/?\\s*a\\b[^>]*>", RegexOption.IGNORE_CASE), "")
             .replace(Regex("<\\s*/?\\s*(?:picture|source)\\b[^>]*/?>", RegexOption.IGNORE_CASE), "")
+            // Split explicit HTML breaks before marking each centered paragraph;
+            // otherwise only the first/last paragraph retains its alignment.
+            .replace(Regex("<\\s*/?\\s*br\\s*/?>", RegexOption.IGNORE_CASE), "  \n")
             // ── Centered containers (<div align="center"> / <p align="center">)
             // — the standard hero/badge-wall wrapper (55% of corpus uses
             // align=). Content between the \u0006 markers renders centered;
@@ -421,10 +424,7 @@ private fun cleanSegment(markdown: String): String {
             }
             // Inline tags with no markdown equivalent — drop the tag, keep inner text.
             .replace(Regex("<\\s*/?(?:u|mark|small|big|font|sub|sup)\\b[^>]*>", RegexOption.IGNORE_CASE), "")
-            // Block-level line breaks / rules → markdown forms (before the void-tag strip below).
-            // br/hp open AND stray close forms (</br> appears in the wild —
-            // logseq README): both are just a line break.
-            .replace(Regex("<\\s*/?\\s*br\\s*/?>", RegexOption.IGNORE_CASE), "  \n")
+            // Block-level rules → markdown before the void-tag strip below.
             .replace(Regex("<\\s*/?\\s*hr\\s*/?>", RegexOption.IGNORE_CASE), "\n\n---\n\n")
             .replace(Regex("</?p\\b[^>]*>", RegexOption.IGNORE_CASE), "\n\n")
             .replace(

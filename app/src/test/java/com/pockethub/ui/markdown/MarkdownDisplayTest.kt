@@ -71,21 +71,26 @@ class MarkdownDisplayTest {
 
     private fun fixtureLoader(onSuccess: (SuccessResult) -> Unit = {}): ImageLoader {
         val context = RuntimeEnvironment.getApplication()
-        val sources = listOf("headline-dark.svg", "headline-light.svg", "logo.svg").associateWith { name ->
+        val manifest = checkNotNull(javaClass.getResourceAsStream("/readme/revanced-manager/images.json"))
+            .use { org.json.JSONArray(it.reader().readText()) }
+        val sources = (0 until manifest.length()).associate { index ->
+            val asset = manifest.getJSONObject(index)
+            val name = asset.getString("file")
             val target = File(context.cacheDir, name)
             target.writeBytes(checkNotNull(javaClass.getResourceAsStream("/readme/revanced-manager/$name")).use { it.readBytes() })
-            Uri.fromFile(target)
+            asset.getString("src") to Uri.fromFile(target)
         }
         return ImageLoader.Builder(context).eventListener(object : EventListener {
             override fun onSuccess(request: ImageRequest, result: SuccessResult) = onSuccess(result)
         }).components {
             add(SvgDecoder.Factory())
             add(Mapper<String, Uri> { data, _ ->
-                sources.getValue(when {
-                    data.contains("headline") && data.contains("dark") -> "headline-dark.svg"
-                    data.contains("headline") -> "headline-light.svg"
-                    else -> "logo.svg"
-                })
+                sources[data] ?: sources.entries.firstOrNull { (src, _) -> data.endsWith(src) }?.value
+                    ?: sources.getValue(when {
+                        data.contains("headline") && data.contains("dark") -> "assets/revanced-headline/revanced-headline-vertical-dark.svg"
+                        data.contains("headline") -> "assets/revanced-headline/revanced-headline-vertical-light.svg"
+                        else -> "assets/revanced-logo/revanced-logo.svg"
+                    })
             })
         }.build()
     }
@@ -99,7 +104,7 @@ class MarkdownDisplayTest {
         try {
             compose.waitUntil(10_000) {
                 compose.onAllNodes(hasContentDescription("picture"), useUnmergedTree = true).fetchSemanticsNodes().size == 8 &&
-                    decoded.any { it.drawable is android.graphics.drawable.BitmapDrawable && it.request.data.toString().contains("headline") }
+                    decoded.filter { it.drawable is android.graphics.drawable.BitmapDrawable }.map { it.request.data }.distinct().size == 10
             }
         } finally {
             screenshot("revanced-readme-real-svg")
@@ -114,6 +119,13 @@ class MarkdownDisplayTest {
             assertEquals("Social icon $index: ${image.size}", 24f * density, image.size.height.toFloat(), 1f)
         }
         assertTrue(images.all { it.size.width <= 360f * density && it.size.height <= 420f * density })
+        val iconBounds = images.drop(1).map { it.boundsInRoot }
+        assertTrue("Social icons should share one row: $iconBounds", iconBounds.all {
+            kotlin.math.abs(it.top - iconBounds.first().top) <= 1f
+        })
+        val rowCenter = (iconBounds.first().left + iconBounds.last().right) / 2f
+        assertEquals("Social icon row should stay centered", images.first().boundsInRoot.center.x, rowCenter, 2f)
+        assertTrue("Explicit break must separate headline and icons", iconBounds.first().top >= images.first().boundsInRoot.bottom)
         val headlineRequests = decoded.filter { it.request.data.toString().contains("headline") }
         assertTrue("App dark theme must select the dark SVG even with a light system", headlineRequests.all {
             it.request.data.toString().contains("headline-vertical-dark.svg")
@@ -127,12 +139,12 @@ class MarkdownDisplayTest {
     fun `light app theme selects the light SVG when the system is dark`() {
         val decoded = CopyOnWriteArrayList<SuccessResult>()
         val source = "# READY\n\n<picture>" +
-            "<source media=\"(prefers-color-scheme: dark)\" srcset=\"https://example.com/headline-dark.svg\">" +
-            "<source media=\"(prefers-color-scheme: light)\" srcset=\"https://example.com/headline-light.svg\">" +
-            "<img alt=\"theme-logo\" width=\"120\" src=\"https://example.com/fallback.svg\"></picture>"
+            "<source media=\"(prefers-color-scheme: dark)\" srcset=\"assets/revanced-headline/revanced-headline-vertical-dark.svg\">" +
+            "<source media=\"(prefers-color-scheme: light)\" srcset=\"assets/revanced-headline/revanced-headline-vertical-light.svg\">" +
+            "<img alt=\"theme-logo\" width=\"120\" src=\"assets/revanced-headline/revanced-headline-vertical-dark.svg\"></picture>"
         show(source, fixtureLoader { decoded += it }, mode = ThemeMode.Light)
         compose.waitUntil(10_000) { decoded.any { it.drawable is android.graphics.drawable.BitmapDrawable } }
-        assertTrue(decoded.toString(), decoded.all { it.request.data.toString().endsWith("headline-light.svg") })
+        assertTrue(decoded.toString(), decoded.all { it.request.data.toString().endsWith("headline-vertical-light.svg") })
         screenshot("light-app-dark-system-picture")
     }
 

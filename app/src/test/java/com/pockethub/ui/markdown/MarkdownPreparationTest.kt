@@ -194,6 +194,30 @@ class MarkdownPreparationTest {
     }
 
     @Test
+    fun `entity spacing keeps icon runs together and explicit breaks separate rows`() {
+        val first = "![a](https://example.com/a.svg)"
+        val second = "![b](https://example.com/b.svg)"
+        for (space in listOf("&nbsp;&nbsp;", "&#160;", "&#xA0;", "\u00A0", " ")) {
+            val parts = inline("$first$space$second")
+            assertEquals(space, 2, parts.size)
+            assertTrue(parts.all { it is InlineToken.Image })
+        }
+        val parts = inline("$first\n$second")
+        assertEquals(3, parts.size)
+        assertEquals("\n", (parts[1] as InlineToken.Text).span.text)
+    }
+
+    @Test
+    fun `ReVanced centered HTML keeps a single social row after explicit breaks`() = runTest {
+        val source = checkNotNull(javaClass.getResourceAsStream("/readme/revanced-manager/README.md")).use { it.reader().readText() }
+        val doc = MarkdownPreparation().prepare(source, "ReVanced/revanced-manager", "main", ctx("ReVanced/revanced-manager"))
+        val (block, parts) = doc.blocks.single { (_, parts) -> parts.filterIsInstance<InlineToken.Image>().count { it.wrapUrl != null } == 7 }
+        assertTrue(block is MdBlock.Paragraph && block.centered)
+        val firstIcon = parts.indexOfFirst { it is InlineToken.Image && it.wrapUrl != null }
+        assertTrue(parts.subList(firstIcon, firstIcon + 7).all { it is InlineToken.Image && it.wrapUrl != null })
+    }
+
+    @Test
     fun `picture dimensions and both theme URLs survive inline extraction together`() {
         val source = "<picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"./dark.svg\">" +
             "<source srcset=\"./light.svg\" media=\"(prefers-color-scheme: light)\">" +

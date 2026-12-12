@@ -678,11 +678,12 @@ internal fun renderRichInline(
      * renders as a single FlowRow of inline-sized images.
      */
     fun flushImageGap() {
-        if (textBuffer.isNotBlank()) {
-            flushText()
-        } else if (out.lastOrNull() is InlineToken.Image) {
+        val gap = stripCenterMark(decodeMarkdownEntities(textBuffer.toString()))
+        if (out.lastOrNull() is InlineToken.Image && gap.isBlank() && '\n' !in gap) {
             textBuffer.clear()
         } else {
+            // Soft HTML spacing (&nbsp; / numeric spaces) keeps adjacent icons
+            // together, while an explicit <br> or Markdown hard break ends the row.
             flushText()
         }
     }
