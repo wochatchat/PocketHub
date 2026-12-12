@@ -105,7 +105,7 @@ class ReadmeCorpusTest {
             Probe("table-rich-cells", "| Text_$id | Link_$id |\n| :--- | ---: |\n| a\\|b `$id` | [**label_$id**]($url) |", visible = listOf("a|b $id", "label_$id"), links = listOf(url)),
             Probe("percent-image-dimensions", "<img src=\"./percent_$id.png\" width=\"100%\" height=\"50%\" alt=\"percent_$id\">", images = listOf("https://raw.githubusercontent.com/test/readme/main/percent_$id.png")),
             Probe("html-inline-code-entities", "<p>before_$id <code>&lt;b&gt;$id&lt;/b&gt; &amp;copy;</code> after_$id</p>", visible = listOf("before_$id <b>$id</b> &copy; after_$id")),
-            Probe("strikethrough-emphasis", "~~old_$id **bold_$id**~~ and _new_$id_", visible = listOf("old_$id bold_$id and new_$id")),
+            Probe("strikethrough-emphasis", "~~old_$id **bold_$id**~~ and _new_${id}_", visible = listOf("old_$id bold_$id and new_$id")),
             Probe("malformed-link-literal", "[broken_$id](unclosed_$id", visible = listOf("[broken_$id](unclosed_$id")),
             Probe("long-unicode-paragraph", longText, visible = listOf(longText)),
         )
