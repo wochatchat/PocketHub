@@ -6,16 +6,24 @@ import android.os.Environment
 import com.pockethub.data.local.DownloadDao
 import com.pockethub.data.local.DownloadEntity
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 import okhttp3.Call
 import okhttp3.OkHttpClient
@@ -28,12 +36,30 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-class DownloadManager @Inject constructor(
-    @ApplicationContext private val appContext: Context,
+class DownloadManager internal constructor(
     private val client: OkHttpClient,
     private val dao: DownloadDao,
-    private val settings: com.pockethub.data.remote.SettingsRepository,
+    private val rootDirectory: () -> File,
+    private val resolveDownloadUrl: suspend (String) -> String,
+    private val exportDownload: suspend (DownloadEntity, File) -> Unit,
+    private val deleteExport: suspend (String) -> Unit,
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) {
+    @Inject constructor(
+        @ApplicationContext appContext: Context,
+        client: OkHttpClient,
+        dao: DownloadDao,
+        settings: com.pockethub.data.remote.SettingsRepository,
+    ) : this(
+        client = client,
+        dao = dao,
+        rootDirectory = { downloadRoot(appContext) },
+        resolveDownloadUrl = { url ->
+            com.pockethub.util.applyMirrorPrefix(url, settings.downloadMirrorPrefix.first())
+        },
+        exportDownload = { entity, source -> exportToUserFolder(appContext, settings, entity, source) },
+        deleteExport = { fileName -> deleteExportedFile(appContext, settings, fileName) },
+    )
 
     data class EnqueueRequest(
         val url: String,
@@ -44,9 +70,9 @@ class DownloadManager @Inject constructor(
         val releaseTag: String = "",
     )
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val queueSignals = Channel<Unit>(Channel.CONFLATED)
     private val cancelledUrls = ConcurrentHashMap.newKeySet<String>()
+    private val taskMutex = Mutex()
 
     /** Completion listeners (e.g. the auto-install hook) — fired on the IO scope; keep them cheap. */
     private val completionListeners = java.util.concurrent.CopyOnWriteArraySet<(DownloadEntity) -> Unit>()
@@ -68,7 +94,7 @@ class DownloadManager @Inject constructor(
         .build()
 
     @Volatile private var currentJob: Job? = null
-    @Volatile private var currentUrl: String? = null
+    @Volatile private var currentTaskUrl: String? = null
     @Volatile private var currentCall: Call? = null
 
     init {
@@ -77,9 +103,11 @@ class DownloadManager @Inject constructor(
             // IN_PROGRESS are stale. Reset them to QUEUED so the next drain
             // resumes them (the .part file on disk is kept for byte-range
             // resume). Runs before the drain loop so the first pass sees them.
-            val stale = dao.flowByStates(listOf("IN_PROGRESS")).first()
-            stale.forEach {
-                dao.upsert(it.copy(status = "QUEUED", errorMsg = "", updatedAt = System.currentTimeMillis()))
+            taskMutex.withLock {
+                val stale = dao.flowByStates(listOf("IN_PROGRESS")).first()
+                stale.forEach {
+                    dao.updateExisting(it.copy(status = "QUEUED", errorMsg = "", updatedAt = System.currentTimeMillis()))
+                }
             }
             for (ignored in queueSignals) drainQueue()
         }
@@ -97,65 +125,80 @@ class DownloadManager @Inject constructor(
     suspend fun get(url: String): DownloadEntity? = dao.byUrl(url)
 
     suspend fun enqueue(req: EnqueueRequest) {
-        cancelledUrls.remove(req.url)
-        val dir = File(workRoot(), req.repoKey.ifBlank { "common" })
-        val destFile = File(dir, req.fileName)
-        val existing = dao.byUrl(req.url)
-        if (existing?.status == "IN_PROGRESS" || existing?.status == "QUEUED") return
-        if (existing?.status == "DONE" && destFile.exists()) return
+        taskMutex.withLock {
+            cancelledUrls.remove(req.url)
+            val dir = File(rootDirectory(), req.repoKey.ifBlank { "common" })
+            val destFile = File(dir, req.fileName)
+            val existing = dao.byUrl(req.url)
+            if (existing?.status == "IN_PROGRESS" || existing?.status == "QUEUED") return
+            if (existing?.status == "DONE" && destFile.exists()) return
 
-        val now = System.currentTimeMillis()
-        dao.upsert(
-            DownloadEntity(
-                url = req.url,
-                fileName = req.fileName,
-                contentType = req.contentType,
-                repoKey = req.repoKey,
-                releaseTag = req.releaseTag,
-                sizeBytes = req.sizeBytes,
-                localPath = destFile.absolutePath,
-                status = "QUEUED",
-                createdAt = now,
-                updatedAt = now,
+            val now = System.currentTimeMillis()
+            dao.upsert(
+                DownloadEntity(
+                    url = req.url,
+                    fileName = req.fileName,
+                    contentType = req.contentType,
+                    repoKey = req.repoKey,
+                    releaseTag = req.releaseTag,
+                    sizeBytes = req.sizeBytes,
+                    localPath = destFile.absolutePath,
+                    status = "QUEUED",
+                    createdAt = now,
+                    updatedAt = now,
+                )
             )
-        )
+        }
         runNextIfIdle()
     }
 
     /**
      * Re-queue a failed/cancelled download. The `.part` file is kept so
-     * [executeDownload] resumes from the already-downloaded bytes via an HTTP
+     * [startDownload] resumes from the already-downloaded bytes via an HTTP
      * Range request; pass [fromScratch] = true (long-press "restart" style
      * actions) to delete it and start over.
      */
     suspend fun retry(url: String, fromScratch: Boolean = false) {
-        cancelledUrls.remove(url)
-        val existing = dao.byUrl(url) ?: return
-        if (fromScratch) destFileOrNull(existing)?.let { f ->
-            File(f.parentFile, "${f.name}.part").delete()
-        }
-        dao.upsert(
-            existing.copy(
+        taskMutex.withLock {
+            val existing = dao.byUrl(url) ?: return
+            if (existing.status == "IN_PROGRESS" || existing.status == "QUEUED") return
+            cancelledUrls.remove(url)
+            val part = destFileOrNull(existing)?.let { File(it.parentFile, "${it.name}.part") }
+            if (fromScratch) part?.delete()
+            val downloaded = part?.length() ?: 0L
+            dao.updateExisting(existing.copy(
                 status = "QUEUED",
+                downloadedBytes = downloaded,
+                progressPct = if (existing.sizeBytes > 0) {
+                    (downloaded.toDouble() / existing.sizeBytes * 100).toInt().coerceIn(0, 100)
+                } else 0,
                 errorMsg = "",
                 updatedAt = System.currentTimeMillis(),
-            )
-        )
+            ))
+        }
         runNextIfIdle()
     }
 
     suspend fun cancel(url: String) {
-        val existing = dao.byUrl(url) ?: return
-        if (currentUrl == url) {
+        taskMutex.withLock {
+            val existing = dao.byUrl(url) ?: return
             cancelledUrls += url
-            currentCall?.cancel()
-            currentJob?.cancel()
+            // Match the original task URL, even when the network uses a mirror.
+            // Hold the queue lock until the old writer stops and deletion finishes.
+            withContext(NonCancellable) {
+                if (currentTaskUrl == url) {
+                    currentJob?.cancel()
+                    currentCall?.cancel()
+                    currentJob?.join()
+                }
+                destFileOrNull(existing)?.let {
+                    it.delete()
+                    File(it.parentFile, "${it.name}.part").delete()
+                }
+                dao.deleteByUrl(url)
+            }
+            cancelledUrls.remove(url)
         }
-        destFileOrNull(existing)?.let {
-            it.delete()
-            File(it.parentFile, "${it.name}.part").delete()
-        }
-        dao.deleteByUrl(url)
         runNextIfIdle()
     }
 
@@ -166,59 +209,11 @@ class DownloadManager @Inject constructor(
         dao.deleteByUrl(url)
     }
 
-    /**
-     * Best-effort removal of the mirrored copy in the user's chosen SAF
-     * download folder (the export written by [exportToUserFolder]). Deleting
-     * only the internal copy would leave a stale file behind in the folder
-     * the user actually browses. Failures are swallowed — same policy as the
-     * export itself.
-     */
-    private suspend fun deleteExport(fileName: String) {
-        val treeUri = settings.downloadFolderUri.first() ?: return
-        runCatching {
-            val root = androidx.documentfile.provider.DocumentFile.fromTreeUri(
-                appContext, android.net.Uri.parse(treeUri),
-            ) ?: return
-            root.findFile(fileName)?.delete()
-        }
-    }
-
     private fun destFileOrNull(entity: DownloadEntity): File? =
         entity.localPath.takeIf { it.isNotBlank() }?.let { File(it) }
 
     /** Directory where downloads for [repoKey] are stored. */
-    fun dirFor(repoKey: String): File = File(workRoot(), repoKey.ifBlank { "common" })
-
-    /**
-     * Copy a finished download into the user's chosen SAF folder (when set).
-     * Failures are swallowed — the user can still open the internal copy, and
-     * a broken export must never flip the download back to FAILED.
-     */
-    private suspend fun exportToUserFolder(entity: DownloadEntity, source: File) {
-        val treeUri = settings.downloadFolderUri.first() ?: return
-        runCatching {
-            val root = androidx.documentfile.provider.DocumentFile.fromTreeUri(
-                appContext, android.net.Uri.parse(treeUri),
-            ) ?: return
-            // Replace an older export of the same name (re-download case).
-            root.findFile(source.name)?.delete()
-            val mime = entity.contentType.takeIf { it.contains('/') }
-                ?: "application/octet-stream"
-            val doc = root.createFile(mime, source.name) ?: return
-            appContext.contentResolver.openOutputStream(doc.uri)?.use { out ->
-                source.inputStream().use { it.copyTo(out) }
-            }
-        }
-    }
-
-    private fun workRoot(): File {
-        val root = File(
-            appContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: appContext.filesDir,
-            "PocketHub",
-        )
-        if (!root.exists()) root.mkdirs()
-        return root
-    }
+    fun dirFor(repoKey: String): File = File(rootDirectory(), repoKey.ifBlank { "common" })
 
     private fun runNextIfIdle() {
         queueSignals.trySend(Unit)
@@ -226,10 +221,23 @@ class DownloadManager @Inject constructor(
 
     private suspend fun drainQueue() {
         while (true) {
-            val queued = dao.flowByStates(listOf("QUEUED", "IN_PROGRESS", "FAILED")).first()
-                .firstOrNull { it.status == "QUEUED" }
-                ?: return
-            executeDownload(queued)
+            val job = taskMutex.withLock {
+                val queued = dao.flowByStates(listOf("QUEUED")).first().firstOrNull() ?: return
+                startDownload(queued).also {
+                    currentTaskUrl = queued.url
+                    currentJob = it
+                    currentCall = null
+                    it.start()
+                }
+            }
+            job.join()
+            taskMutex.withLock {
+                if (currentJob === job) {
+                    currentCall = null
+                    currentJob = null
+                    currentTaskUrl = null
+                }
+            }
         }
     }
 
@@ -254,7 +262,7 @@ class DownloadManager @Inject constructor(
      * bare client must carry the header explicitly because requests are
      * rebuilt per hop.
      */
-    private fun openDownload(url: String, rangeHeader: String? = null): Pair<Call, Response> {
+    private suspend fun openDownload(url: String, rangeHeader: String? = null): Pair<Call, Response> {
         val baseReq = Request.Builder().url(url)
         if (rangeHeader != null) baseReq.header("Range", rangeHeader)
         var call = client.newBuilder().followRedirects(false)
@@ -262,6 +270,7 @@ class DownloadManager @Inject constructor(
             .build()
             .newCall(baseReq.build())
         currentCall = call
+        currentCoroutineContext().ensureActive()
         var response = call.execute()
         var hops = 0
         while (response.isRedirect && hops < 5) {
@@ -272,20 +281,26 @@ class DownloadManager @Inject constructor(
             if (rangeHeader != null) hopReq.header("Range", rangeHeader)
             call = redirectClient.newCall(hopReq.build())
             currentCall = call
+            currentCoroutineContext().ensureActive()
             response = call.execute()
             hops++
         }
         return call to response
     }
 
-    private suspend fun executeDownload(entity: DownloadEntity) {
+    private fun startDownload(entity: DownloadEntity): Job = scope.launch(start = CoroutineStart.LAZY) {
         val targetFile = File(entity.localPath)
-        targetFile.parentFile?.mkdirs()
-        // Route GitHub file downloads through the user's accelerator when set.
-        val mirrorPrefix = settings.downloadMirrorPrefix.first()
-        val url = com.pockethub.util.applyMirrorPrefix(entity.url, mirrorPrefix)
         val destFile = File(targetFile.parentFile, "${targetFile.name}.part")
-        val job = scope.launch(start = CoroutineStart.LAZY) {
+        val progress = DownloadProgress(entity) {
+            if (dao.updateExisting(it) == 0) throw CancellationException("Download removed")
+        }
+        var completed = false
+        var promotedBytes: Long? = null
+        fun savedBytes(): Long = promotedBytes ?: destFile.length()
+        try {
+            targetFile.parentFile?.mkdirs()
+            // Register the task before resolving settings so cancellation also works here.
+            val url = resolveDownloadUrl(entity.url)
             var droppedStale = false  // 416: the stale .part was dropped once already
             var autoResumes = 0       // consecutive zero-progress failures so far
             var bytesAtAttemptStart = 0L
@@ -296,6 +311,7 @@ class DownloadManager @Inject constructor(
                     // tail. 206 → append; 200 → server ignored Range, restart.
                     val baseBytes = if (destFile.exists()) destFile.length() else 0L
                     bytesAtAttemptStart = baseBytes
+                    currentCoroutineContext().ensureActive()
                     val (call, response) = openDownload(
                         url, if (baseBytes > 0) "bytes=$baseBytes-" else null,
                     )
@@ -319,77 +335,53 @@ class DownloadManager @Inject constructor(
                         // treatment as in-stream network errors.
                         if (code in 500..599 && autoResumes < MAX_AUTO_RESUME) {
                             autoResumes++
-                            kotlinx.coroutines.delay(minOf(AUTO_RESUME_BACKOFF_MS * autoResumes, MAX_BACKOFF_MS))
+                            delay(minOf(AUTO_RESUME_BACKOFF_MS * autoResumes, MAX_BACKOFF_MS))
                             continue
                         }
-                        dao.upsert(entity.copy(status = "FAILED", errorMsg = "HTTP $code", updatedAt = System.currentTimeMillis()))
+                        currentCoroutineContext().ensureActive()
+                        progress.fail(savedBytes(), "HTTP $code")
                         return@launch
                     }
 
                     response.use {
                         val resume = it.code == 206 && baseBytes > 0
                         val alreadyBytes = if (resume) baseBytes else 0L
+                        val bodyLength = it.body?.contentLength()?.takeIf { size -> size >= 0 }
                         val totalBytes = when {
                             it.code == 206 -> it.header("Content-Range")
-                                ?.let { r -> Regex("bytes .*/(\\d+)").find(r)?.groupValues?.get(1)?.toLong() }
-                                ?: (baseBytes + (it.body?.contentLength()?.takeIf { len -> len > 0 } ?: 0L))
-                            else -> it.body?.contentLength()?.takeIf { size -> size > 0 } ?: entity.sizeBytes
+                                ?.let { range -> Regex("bytes .*/(\\d+)").find(range)?.groupValues?.get(1)?.toLongOrNull() }
+                                ?: bodyLength?.let { length -> alreadyBytes + length }
+                                ?: entity.sizeBytes
+                            else -> bodyLength ?: entity.sizeBytes
                         }
                         val body = it.body ?: throw IOException("No body in response")
-                        dao.upsert(entity.copy(status = "IN_PROGRESS", sizeBytes = totalBytes, updatedAt = System.currentTimeMillis()))
-
-                        body.byteStream().use { input ->
-                            java.io.FileOutputStream(destFile, resume).use { output ->
-                                val buffer = ByteArray(16 * 1024)
-                                var read = 0L
-                                var lastReported = 0L
-                                while (true) {
-                                    val n = input.read(buffer)
-                                    if (n == -1) break
-                                    output.write(buffer, 0, n)
-                                    read += n
-                                    if (read - lastReported >= 100 * 1024) {
-                                        val downloaded = alreadyBytes + read
-                                        val progress = if (totalBytes > 0) ((downloaded * 100) / totalBytes).toInt() else 0
-                                        dao.upsert(entity.copy(status = "IN_PROGRESS", downloadedBytes = downloaded, progressPct = progress.coerceIn(0, 100), updatedAt = System.currentTimeMillis()))
-                                        lastReported = read
-                                    }
-                                }
-                                // Integrity: a "clean" stream end short of
-                                // Content-Length (proxies do this) must NOT rename
-                                // a truncated file into place — throw so the
-                                // resume loop fetches the tail.
-                                val written = alreadyBytes + read
-                                if (totalBytes > 0 && written < totalBytes) {
-                                    throw IOException("Truncated download: $written/$totalBytes")
-                                }
-                            }
+                        currentCoroutineContext().ensureActive()
+                        progress.start(alreadyBytes, totalBytes)
+                        val written = body.byteStream().use { input ->
+                            copyDownloadBody(input, destFile, resume, alreadyBytes, totalBytes, progress)
                         }
+                        currentCoroutineContext().ensureActive()
 
                         if (targetFile.exists()) targetFile.delete()
                         if (!destFile.renameTo(targetFile)) {
                             destFile.copyTo(targetFile, overwrite = true)
                             destFile.delete()
                         }
-                        dao.upsert(entity.copy(status = "DONE", downloadedBytes = totalBytes, progressPct = 100, updatedAt = System.currentTimeMillis()))
+                        promotedBytes = written
+                        val done = progress.complete(written)
+                        completed = true
                         // Mirror into the user-chosen download folder (best-effort;
                         // the app-private copy above stays authoritative for APK
                         // install / artifact extraction flows).
-                        exportToUserFolder(entity, targetFile)
-                        completionListeners.forEach { runCatching { it(entity) } }
+                        exportDownload(done, targetFile)
+                        completionListeners.forEach { runCatching { it(done) } }
                     }
                     break
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    // Keep the .part file — retry resumes from it; cancel() deletes
-                    // it explicitly for user-requested removals.
-                    if (!cancelledUrls.remove(url)) {
-                        dao.upsert(entity.copy(status = "FAILED", errorMsg = "Cancelled", updatedAt = System.currentTimeMillis()))
-                    }
-                    throw e
                 } catch (e: IOException) {
                     // A user-requested cancel surfaces as an OkHttp IOException —
                     // honour the cancelled set before any auto-resume.
-                    if (cancelledUrls.remove(url)) return@launch
+                    if (cancelledUrls.contains(entity.url) || completed) return@launch
+                    currentCoroutineContext().ensureActive()
                     // Transient network error mid-transfer: the .part file kept
                     // everything downloaded so far, so re-entering the loop
                     // re-issues the Range request and only fetches the tail.
@@ -397,28 +389,29 @@ class DownloadManager @Inject constructor(
                     // repeated zero-progress failures give up.
                     autoResumes = if (destFile.length() > bytesAtAttemptStart) 0 else autoResumes + 1
                     if (autoResumes < MAX_AUTO_RESUME) {
-                        kotlinx.coroutines.delay(minOf(AUTO_RESUME_BACKOFF_MS * autoResumes, MAX_BACKOFF_MS))
+                        delay(minOf(AUTO_RESUME_BACKOFF_MS * autoResumes, MAX_BACKOFF_MS))
                         continue
                     }
                     // Keep the .part file so retry() can byte-range resume.
-                    dao.upsert(entity.copy(status = "FAILED", errorMsg = e.userMessage(e.javaClass.simpleName), updatedAt = System.currentTimeMillis()))
-                    return@launch
-                } catch (e: Throwable) {
-                    // Unexpected non-IO failure — fail cleanly instead of
-                    // crashing the scope; the .part file stays for retry().
-                    if (cancelledUrls.remove(url)) return@launch
-                    dao.upsert(entity.copy(status = "FAILED", errorMsg = e.userMessage(e.javaClass.simpleName), updatedAt = System.currentTimeMillis()))
+                    progress.fail(savedBytes(), e.userMessage(e.javaClass.simpleName))
                     return@launch
                 }
             }
+        } catch (e: CancellationException) {
+            // User removal deletes the part after this writer exits. Other
+            // cancellation keeps its actual disk length available for retry.
+            if (!cancelledUrls.contains(entity.url) && !completed) {
+                withContext(NonCancellable) {
+                    if (dao.byUrl(entity.url) != null) progress.fail(savedBytes(), "Cancelled")
+                }
+            }
+            throw e
+        } catch (e: Exception) {
+            if (!cancelledUrls.contains(entity.url) && !completed) {
+                currentCoroutineContext().ensureActive()
+                progress.fail(savedBytes(), e.userMessage(e.javaClass.simpleName))
+            }
         }
-        currentUrl = url
-        currentJob = job
-        job.start()
-        job.join()
-        currentCall = null
-        currentJob = null
-        currentUrl = null
     }
 
     private companion object {
@@ -432,5 +425,46 @@ class DownloadManager @Inject constructor(
 
         /** Upper bound for the backoff delay. */
         const val MAX_BACKOFF_MS = 15_000L
+    }
+}
+
+private fun downloadRoot(context: Context): File = File(
+    context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir,
+    "PocketHub",
+).also { if (!it.exists()) it.mkdirs() }
+
+/** SAF export remains best-effort; the internal download is authoritative. */
+private suspend fun exportToUserFolder(
+    context: Context,
+    settings: com.pockethub.data.remote.SettingsRepository,
+    entity: DownloadEntity,
+    source: File,
+) {
+    val treeUri = settings.downloadFolderUri.first() ?: return
+    runCatching {
+        val root = androidx.documentfile.provider.DocumentFile.fromTreeUri(
+            context, android.net.Uri.parse(treeUri),
+        ) ?: return
+        root.findFile(source.name)?.delete()
+        val mime = entity.contentType.takeIf { it.contains('/') } ?: "application/octet-stream"
+        val doc = root.createFile(mime, source.name) ?: return
+        context.contentResolver.openOutputStream(doc.uri)?.use { output ->
+            source.inputStream().use { it.copyTo(output) }
+        }
+    }
+}
+
+/** Removing a completed download also removes its exported copy when accessible. */
+private suspend fun deleteExportedFile(
+    context: Context,
+    settings: com.pockethub.data.remote.SettingsRepository,
+    fileName: String,
+) {
+    val treeUri = settings.downloadFolderUri.first() ?: return
+    runCatching {
+        val root = androidx.documentfile.provider.DocumentFile.fromTreeUri(
+            context, android.net.Uri.parse(treeUri),
+        ) ?: return
+        root.findFile(fileName)?.delete()
     }
 }
