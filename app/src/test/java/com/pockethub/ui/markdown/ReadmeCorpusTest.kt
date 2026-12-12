@@ -75,6 +75,42 @@ class ReadmeCorpusTest {
         )
     }
 
+    /** Additional structures from round seven; earlier seeds keep their original documents. */
+    private fun boundaryProbes(r: Random, id: String): List<Probe> {
+        val fence = "~".repeat(r.nextInt(3, 7))
+        val code = "<b>literal_$id</b> &amp; ![raw](./raw_$id.png)"
+        val url = "https://example.com/$id/a_(b)"
+        val levels = r.nextInt(2, 7)
+        val quote = "> ".repeat(levels)
+        val longText = (0 until r.nextInt(16, 41)).joinToString(" ") { "文字😀_${id}_$it" }
+        return listOf(
+            Probe("tilde-fence-html", "$fence html\n$code\n$fence", code = listOf(code)),
+            Probe("longer-closing-fence", "````html\n$code\n``````", code = listOf(code)),
+            Probe("shorter-fence-inside-code", "````html\n$code\n```\nend_$id\n````", code = listOf("$code\n```\nend_$id")),
+            Probe("indented-code-html", "    $code\n    tail_$id", code = listOf("$code\ntail_$id")),
+            Probe("multiline-code-span", "`` first_$id\nsecond_$id ` raw ``", visible = listOf("first_$id second_$id ` raw")),
+            Probe("escaped-link-label", "[label_\\[$id\\]]($url)", visible = listOf("label_[$id]"), links = listOf(url)),
+            Probe("link-destination-entities", "[query_$id](https://example.com/$id?one=1&amp;two=2)", links = listOf("https://example.com/$id?one=1&two=2")),
+            Probe("reference-wrapped-image", "[![badge_$id][img_$id]][home_$id]\n\n[img_$id]: ./badge_$id.svg\n[home_$id]: $url", images = listOf("https://raw.githubusercontent.com/test/readme/main/badge_$id.svg"), links = listOf(url)),
+            Probe("collapsed-reference", "[collapsed_$id][]\n\n[collapsed_$id]: $url", visible = listOf("collapsed_$id"), links = listOf(url)),
+            Probe("shortcut-reference", "[shortcut_$id]\n\n[shortcut_$id]: $url", visible = listOf("shortcut_$id"), links = listOf(url)),
+            Probe("first-reference-definition", "[first_$id][dup_$id]\n\n[dup_$id]: $url\n[dup_$id]: https://example.com/ignored/$id", links = listOf(url)),
+            Probe("unresolved-reference", "[unknown_$id][missing_$id]", visible = listOf("[unknown_$id][missing_$id]")),
+            Probe("nested-task-list", "- [X] root_$id\n  - [ ] child_$id\n    - [x] leaf_$id", visible = listOf("root_$id", "child_$id", "leaf_$id"), shape = { b -> b.filterIsInstance<MdBlock.ListItem>().map { it.level to it.task } == listOf(1 to 'x', 2 to ' ', 3 to 'x') }),
+            Probe("deep-quoted-list", "${quote}depth_$id\n${quote.trimEnd()}\n${quote}- item_$id", visible = listOf("depth_$id", "item_$id"), shape = { b -> flatten(b).any { it is MdBlock.ListItem } }),
+            Probe("quoted-fenced-code", "> ```html\n> $code\n> ```", code = listOf(code)),
+            Probe("setext-heading", "setext_$id\n===", visible = listOf("setext_$id"), shape = { b -> b.singleOrNull() == MdBlock.Heading(1, "setext_$id") }),
+            Probe("html-details-content", "<details>\n<summary>summary_$id</summary>\n\n<p>body_$id</p>\n</details>", visible = listOf("summary_$id", "body_$id")),
+            Probe("html-table-inline", "<table><tr><th>H_$id</th><th>J_$id</th></tr><tr><td><strong>bold_$id</strong> <code>code_$id</code></td><td><a href=\"$url\">link_$id</a></td></tr></table>", visible = listOf("bold_$id", "code_$id", "link_$id"), links = listOf(url), shape = { b -> b.singleOrNull() is MdBlock.Table }),
+            Probe("table-rich-cells", "| Text_$id | Link_$id |\n| :--- | ---: |\n| a\\|b `$id` | [**label_$id**]($url) |", visible = listOf("a|b $id", "label_$id"), links = listOf(url)),
+            Probe("percent-image-dimensions", "<img src=\"./percent_$id.png\" width=\"100%\" height=\"50%\" alt=\"percent_$id\">", images = listOf("https://raw.githubusercontent.com/test/readme/main/percent_$id.png")),
+            Probe("html-inline-code-entities", "<p>before_$id <code>&lt;b&gt;$id&lt;/b&gt; &amp;copy;</code> after_$id</p>", visible = listOf("before_$id <b>$id</b> &copy; after_$id")),
+            Probe("strikethrough-emphasis", "~~old_$id **bold_$id**~~ and _new_$id_", visible = listOf("old_$id bold_$id and new_$id")),
+            Probe("malformed-link-literal", "[broken_$id](unclosed_$id", visible = listOf("[broken_$id](unclosed_$id")),
+            Probe("long-unicode-paragraph", longText, visible = listOf(longText)),
+        )
+    }
+
     private fun flatten(blocks: List<MdBlock>): List<MdBlock> = blocks.flatMap { b ->
         listOf(b) + if (b is MdBlock.QuoteBlocks) flatten(b.blocks) else emptyList()
     }
@@ -97,10 +133,13 @@ class ReadmeCorpusTest {
         assumeTrue("Explicit corpus workflow supplies rounds", System.getenv("POCKETHUB_CORPUS_ROUND") != null)
         val rounds = System.getenv("POCKETHUB_CORPUS_ROUND").split(',').map { it.trim().toInt() }
         val allHashes = HashSet<String>()
-        rounds.forEach { round -> evaluateRound(round, allHashes) }
+        val results = rounds.associateWith { round -> evaluateRound(round, allHashes) }
+        if (System.getenv("POCKETHUB_CORPUS_BASELINE") != "true") {
+            assertEquals("README failing rounds: $results", emptyList<Int>(), results.filterValues { !it }.keys.toList())
+        }
     }
 
-    private suspend fun evaluateRound(round: Int, allHashes: MutableSet<String>) {
+    private suspend fun evaluateRound(round: Int, allHashes: MutableSet<String>): Boolean {
         val baseline = System.getenv("POCKETHUB_CORPUS_BASELINE") == "true"
         val preparation = MarkdownPreparation()
         val hashes = HashSet<String>()
@@ -111,7 +150,9 @@ class ReadmeCorpusTest {
         repeat(2000) { index ->
             val id = "r${round}d${index}"
             val r = Random(round * 1_000_003 + index * 97)
-            val selected = probes(r, id).shuffled(r).take(12 + r.nextInt(9))
+            val original = probes(r, id)
+            val candidates = if (round >= 7) original + boundaryProbes(r, id) else original
+            val selected = candidates.shuffled(r).take(12 + r.nextInt(9))
             val source = "# README $id\n\n" + selected.mapIndexed { j, p ->
                 "## section_${id}_$j\n\n${p.source}"
             }.joinToString("\n\n")
@@ -164,7 +205,7 @@ class ReadmeCorpusTest {
         }
         File("build/reports/readme-corpus").apply { mkdirs() }.resolve("round-$round.json").writeText(report.toString())
         println("README_CORPUS round=$round total=2000 unique=${hashes.size} passed=$passed failed=${2000 - passed} categories=$counts")
-        if (!baseline) assertEquals("README corpus categories: $counts", 2000, passed)
+        return passed == 2000
     }
 
     private fun wordForAlt(source: String): String = source.substringAfter("alt=\"").substringBefore('"')
