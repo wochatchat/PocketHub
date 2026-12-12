@@ -72,11 +72,13 @@ private val HUNK_HEADER_REGEX = Regex("@@ -(\\d+)(?:,\\d+)? \\+(\\d+)(?:,\\d+)? 
  * Each `@@` line resets the running old/new line counters from the hunk header.
  * The patch's first `@@` line carries the starting line numbers for both sides.
  */
-fun parsePatch(patch: String): List<DiffLine> {
+fun parsePatch(patch: String, checkActive: () -> Unit = {}): List<DiffLine> {
     val result = mutableListOf<DiffLine>()
     var oldLine = 0
     var newLine = 0
-    for (raw in patch.lines()) {
+    for (raw in patch.lineSequence()) {
+        checkActive()
+        if (raw.startsWith("\\ No newline at end of file")) continue
         if (raw.startsWith("@@")) {
             val m = HUNK_HEADER_REGEX.find(raw) ?: continue
             oldLine = m.groupValues[1].toInt()

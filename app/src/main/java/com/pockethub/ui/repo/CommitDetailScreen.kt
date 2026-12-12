@@ -8,9 +8,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,7 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -50,7 +47,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,7 +58,6 @@ import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -97,23 +94,30 @@ fun CommitDetailScreen(
     vm: CommitDetailViewModel = hiltViewModel(),
     downloadVm: com.pockethub.ui.download.DownloadViewModel = hiltViewModel(),
 ) {
-    val commit by vm.commit.collectAsState()
-    val isLoading by vm.isLoading.collectAsState()
-    val error by vm.error.collectAsState()
-    val comments by vm.comments.collectAsState()
-    val commentsError by vm.commentsError.collectAsState()
-    val isSendingComment by vm.isSendingComment.collectAsState()
-    val commentError by vm.commentError.collectAsState()
-    val actionMessage by vm.actionMessage.collectAsState()
+    val commit by vm.commit.collectAsStateWithLifecycle()
+    val isLoading by vm.isLoading.collectAsStateWithLifecycle()
+    val error by vm.error.collectAsStateWithLifecycle()
+    val comments by vm.comments.collectAsStateWithLifecycle()
+    val commentsError by vm.commentsError.collectAsStateWithLifecycle()
+    val commentsLoading by vm.isLoadingComments.collectAsStateWithLifecycle()
+    val hasMoreComments by vm.hasMoreComments.collectAsStateWithLifecycle()
+    val readRevision by vm.readRevision.collectAsStateWithLifecycle()
+    val commentError by vm.commentError.collectAsStateWithLifecycle()
+    val actionMessage by vm.actionMessage.collectAsStateWithLifecycle()
+    var commentsRequested by rememberSaveable(owner, repo, sha) { mutableStateOf(false) }
+    val commentDraft = rememberSaveable(owner, repo, sha) { mutableStateOf("") }
+    var pendingFile by rememberSaveable(owner, repo, sha) { mutableStateOf<String?>(null) }
+    var pendingLine by rememberSaveable(owner, repo, sha) { mutableStateOf<Int?>(null) }
+    var lineDraft by rememberSaveable(owner, repo, sha) { mutableStateOf("") }
     // Revert-to-parent state: gate the button on push permission + a parent SHA.
-    val repoInfo by vm.repoInfo.collectAsState()
-    val isReverting by vm.isReverting.collectAsState()
+    val repoInfo by vm.repoInfo.collectAsStateWithLifecycle()
+    val isReverting by vm.isReverting.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val dateFmt = remember { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, Locale.getDefault()) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     // Confirmation dialog state for the "revert to parent" destructive action.
-    var showRevertDialog by remember { mutableStateOf(false) }
+    var showRevertDialog by rememberSaveable(owner, repo, sha) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val revertEnabled = remember(commit, repoInfo) {
         // Need: a parent SHA to roll back to, and push permission on the repo.
@@ -125,7 +129,9 @@ fun CommitDetailScreen(
 
     LaunchedEffect(owner, repo, sha) { vm.load(owner, repo, sha) }
 
-    // Surface snackbar whenever the action message or comment error changes.
+    LaunchedEffect(owner, repo, sha, commentsRequested, readRevision) {
+        if (commentsRequested) vm.loadComments()
+    }
     LaunchedEffect(actionMessage) {
         actionMessage?.let {
             snackbarHostState.showSnackbar(it)
@@ -137,6 +143,25 @@ fun CommitDetailScreen(
             snackbarHostState.showSnackbar(it)
             vm.clearCommentError()
         }
+    }
+
+    val commentFile = pendingFile
+    val commentLine = pendingLine
+    if (commentFile != null && commentLine != null) {
+        CommitLineCommentDialog(
+            filename = commentFile,
+            line = commentLine,
+            body = lineDraft,
+            vm = vm,
+            onBodyChange = { lineDraft = it },
+            onDismiss = { pendingLine = null },
+            onSubmit = { body ->
+                vm.postLineComment(owner, repo, sha, commentFile, commentLine, body) {
+                    pendingLine = null
+                    lineDraft = ""
+                }
+            },
+        )
     }
 
     if (showRevertDialog) {
@@ -327,27 +352,34 @@ fun CommitDetailScreen(
             }
 
             // Changed files
-            items(data.files, key = { it.sha + it.filename }) { file ->
+            items(data.files, key = { it.filename }, contentType = { "commit-file" }) { file ->
                 CommitFileCard(
+                    key = "$owner/$repo/$sha/${file.filename}",
                     file = file,
-                    onLineComment = { line, body -> vm.postLineComment(owner, repo, sha, file.filename, line, body) },
+                    onLineComment = { line ->
+                        pendingFile = file.filename
+                        pendingLine = line
+                        lineDraft = ""
+                    },
                 )
             }
 
             // Commit comments section (GitHub web "Comments on this commit")
             item(key = "comments_header") {
+                LaunchedEffect(Unit) { commentsRequested = true }
                 Column(Modifier.padding(horizontal = 16.dp)) {
                     Text(
                         stringResource(R.string.commit_comments, comments.size),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
+                    if (commentsLoading) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
                     Spacer(Modifier.height(8.dp))
                     HorizontalDivider()
                 }
             }
 
-            if (commentsError != null) {
+            if (commentsError != null && comments.isEmpty()) {
                 item(key = "comments_error") {
                     Column(
                         Modifier
@@ -364,7 +396,7 @@ fun CommitDetailScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        TextButton(onClick = { vm.retryComments(owner, repo, sha) }) {
+                        TextButton(onClick = { vm.retryComments() }) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
@@ -373,52 +405,75 @@ fun CommitDetailScreen(
                         }
                     }
                 }
-            } else if (comments.isEmpty()) {
+            } else if (comments.isEmpty() && !commentsLoading && commentsRequested) {
                 item(key = "comments_empty") {
                     Text(
                         stringResource(R.string.commit_no_comments),
-                        Modifier
-                            .padding(horizontal = 16.dp)
-                            .padding(vertical = 16.dp),
+                        Modifier.padding(horizontal = 16.dp).padding(vertical = 16.dp),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-            } else {
-                items(comments, key = { it.id }) { comment ->
-                    val commentLinkHandler = com.pockethub.ui.markdown.rememberGitHubLinkHandler(
-                com.pockethub.ui.markdown.GitHubLinkNav(
-                    owner = owner,
-                    repo = repo,
-                    onRepo = onNavigateToRepoTab,
-                    onFile = onNavigateToFile,
-                    onIssue = onNavigateToIssue,
-                    onPull = onNavigateToPR,
-                    onCommit = onNavigateToCommit,
-                    onUser = onNavigateToUser,
-                    onDownload = { url, fileName ->
-                        downloadVm.enqueue(
-                            com.pockethub.data.download.DownloadManager.EnqueueRequest(
-                                url = url,
-                                fileName = fileName,
-                                contentType = guessAssetMime(fileName),
-                                sizeBytes = 0L,
-                                repoKey = "$owner/$repo",
-                                releaseTag = "",
+            }
+            items(comments, key = { it.id }, contentType = { "commit-comment" }) { comment ->
+                val commentLinkHandler = com.pockethub.ui.markdown.rememberGitHubLinkHandler(
+                    com.pockethub.ui.markdown.GitHubLinkNav(
+                        owner = owner,
+                        repo = repo,
+                        onRepo = onNavigateToRepoTab,
+                        onFile = onNavigateToFile,
+                        onIssue = onNavigateToIssue,
+                        onPull = onNavigateToPR,
+                        onCommit = onNavigateToCommit,
+                        onUser = onNavigateToUser,
+                        onDownload = { url, fileName ->
+                            downloadVm.enqueue(
+                                com.pockethub.data.download.DownloadManager.EnqueueRequest(
+                                    url = url,
+                                    fileName = fileName,
+                                    contentType = guessAssetMime(fileName),
+                                    sizeBytes = 0L,
+                                    repoKey = "$owner/$repo",
+                                    releaseTag = "",
+                                )
                             )
-                        )
-                    },
-                ),
-            )
-            CommitCommentItem(comment, dateFmt, owner, repo, onNavigateToUser, onLinkClick = commentLinkHandler)
+                        },
+                    ),
+                )
+                CommitCommentItem(comment, dateFmt, owner, repo, onNavigateToUser, onLinkClick = commentLinkHandler)
+            }
+            if (commentsError != null && comments.isNotEmpty()) {
+                item(key = "comments_error") {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(commentsError.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        TextButton(onClick = { vm.retryComments() }) { Text(stringResource(R.string.action_retry)) }
+                    }
+                }
+            }
+            if (hasMoreComments && commentsError == null) {
+                item(key = "comments_more") {
+                    TextButton(
+                        onClick = { vm.loadMoreComments() },
+                        enabled = !commentsLoading,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        if (commentsLoading) {
+                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Text(stringResource(R.string.load_more_comments))
+                    }
                 }
             }
 
-            // Comment composer
             item(key = "comment_composer") {
                 CommitCommentComposer(
-                    isSending = isSendingComment,
-                    onSubmit = { body -> vm.postComment(owner, repo, sha, body) },
+                    draft = commentDraft.value,
+                    vm = vm,
+                    onDraftChange = { commentDraft.value = it },
+                    onSubmit = { body ->
+                        vm.postComment(owner, repo, sha, body) { commentDraft.value = "" }
+                    },
                 )
             }
 
@@ -429,12 +484,11 @@ fun CommitDetailScreen(
 
 @Composable
 private fun CommitFileCard(
+    key: String,
     file: GitHubApi.CommitDetail.CommitFile,
-    onLineComment: (line: Int, body: String) -> Unit,
+    onLineComment: (line: Int) -> Unit,
 ) {
-    var expanded by remember(file.filename) { mutableStateOf(false) }
-    var pendingLine by remember { mutableStateOf<Int?>(null) }
-    var draftBody by remember { mutableStateOf("") }
+    var expanded by rememberSaveable(key) { mutableStateOf(false) }
     val statusColor = when (file.status) {
         "added" -> semanticColors().success
         "removed" -> semanticColors().danger
@@ -493,57 +547,7 @@ private fun CommitFileCard(
         if (expanded) {
             Spacer(Modifier.height(8.dp))
             if (file.patch != null) {
-                val lines = remember(file.patch) { parsePatch(file.patch!!) }
-                val hScroll = rememberScrollState()
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
-                        .horizontalScroll(hScroll)
-                        .padding(10.dp),
-                ) {
-                    lines.forEach { (type, oldNumber, newNumber, text) ->
-                        val color = when (type) {
-                            '+' -> semanticColors().success
-                            '-' -> semanticColors().danger
-                            '@' -> semanticColors().running
-                            else -> MaterialTheme.colorScheme.onSurfaceVariant
-                        }
-                        val lineNo = newNumber ?: oldNumber
-                        // Additions and context lines are anchored to the new file's line number.
-                        val commentable = (type == '+' || type == ' ') && newNumber != null
-                        val displayText = if (type == '+' || type == '-' || type == ' ') "$type$text" else text
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .then(
-                                    if (commentable) Modifier
-                                        .clip(MaterialTheme.shapes.extraSmall)
-                                        .clickable { pendingLine = lineNo; draftBody = "" }
-                                    else Modifier
-                                )
-                                .padding(vertical = 1.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            if (commentable && lineNo != null) {
-                                Text(
-                                    "$lineNo",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                                    modifier = Modifier.width(36.dp),
-                                )
-                                Spacer(Modifier.width(6.dp))
-                            }
-                            Text(
-                                displayText,
-                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace, lineHeight = 16.sp),
-                                color = color,
-                                softWrap = false,
-                            )
-                        }
-                    }
-                }
+                CommitPatchPreview(file.patch, onLineComment)
             } else {
                 Text(
                     stringResource(R.string.commit_no_diff),
@@ -554,36 +558,44 @@ private fun CommitFileCard(
         }
     }
 
-    // Inline line-comment dialog
-    pendingLine?.let { line ->
-        AlertDialog(
-            onDismissRequest = { pendingLine = null },
-            title = { Text(stringResource(R.string.commit_line_comment_title, file.filename, line)) },
-            text = {
-                OutlinedTextField(
-                    value = draftBody,
-                    onValueChange = { draftBody = it },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 80.dp),
-                    placeholder = { Text(stringResource(R.string.commit_comment_placeholder)) },
-                    minLines = 3,
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val body = draftBody.trim()
-                        if (body.isNotEmpty()) {
-                            onLineComment(line, body)
-                        }
-                        pendingLine = null
-                    },
-                ) { Text(stringResource(R.string.commit_comment_send)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingLine = null }) { Text(stringResource(R.string.action_cancel)) }
-            },
-        )
-    }
+}
+
+@Composable
+private fun CommitLineCommentDialog(
+    filename: String,
+    line: Int,
+    body: String,
+    vm: CommitDetailViewModel,
+    onBodyChange: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onSubmit: (String) -> Unit,
+) {
+    val isSending by vm.isSendingComment.collectAsStateWithLifecycle()
+    AlertDialog(
+        onDismissRequest = { if (!isSending) onDismiss() },
+        title = { Text(stringResource(R.string.commit_line_comment_title, filename, line)) },
+        text = {
+            OutlinedTextField(
+                value = body,
+                onValueChange = onBodyChange,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 80.dp),
+                placeholder = { Text(stringResource(R.string.commit_comment_placeholder)) },
+                enabled = !isSending,
+                minLines = 3,
+            )
+        },
+        confirmButton = {
+            Button(enabled = !isSending && body.isNotBlank(), onClick = { onSubmit(body.trim()) }) {
+                if (isSending) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                else Text(stringResource(R.string.commit_comment_send))
+            }
+        },
+        dismissButton = {
+            TextButton(enabled = !isSending, onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        },
+    )
 }
 
 /** Color diff lines: additions green, deletions red, hunk headers blue. (Kept for inline-diff call sites; currently unused.) */
@@ -670,10 +682,12 @@ private fun CommitCommentItem(
 
 @Composable
 private fun CommitCommentComposer(
-    isSending: Boolean,
+    draft: String,
+    vm: CommitDetailViewModel,
+    onDraftChange: (String) -> Unit,
     onSubmit: (String) -> Unit,
 ) {
-    var text by remember { mutableStateOf("") }
+    val isSending by vm.isSendingComment.collectAsStateWithLifecycle()
     Column(
         Modifier
             .padding(horizontal = 16.dp, vertical = 8.dp)
@@ -683,8 +697,8 @@ private fun CommitCommentComposer(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         OutlinedTextField(
-            value = text,
-            onValueChange = { text = it },
+            value = draft,
+            onValueChange = onDraftChange,
             placeholder = { Text(stringResource(R.string.commit_comment_placeholder)) },
             modifier = Modifier.fillMaxWidth(),
             minLines = 2,
@@ -693,12 +707,11 @@ private fun CommitCommentComposer(
         Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
             Button(
                 onClick = {
-                    if (text.isNotBlank() && !isSending) {
-                        onSubmit(text.trim())
-                        text = ""
+                    if (draft.isNotBlank() && !isSending) {
+                        onSubmit(draft.trim())
                     }
                 },
-                enabled = text.isNotBlank() && !isSending,
+                enabled = draft.isNotBlank() && !isSending,
             ) {
                 if (isSending) {
                     CircularProgressIndicator(
