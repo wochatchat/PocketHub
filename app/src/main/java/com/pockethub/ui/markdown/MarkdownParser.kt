@@ -21,6 +21,11 @@ private val HTML_CODE_LANG = Regex(
     "(?:language|lang|highlight-source)-([a-zA-Z0-9_+.#-]+)",
     RegexOption.IGNORE_CASE,
 )
+private val HTML_ATTRIBUTE = Regex("""(?:^|\s)([a-zA-Z_:][a-zA-Z0-9_.:-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))""")
+
+private fun htmlAttribute(tag: String, name: String): String? = HTML_ATTRIBUTE.findAll(tag)
+    .firstOrNull { it.groupValues[1].equals(name, ignoreCase = true) }
+    ?.let { it.groupValues[2].ifEmpty { it.groupValues[3] }.ifEmpty { it.groupValues[4] } }
 
 /** Convert HTML code blocks before generic HTML cleanup can discard their structure. */
 private fun normalizeHtmlCodeBlocks(markdown: String): String = HTML_PRE_BLOCK.replace(markdown) { match ->
@@ -30,9 +35,7 @@ private fun normalizeHtmlCodeBlocks(markdown: String): String = HTML_PRE_BLOCK.r
     val code = raw
         .replace(HTML_CODE_OPEN, "")
         .replace(HTML_CODE_CLOSE, "")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&amp;", "&")
+        .let(::decodeMarkdownEntities)
         .trim('\n', '\r')
     val maxBackticks = Regex("`+").findAll(code).maxOfOrNull { it.value.length } ?: 0
     val marker = "`".repeat((maxBackticks + 1).coerceAtLeast(3))
@@ -65,7 +68,25 @@ internal fun cleanMarkdown(markdown: String): String {
         "\u0007$index\u0007"
     }
     val shielded = shieldFences(normalizeHtmlCodeBlocks(shieldFences(normalized)))
-    var cleaned = cleanSegment(shielded)
+    // Shield inline code before HTML, emoji and entity normalization as well.
+    val spans = mutableListOf<String>()
+    var spanCursor = 0
+    val codeShielded = buildString {
+        while (spanCursor < shielded.length) {
+            if (shielded[spanCursor] == '\\' && spanCursor + 1 < shielded.length) {
+                append(shielded, spanCursor, spanCursor + 2); spanCursor += 2; continue
+            }
+            val span = codeSpanAt(shielded, spanCursor)
+            if (span == null) { append(shielded[spanCursor++]); continue }
+            append("\u0008${spans.size}\u0008")
+            spans += shielded.substring(spanCursor, span.end)
+            spanCursor = span.end
+        }
+    }
+    var cleaned = cleanSegment(codeShielded)
+    spans.forEachIndexed { index, span -> cleaned = cleaned.replace("\u0008$index\u0008", span) }
+    // Block code stays byte-for-byte intact; its `<pre><code>` entities were
+    // decoded exactly once by normalizeHtmlCodeBlocks above.
     protected.forEachIndexed { index, block ->
         cleaned = cleaned.replace("\u0007$index\u0007", block)
     }
@@ -152,8 +173,8 @@ private fun cleanSegment(markdown: String): String {
                     RegexOption.IGNORE_CASE,
                 )
             ) { m ->
-                val src = m.groupValues[1]
-                val alt = m.groupValues[2]
+                val src = htmlAttribute(m.value, "src") ?: return@replace m.value
+                val alt = htmlAttribute(m.value, "alt").orEmpty()
                 val tag = m.value
                 // Size hint extraction with VALUE-LEVEL parsing: pull the full
                 // attribute value first ("100%", "300", "40px", "122.4") and
@@ -364,78 +385,6 @@ private fun cleanSegment(markdown: String): String {
             // inner <img> is converted separately).
             .replace(Regex("<\\s*/?\\s*a\\b[^>]*>", RegexOption.IGNORE_CASE), "")
             .replace(Regex("<\\s*/?\\s*(?:picture|source)\\b[^>]*/?>", RegexOption.IGNORE_CASE), "")
-            // Inline tags with no markdown equivalent — drop the tag, keep inner text.
-            .replace(Regex("<\\s*/?(?:u|mark|small|big|font|sub|sup)\\b[^>]*>", RegexOption.IGNORE_CASE), "")
-            // Block-level line breaks / rules → markdown forms (before the void-tag strip below).
-            // br/hp open AND stray close forms (</br> appears in the wild —
-            // logseq README): both are just a line break.
-            .replace(Regex("<\\s*/?\\s*br\\s*/?>", RegexOption.IGNORE_CASE), "\n")
-            .replace(Regex("<\\s*/?\\s*hr\\s*/?>", RegexOption.IGNORE_CASE), "\n\n---\n\n")
-            .replace(
-                Regex("<\\s*(/?)\\s*(div|span|p|details|summary|center|section|article|figure|figcaption|picture|source|video|audio|table|thead|tbody|tr|td|th|pre|ol|ul|dl|dt|dd|caption|address)(\\s[^>]*)?>", RegexOption.IGNORE_CASE),
-                "",
-            )
-            // Self-closing / void tags (img/br/hr already converted above; keep others stripped)
-            .replace(
-                Regex("<\\s*(br|hr|input|meta|link|area|base|col|embed|param|track|wbr)(\\s[^>]*)?/?>", RegexOption.IGNORE_CASE),
-                "",
-            )
-            // ── New — strip the remaining common HTML block/inline tags the
-            // original list above didn't cover, so the Overview README never
-            // shows literal tags. We name them explicitly rather than using a
-            // broad `<tag>` catch-all so that README prose like "if (a <b) …"
-            // isn't misinterpreted as a tag and stripped. HTML in fenced code
-            // blocks stays visible because cleanMarkdown's list doesn't
-            // include the bare-forward bracket rule.
-            .replace(
-                Regex(
-                    "<\\s*/?(?:iframe|canvas|noscript|ruby|rp|rt|form|fieldset|legend|label|button|select|option|optgroup|object|embed|var|samp|cite|q|abbr|dfn|time|ins|datalist|output|progress|meter|template|slot|dialog|menu|nav|header|footer|main|aside|hgroup|bdi|bdo|wbr|colgroup|col|map|area|math|svg|use|template|portal|slot)\\b[^>]*>",
-                    RegexOption.IGNORE_CASE,
-                ),
-                "",
-            )
-            // ── Named-entity decoding — WHITELIST ONLY. The old approach
-            // (&amp;→& first, then &lt;/&gt;/&quot;) ran ampersand-decode
-            // before the bracket entities, corrupting every README link that
-            // legitimately contains "&" in its URL: ?a=1&amp;b=2 became
-            // ?a=1&b=2 → &b=2 → "&b=2" got re-consumed and deep links /
-            // UTM-tagged sponsor URLs lost their query params. Decode the
-            // bracket entities FIRST (no overlap with &amp;), then &amp; last,
-            // and only touch a known named set — unknown entities (&#x1F600;
-            // handled below, &xabc; etc.) stay literal, exactly like GitHub.
-            .replace("&lt;", "<")
-            .replace("&gt;", ">")
-            .replace("&quot;", "\"")
-            .replace("&apos;", "'")
-            .replace("&#39;", "'")
-            .replace("&amp;", "&")
-            .replace("&rarr;", "→")
-            .replace("&larr;", "←")
-            .replace("&mdash;", "—")
-            .replace("&ndash;", "–")
-            .replace("&nbsp;", " ")
-            // Bare "&nbsp" WITHOUT the semicolon appears in the wild (tabby's
-            // badge row: "</a> &nbsp <a …>"). Browsers tolerate it (HTML5
-            // named-ref lookahead), so decode it too — AFTER the strict form.
-            .replace("&nbsp", " ")
-            .replace("&hellip;", "…")
-            .replace("&times;", "×")
-            .replace("&divide;", "÷")
-            .replace("&copy;", "©")
-            .replace("&reg;", "®")
-            .replace("&trade;", "™")
-            .replace("&bull;", "•")
-            .replace("&middot;", "·")
-            .replace("&laquo;", "«")
-            .replace("&raquo;", "»")
-            .replace("&ldquo;", "\u201C")
-            .replace("&rdquo;", "\u201D")
-            .replace("&lsquo;", "\u2018")
-            .replace("&rsquo;", "\u2019")
-            // ── GitHub emoji shortcodes (":tada:" → 🎉). 27% of popular
-            // READMEs use them; GitHub renders the emoji. Only the known-name
-            // whitelist converts — unknown ":foo:" stays literal.
-            .replace(EMOJI_SHORTCODE_REGEX) { m -> EMOJI_SHORTCODES[m.groupValues[1]] ?: m.value }
             // ── Centered containers (<div align="center"> / <p align="center">)
             // — the standard hero/badge-wall wrapper (55% of corpus uses
             // align=). Content between the \u0006 markers renders centered;
@@ -457,26 +406,41 @@ private fun cleanSegment(markdown: String): String {
                 val segments = body.split(Regex("\\n\\s*\\n")).filter { it.isNotBlank() }
                 "\n" + segments.joinToString("\n\n") { "\u0006${it.trim()}\u0006" } + "\n"
             }
-            // ── New numeric / hex entity decode (&#8230; / &#x2026;) — single
-            // pass; out-of-range codepoints fall back to the original text.
-            .replace(Regex("&#(\\d+);")) { m ->
-                m.groupValues[1].toIntOrNull()?.let { code ->
-                    if (code in 0..0x10FFFF) {
-                        runCatching { Char(code).toString() }.getOrDefault(m.value)
-                    } else {
-                        m.value
-                    }
-                } ?: m.value
-            }
-            .replace(Regex("&#x([0-9A-Fa-f]+);")) { m ->
-                m.groupValues[1].toIntOrNull(16)?.let { code ->
-                    if (code in 0..0x10FFFF) {
-                        runCatching { Char(code).toString() }.getOrDefault(m.value)
-                    } else {
-                        m.value
-                    }
-                } ?: m.value
-            }
+            // Inline tags with no markdown equivalent — drop the tag, keep inner text.
+            .replace(Regex("<\\s*/?(?:u|mark|small|big|font|sub|sup)\\b[^>]*>", RegexOption.IGNORE_CASE), "")
+            // Block-level line breaks / rules → markdown forms (before the void-tag strip below).
+            // br/hp open AND stray close forms (</br> appears in the wild —
+            // logseq README): both are just a line break.
+            .replace(Regex("<\\s*/?\\s*br\\s*/?>", RegexOption.IGNORE_CASE), "  \n")
+            .replace(Regex("<\\s*/?\\s*hr\\s*/?>", RegexOption.IGNORE_CASE), "\n\n---\n\n")
+            .replace(Regex("</?p\\b[^>]*>", RegexOption.IGNORE_CASE), "\n\n")
+            .replace(
+                Regex("<\\s*(/?)\\s*(div|span|details|summary|center|section|article|figure|figcaption|picture|source|video|audio|table|thead|tbody|tr|td|th|pre|ol|ul|dl|dt|dd|caption|address)(\\s[^>]*)?>", RegexOption.IGNORE_CASE),
+                "",
+            )
+            // Self-closing / void tags (img/br/hr already converted above; keep others stripped)
+            .replace(
+                Regex("<\\s*(br|hr|input|meta|link|area|base|col|embed|param|track|wbr)(\\s[^>]*)?/?>", RegexOption.IGNORE_CASE),
+                "",
+            )
+            // ── New — strip the remaining common HTML block/inline tags the
+            // original list above didn't cover, so the Overview README never
+            // shows literal tags. We name them explicitly rather than using a
+            // broad `<tag>` catch-all so that README prose like "if (a <b) …"
+            // isn't misinterpreted as a tag and stripped. HTML in fenced code
+            // blocks stays visible because cleanMarkdown's list doesn't
+            // include the bare-forward bracket rule.
+            .replace(
+                Regex(
+                    "<\\s*/?(?:iframe|canvas|noscript|ruby|rp|rt|form|fieldset|legend|label|button|select|option|optgroup|object|embed|var|samp|cite|q|abbr|dfn|time|ins|datalist|output|progress|meter|template|slot|dialog|menu|nav|header|footer|main|aside|hgroup|bdi|bdo|wbr|colgroup|col|map|area|math|svg|use|template|portal|slot)\\b[^>]*>",
+                    RegexOption.IGNORE_CASE,
+                ),
+                "",
+            )
+            // ── GitHub emoji shortcodes (":tada:" → 🎉). 27% of popular
+            // READMEs use them; GitHub renders the emoji. Only the known-name
+            // whitelist converts — unknown ":foo:" stays literal.
+            .replace(EMOJI_SHORTCODE_REGEX) { m -> EMOJI_SHORTCODES[m.groupValues[1]] ?: m.value }
             // Collapse multiple blank lines left by tag removal
             .replace(Regex("\\n\\s*\\n\\s*\\n"), "\n\n")
 }
@@ -506,8 +470,8 @@ private fun convertCellInlineHtml(fragment: String): String {
                 RegexOption.IGNORE_CASE,
             )
         ) { m ->
-            val src = m.groupValues[1]
-            var alt = m.groupValues[2]
+            val src = htmlAttribute(m.value, "src") ?: return@replace m.value
+            var alt = htmlAttribute(m.value, "alt").orEmpty()
             fun sizeOf(attr: String): Int? {
                 val v = Regex("$attr\\s*=\\s*[\"']?([^\\s\"'>]+)", RegexOption.IGNORE_CASE)
                     .find(m.value)?.groupValues?.getOrNull(1)?.trim() ?: return null
@@ -673,17 +637,17 @@ internal fun htmlTableToMarkdown(tableHtml: String): String {
 
 private val RX_HR_DASH = Regex("^-{3,}\\s*$")
 private val RX_HR_STAR = Regex("^\\*{3,}\\s*$")
-private val RX_HEADING = Regex("^(#{1,6})\\s+(.+)")
+private val RX_HEADING = Regex("^ {0,3}(#{1,6})(?:[ \\t]+(.*)|$)")
 private val RX_SETEXT_H1 = Regex("^=+\\s*$")
 private val RX_SETEXT_H2 = Regex("^-+\\s*$")
 private val RX_FENCE_OPEN_LINE = Regex("^\\s*(`{3,}|~{3,})(.*)$")
 private val RX_FENCE_CLOSE = Regex("^\\s*(`{3,}|~{3,})\\s*$")
-private val RX_OL_ITEM = Regex("^\\s*(\\d+)\\.\\s+(.+)")
+private val RX_OL_ITEM = Regex("^\\s*(\\d{1,9})[.)]\\s+(.+)")
 private val RX_UL_ITEM = Regex("^\\s*[-*+]\\s+.+")
 private val RX_UL_RAW = Regex("^\\s*[-*+]\\s+")
 private val RX_TASK = Regex("^\\[([ xX])]\\s+(.*)")
 private val RX_BLOCKSTART_FENCE = Regex("^[`~]{3,}")
-private val RX_BLOCKSTART_OL = Regex("^\\s*\\d+\\.\\s+.+")
+private val RX_BLOCKSTART_OL = Regex("^\\s*\\d{1,9}[.)]\\s+.+")
 private val RX_BLOCKSTART_UL = Regex("^\\s*[-*+]\\s+.+")
 
 internal val TABLE_SEP_REGEX = Regex("^\\|?\\s*:?-+:?\\s*(\\|\\s*:?-+:?\\s*)*\\|?$")
@@ -695,7 +659,7 @@ internal fun isTableSeparator(line: String): Boolean {
 
 internal fun looksLikeTableRow(line: String): Boolean {
     val l = line.trim()
-    return l.isNotBlank() && (l.startsWith("|") || l.count { it == '|' } >= 2)
+    return l.isNotBlank() && l.contains('|')
 }
 
 internal fun splitTableRow(line: String): List<String> {
@@ -805,7 +769,8 @@ private fun parseMarkdownInner(src: String, depth: Int, ensureActive: () -> Unit
 
     /** A table header begins at [idx] when [idx] is a pipe row and [idx]+1 is a separator. */
     fun isTableHeaderAt(idx: Int): Boolean =
-        idx + 1 < lines.size && looksLikeTableRow(lines[idx]) && isTableSeparator(lines[idx + 1])
+        idx + 1 < lines.size && looksLikeTableRow(lines[idx]) && isTableSeparator(lines[idx + 1]) &&
+            splitTableRow(lines[idx]).size == splitTableRow(lines[idx + 1]).size
 
     val isBlockStart: (String) -> Boolean = { l ->
         l.isBlank() || l.startsWith("#") || RX_BLOCKSTART_FENCE.containsMatchIn(l.trim()) ||
@@ -923,9 +888,7 @@ private fun parseMarkdownInner(src: String, depth: Int, ensureActive: () -> Unit
             // headings, fences inside a quote keep their structure instead of
             // collapsing into one run-on line. Bound the recursion.
             val inner = quoteLines.joinToString("\n")
-            blocks.add(if (depth < 2 && inner.contains('\n') &&
-                Regex("^(?:\\s*(?:[-*+]|\\d+\\.)\\s|#{1,6}\\s|`{3,})", RegexOption.MULTILINE).containsMatchIn(inner)
-            ) {
+            blocks.add(if (depth < 16) {
                 val sub = parseMarkdownInner(inner, depth + 1, ensureActive)
                 MdBlock.QuoteBlocks(sub)
             } else {
@@ -951,8 +914,8 @@ private fun parseMarkdownInner(src: String, depth: Int, ensureActive: () -> Unit
                 val text = stripCenterMark(m.groupValues[2].trim())
                 blocks.add(MdBlock.ListItem(text, ordered = true, index = display, level = listLevel(lines[i])))
                 i++
+                i = absorbContinuation(blocks, lines, i)
             }
-            i = absorbContinuation(blocks, lines, i)
         }
         if (RX_OL_ITEM.containsMatchIn(line)) continue
 
@@ -970,8 +933,8 @@ private fun parseMarkdownInner(src: String, depth: Int, ensureActive: () -> Unit
                 }
                 blocks.add(MdBlock.ListItem(stripCenterMark(text), ordered = false, index = 0, level = listLevel(lines[i]), task = task))
                 i++
+                i = absorbContinuation(blocks, lines, i)
             }
-            i = absorbContinuation(blocks, lines, i)
             continue
         }
 
@@ -982,12 +945,13 @@ private fun parseMarkdownInner(src: String, depth: Int, ensureActive: () -> Unit
             val hasHeader = !headerlessRow
             val headers = if (hasHeader) splitTableRow(lines[i]) else emptyList()
             // GFM column alignment from the separator row: :-- left, :--: center, --: right
-            val alignments = splitTableRow(lines[i + 1]).map { sep -> alignmentOfSep(sep) }
+            val alignments = splitTableRow(lines[i + if (hasHeader) 1 else 0]).map { sep -> alignmentOfSep(sep) }
             i += if (hasHeader) 2 else 1 // header + separator, or marker separator only
             val rows = mutableListOf<List<String>>()
             while (i < lines.size && looksLikeTableRow(lines[i]) && !isTableSeparator(lines[i]) && !lines[i].isBlank()) {
                 ensureActive()
-                rows.add(splitTableRow(lines[i]))
+                val cells = splitTableRow(lines[i])
+                rows.add(if (hasHeader) (cells + List((headers.size - cells.size).coerceAtLeast(0)) { "" }).take(headers.size) else cells)
                 i++
             }
             blocks.add(MdBlock.Table(headers, rows, alignments, hasHeader))
@@ -1037,7 +1001,7 @@ private fun absorbContinuation(blocks: MutableList<MdBlock>, lines: List<String>
     return i
 }
 
-private val LIST_ITEM_START = Regex("^(?:[-*+]|\\d+\\.)\\s+")
+private val LIST_ITEM_START = Regex("^(?:[-*+]|\\d{1,9}[.)])\\s+")
 
 /** GFM hard line breaks: two trailing spaces or a trailing backslash. */
 internal fun joinParagraphLines(paraLines: List<String>): String =
@@ -1077,6 +1041,8 @@ internal fun alignmentOfSep(sepRaw: String): Int {
     }
 }
 
+private fun normalizeReferenceLabel(label: String): String = label.trim().replace(Regex("\\s+"), " ").lowercase()
+
 private val REF_DEF_REGEX =
     Regex("^\\s{0,3}\\[([^\\]]+)]:\\s*(?:<([^<>]+)>|(\\S+))[^\\n]*$")
 
@@ -1112,16 +1078,16 @@ internal fun resolveReferenceLinks(src: String): String {
         val def = REF_DEF_REGEX.matchEntire(line)
         if (def != null) {
             val url = (def.groupValues[2].ifEmpty { def.groupValues[3] }).trim()
-            if (url.startsWith("http") || url.startsWith("/") || url.startsWith("#")) {
+            if (url.isNotEmpty()) {
                 // First definition wins (GFM); label matching is case-insensitive.
-                defs.putIfAbsent(def.groupValues[1].trim().lowercase(), url)
+                defs.putIfAbsent(normalizeReferenceLabel(def.groupValues[1]), url)
                 found = true
             }
         }
     }
     if (!found) return src
 
-        fun rewrite(line: String): String {
+    fun rewritePlain(line: String): String {
         if (!line.contains('[')) return line
         var l = line
         // Nested reference-wrapped images FIRST, before the flat rewrites can
@@ -1131,27 +1097,27 @@ internal fun resolveReferenceLinks(src: String): String {
         // This is the ubiquitous README hero-banner / language-shield pattern.
         l = Regex("\\[!\\[([^\\]]*)\\]\\[([^\\]]*)\\]\\]\\[([^\\]]*)\\]").replace(l) { m ->
             val alt = m.groupValues[1]
-            val imgKey = m.groupValues[2].ifBlank { alt }.trim().lowercase()
+            val imgKey = m.groupValues[2].ifBlank { alt }.let(::normalizeReferenceLabel)
             val img = defs[imgKey] ?: return@replace m.value
-            val link = defs[m.groupValues[3].trim().lowercase()] ?: return@replace m.value
+            val link = defs[normalizeReferenceLabel(m.groupValues[3])] ?: return@replace m.value
             "[![$alt]($img)]($link)"
         }
         l = Regex("\\[!\\[([^\\]]*)\\]\\[([^\\]]*)\\]\\]\\(").replace(l) { m ->
             val alt = m.groupValues[1]
-            val imgKey = m.groupValues[2].ifBlank { alt }.trim().lowercase()
+            val imgKey = m.groupValues[2].ifBlank { alt }.let(::normalizeReferenceLabel)
             val img = defs[imgKey] ?: return@replace m.value
             "[![$alt]($img)]("
         }
         l = REF_IMAGE_USE.replace(l) { m ->
-            val key = m.groupValues[2].ifBlank { m.groupValues[1] }.trim().lowercase()
+            val key = m.groupValues[2].ifBlank { m.groupValues[1] }.let(::normalizeReferenceLabel)
             defs[key]?.let { "![${m.groupValues[1]}]($it)" } ?: m.value
         }
         l = REF_LINK_USE.replace(l) { m ->
-            val key = m.groupValues[2].ifBlank { m.groupValues[1] }.trim().lowercase()
+            val key = m.groupValues[2].ifBlank { m.groupValues[1] }.let(::normalizeReferenceLabel)
             defs[key]?.let { "[${m.groupValues[1]}]($it)" } ?: m.value
         }
         l = REF_SHORT_USE.replace(l) { m ->
-            defs[m.groupValues[1].trim().lowercase()]?.let { "[${m.groupValues[1]}]($it)" } ?: m.value
+            defs[normalizeReferenceLabel(m.groupValues[1])]?.let { "[${m.groupValues[1]}]($it)" } ?: m.value
         }
         return l
     }
@@ -1171,7 +1137,7 @@ internal fun resolveReferenceLinks(src: String): String {
         }
         if (fence != null || open != null) { out2.append(line).append('\n'); continue }
         if (REF_DEF_REGEX.matchEntire(line) != null) continue // definition line → dropped
-        out2.append(rewrite(line)).append('\n')
+        out2.append(outsideCodeSpans(line, ::rewritePlain)).append('\n')
     }
     return out2.toString().removeSuffix("\n")
 }

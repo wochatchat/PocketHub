@@ -139,7 +139,7 @@ class MarkdownPreparationTest {
         val source = "Prefix [**bold**](https://example.com) user@example.com \\*literal\\* " +
             "[![a](a.svg)](https://example.com) \n [ \n ![b](b.svg) \n ](https://example.com)"
         val parts = inline(source)
-        assertEquals("Prefix bold mailto:user@example.com *literal* ", text(parts))
+        assertEquals("Prefix bold user@example.com *literal* ", text(parts))
         assertEquals(2, parts.filterIsInstance<InlineToken.Image>().size)
         val span = parts.filterIsInstance<InlineToken.Text>().single().span
         assertEquals(2, span.getStringAnnotations(LINK_TAG, 0, span.length).size)
@@ -154,8 +154,8 @@ class MarkdownPreparationTest {
             check(++checks < 100) { "parser made no progress" }
         }
         assertTrue(blocks.any { it is MdBlock.Paragraph && it.text == "#no-space" })
-        assertTrue(blocks.any { it is MdBlock.Paragraph && it.text == "#" })
-        assertTrue(blocks.any { it is MdBlock.Paragraph && it.text == "######" })
+        assertTrue(blocks.any { it is MdBlock.Heading && it.level == 1 && it.text.isEmpty() })
+        assertTrue(blocks.any { it is MdBlock.Heading && it.level == 6 && it.text.isEmpty() })
         assertTrue(blocks.last() is MdBlock.Paragraph)
     }
 

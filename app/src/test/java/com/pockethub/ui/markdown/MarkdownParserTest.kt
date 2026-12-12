@@ -18,7 +18,7 @@ class MarkdownParserTest {
 
         val cleaned = cleanMarkdown(source)
         val blocks = parseMarkdown(cleaned)
-        assertTrue(cleaned.contains("Intro & **text**"))
+        assertTrue(cleaned.contains("Intro &amp; **text**"))
         assertTrue(blocks.any { it is MdBlock.CodeBlock && it.lang == "kotlin" && it.code.contains("<tag>") })
         assertTrue(blocks.any { it is MdBlock.CodeBlock && it.lang == "html" && it.code.contains("<strong>&amp;") })
     }

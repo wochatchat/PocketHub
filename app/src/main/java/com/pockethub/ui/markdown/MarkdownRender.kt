@@ -846,34 +846,33 @@ internal fun renderRichInline(
     val len = text.length
     while (i < len) {
         ensureActive()
-        val restStart = i
-        // Try wrapped image link [![alt](src)](href) — only if it begins at i.
-        // (Decorator-wrapped forms "[**![alt](src) Label**](href)" are split
-        // upstream by cleanSegment into "[![alt](src)](href) **[Label](href)**"
-        // so this adjacency-strict pattern and the text pass below see each
-        // half — tearing the image out of an unsplit link leaked "[**" and
-        // "](url)" as raw text.)
-        val wrappedMatch = if (text[i] == '[') WRAPPED_IMG_PATTERN.matchAt(text, restStart) else null
-        if (wrappedMatch != null) {
+        // Escapes and code spans are opaque to image extraction.
+        if (text[i] == '\\' && i + 1 < len) {
+            textBuffer.append(text, i, i + 2); i += 2; continue
+        }
+        val code = if (text[i] == '`') codeSpanAt(text, i) else null
+        if (code != null) {
+            textBuffer.append(text, i, code.end); i = code.end; continue
+        }
+        val wrapped = if (text[i] == '[') markdownLinkAt(text, i) else null
+        val innerStart = wrapped?.label?.indexOfFirst { !it.isWhitespace() } ?: -1
+        val innerImage = if (innerStart >= 0 && wrapped!!.label[innerStart] == '!') markdownLinkAt(wrapped.label, innerStart + 1) else null
+        if (wrapped != null && innerImage != null && wrapped.label.substring(innerImage.end).isBlank()) {
             flushImageGap()
-            val (alt, hw, hh) = splitAltHint(wrappedMatch.groupValues[1])
-            val src = imageResolver(stripLinkTitle(wrappedMatch.groupValues[2].trim()))
-            val href = stripLinkTitle(wrappedMatch.groupValues[3].trim())
-            val resolvedHref = resolver(href) ?: href
-            out.add(InlineToken.Image(src = src, alt = resolvePictureAlt(alt), wrapUrl = resolvedHref, hintW = hw, hintH = hh))
-            i += wrappedMatch.value.length
+            val (alt, hw, hh) = splitAltHint(innerImage.label)
+            val src = imageResolver(decodeMarkdownEntities(innerImage.destination))
+            val href = decodeMarkdownEntities(wrapped.destination)
+            out.add(InlineToken.Image(src, resolvePictureAlt(alt), resolver(href) ?: href, hw, hh))
+            i = wrapped.end
             continue
         }
-        // Try standalone image ![alt](src "title") — GFM title suffix is a
-        // tooltip, not part of the URL; stripping it used to be skipped so
-        // Coil received `src "tooltip"` and the image 404'd.
-        val imgMatch = if (text[i] == '!') STANDALONE_IMG_PATTERN.matchAt(text, restStart) else null
-        if (imgMatch != null) {
+        val image = if (text[i] == '!') markdownLinkAt(text, i + 1) else null
+        if (image != null) {
             flushImageGap()
-            val (alt, hw, hh) = splitAltHint(imgMatch.groupValues[1])
-            val src = imageResolver(stripLinkTitle(imgMatch.groupValues[2].trim()))
-            out.add(InlineToken.Image(src = src, alt = resolvePictureAlt(alt), wrapUrl = null, hintW = hw, hintH = hh))
-            i += imgMatch.value.length
+            val (alt, hw, hh) = splitAltHint(image.label)
+            val src = imageResolver(decodeMarkdownEntities(image.destination))
+            out.add(InlineToken.Image(src, resolvePictureAlt(alt), null, hw, hh))
+            i = image.end
             continue
         }
         // Otherwise accumulate to text buffer (raw chars preserved so a later
@@ -947,6 +946,8 @@ private fun AnnotatedString.Builder.emitInline(
             if (idx == -1) return null
             val after = idx + marker.length
             if (wordBoundaryAfter && after < src.length && src[after].isLetterOrDigit()) { idx = after; continue }
+            if (marker == "**" && src.getOrNull(idx + 2) == '*' && src.substring(from, idx).count { it == '*' } % 2 == 1) return idx + 1
+            if (idx > from && src[idx - 1].isWhitespace()) { idx = after; continue }
             return idx
         }
     }
@@ -962,65 +963,48 @@ private fun AnnotatedString.Builder.emitInline(
         if (src[i] == '\\' && i + 1 < src.length && src[i + 1] in ESCAPABLE_CHARS) {
             append(src[i + 1]); i += 2; continue
         }
+        if (src[i] == '`') {
+            val code = codeSpanAt(src, i)
+            if (code != null) {
+                withStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = codeBackgroundColor)) { append(code.value) }
+                i = code.end; continue
+            }
+        }
+        if (src[i] == '&') {
+            val end = src.indexOf(';', i + 1)
+            if (end > i && end - i <= 40) {
+                val raw = src.substring(i, end + 1)
+                val decoded = decodeMarkdownEntities(raw)
+                if (decoded != raw) { append(decoded); i = end + 1; continue }
+            }
+        }
         // Autolink <url>
         if (src[i] == '<') {
             val close = src.indexOf('>', i + 1)
             if (close != -1) {
                 val inner = src.substring(i + 1, close)
+                if (EMAIL_AUTOLINK_REGEX.matches(inner)) {
+                    appendLink(inner, "mailto:$inner", LinkKind.EXTERNAL, linkColor, downloadColor, imageLinkColor, externalColor)
+                    i = close + 1; continue
+                }
                 if (inner.startsWith("http://") || inner.startsWith("https://")) {
                     appendLink(inner, inner, classifyLink(inner), linkColor, downloadColor, imageLinkColor, externalColor)
                     i = close + 1; continue
                 }
             }
         }
-        // Markdown link [text](url). The destination supports balanced
-        // parens (CommonMark). Link TEXT may contain balanced bracket pairs
-        // ("A [B] C](url)"-style — 5.6% of corpus); when the first "]" cut
-        // leaves unbalanced brackets, extend the scan to the next "]( " so
-        // the full text becomes the link instead of leaking raw text.
-        // NOTE the raw link text is appended via emitInline (recursive) —
-        // never append(): "**label**"/"`code`" inside link text must render
-        // styled (hiddify-style language rows), matching GitHub.
-        if (src[i] == '[') {
-            var attempt = i + 1
-            var closeBracket = -1
-            var closeParen = -1
-            while (true) {
-                val cb = src.indexOf(']', attempt)
-                if (cb == -1 || cb + 1 >= src.length || src[cb + 1] != '(') break
-                var k = cb + 2
-                var depth = 0
-                while (k < src.length) {
-                    when (src[k]) {
-                        '\\' -> k++          // skip escaped char
-                        '(' -> depth++
-                        ')' -> { if (depth == 0) break; depth-- }
-                    }
-                    k++
+        val link = if (src[i] == '[') markdownLinkAt(src, i) else null
+        if (link != null) {
+            val destination = decodeMarkdownEntities(link.destination)
+            val url = resolver(destination)
+            if (url != null) {
+                appendRichLink(url, classifyLink(url), linkColor, downloadColor, imageLinkColor, externalColor) {
+                    emitInline(link.label, resolver, codeBackgroundColor, linkColor, downloadColor, imageLinkColor, externalColor, ensureActive)
                 }
-                if (k >= src.length) break // unterminated destination
-                val linkText = src.substring(i + 1, cb)
-                if (linkText.count { it == '[' } == linkText.count { it == ']' }) {
-                    closeBracket = cb; closeParen = k
-                    break
-                }
-                attempt = cb + 1
+            } else {
+                emitInline(link.label, resolver, codeBackgroundColor, linkColor, downloadColor, imageLinkColor, externalColor, ensureActive)
             }
-            if (closeBracket != -1) {
-                val linkText = src.substring(i + 1, closeBracket)
-                val linkUrl = stripLinkTitle(src.substring(closeBracket + 2, closeParen).trim())
-                val url = resolver(linkUrl)
-                if (url != null) {
-                    // Rich link: annotate the whole span, then recurse on the
-                    // raw text so nested emphasis/code renders inside the link.
-                    appendRichLink(url, classifyLink(url), linkColor, downloadColor, imageLinkColor, externalColor) {
-                        emitInline(linkText, resolver, codeBackgroundColor, linkColor, downloadColor, imageLinkColor, externalColor, ensureActive)
-                    }
-                } else {
-                    append(linkText)
-                }
-                i = closeParen + 1; continue
-            }
+            i = link.end; continue
         }
         // Bare URL / www.* autolink
         if (src.regionMatches(i, "https://", 0, 8, ignoreCase = false) ||
@@ -1052,7 +1036,7 @@ private fun AnnotatedString.Builder.emitInline(
                 val m = EMAIL_AUTOLINK_REGEX.matchAt(src, i)
                 if (m != null) {
                     val email = m.value.trimEnd('.')
-                    appendLink("mailto:$email", "mailto:$email", LinkKind.EXTERNAL, linkColor, downloadColor, imageLinkColor, externalColor)
+                    appendLink(email, "mailto:$email", LinkKind.EXTERNAL, linkColor, downloadColor, imageLinkColor, externalColor)
                     i += email.length; continue
                 }
             }
@@ -1117,16 +1101,6 @@ private fun AnnotatedString.Builder.emitInline(
                 i = close + 2; continue
             }
         }
-        // Inline code `text`
-        if (src[i] == '`') {
-            val end = src.indexOf('`', i + 1)
-            if (end != -1) {
-                withStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = codeBackgroundColor)) {
-                    append(src.substring(i + 1, end))
-                }
-                i = end + 1; continue
-            }
-        }
         append(src[i]); i++
     }
 }
@@ -1188,9 +1162,15 @@ private inline fun AnnotatedString.Builder.appendRichLink(
 
 internal fun findUrlEnd(text: String, start: Int): Int {
     var end = start
+    var parens = 0
     while (end < text.length) {
         val c = text[end]
-        if (c.isWhitespace() || c in setOf(')', ']', '}', '<', '>', '"', '\'', '|')) break
+        if (c.isWhitespace() || c in setOf(']', '}', '<', '>', '"', '\'', '|')) break
+        if (c == '(') parens++
+        if (c == ')') {
+            if (parens == 0) break
+            parens--
+        }
         end++
     }
     while (end > start + 1 && text[end - 1] in setOf('.', ',', ';', ':', '!', '?')) end--

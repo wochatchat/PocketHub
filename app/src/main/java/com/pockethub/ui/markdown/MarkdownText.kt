@@ -88,8 +88,6 @@ fun MarkdownText(
 
     val codeBackgroundColor = MaterialTheme.colorScheme.surfaceVariant
     val accentColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
-    val mutedColor = MaterialTheme.colorScheme.onSurfaceVariant
-    val blockShape = RoundedCornerShape(8.dp)
     val linkResolver = rememberLinkResolver(repoContext)
     val imageResolver = rememberImageResolver(repoContext, defaultBranch)
     val uriHandler = LocalUriHandler.current
@@ -185,7 +183,30 @@ fun MarkdownText(
     PagerAwareSelectionContainer(modifier = modifier) {
     Column {
         parsed.error?.let { MarkdownErrorBox(it) }
-        parsed.blocks.forEach { (block, parts) ->
+        MarkdownBlocks(parsed.blocks.map { it.first }, parsed.inlineParts, onTap)
+    }
+    } // SelectionContainer
+}
+
+/** All block types share the same renderer at top level and inside quotes. */
+@Composable
+private fun MarkdownBlocks(
+    blocks: List<MdBlock>,
+    inlineParts: Map<String, List<InlineToken>>,
+    onTap: (String, LinkKind) -> Unit,
+) {
+    val blockShape = RoundedCornerShape(8.dp)
+    val mutedColor = MaterialTheme.colorScheme.onSurfaceVariant
+    Column {
+        blocks.forEach { block ->
+            val parts = when (block) {
+                is MdBlock.Heading -> inlineParts.getValue(block.text)
+                is MdBlock.Paragraph -> inlineParts.getValue(block.text)
+                is MdBlock.Alert -> inlineParts.getValue(block.text)
+                is MdBlock.Blockquote -> inlineParts.getValue(block.text)
+                is MdBlock.ListItem -> inlineParts.getValue(block.text)
+                else -> emptyList()
+            }
             when (block) {
                 is MdBlock.Heading -> {
                     // Phone-tuned scale: M3 headline sizes (28/24sp) eat
@@ -261,6 +282,7 @@ fun MarkdownText(
                     Row(
                         Modifier
                             .fillMaxWidth()
+                            .height(IntrinsicSize.Min)
                             .padding(vertical = 4.dp),
                     ) {
                         Box(
@@ -272,40 +294,7 @@ fun MarkdownText(
                         )
                         Spacer(Modifier.width(10.dp))
                         Column {
-                            block.blocks.forEach { sub ->
-                                when (sub) {
-                                    is MdBlock.Paragraph -> RichParagraph(
-                                        parsed.inlineParts.getValue(sub.text),
-                                        onTap,
-                                    )
-                                    is MdBlock.Heading -> RenderInlineParts(
-                                        parsed.inlineParts.getValue(sub.text),
-                                        MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                        onTap,
-                                    )
-                                    is MdBlock.ListItem -> SimpleListItem(
-                                        if (sub.ordered) "${sub.index}. " else "• ",
-                                        parsed.inlineParts.getValue(sub.text),
-                                        (sub.level - 1) * 14,
-                                        onTap,
-                                    )
-                                    is MdBlock.CodeBlock -> Text(
-                                        sub.code,
-                                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(MaterialTheme.colorScheme.surfaceVariant)
-                                            .padding(8.dp),
-                                    )
-                                    is MdBlock.Blockquote -> RichParagraph(
-                                        parsed.inlineParts.getValue(sub.text),
-                                        onTap,
-                                    )
-                                    else -> {}
-                                }
-                            }
+                            MarkdownBlocks(block.blocks, inlineParts, onTap)
                         }
                     }
                     Spacer(Modifier.height(4.dp))
@@ -324,7 +313,7 @@ fun MarkdownText(
                 is MdBlock.Table -> {
                     TableBlock(
                         block,
-                        parsed.inlineParts,
+                        inlineParts,
                         onTap,
                     )
                 }
@@ -337,7 +326,6 @@ fun MarkdownText(
             }
         }
     }
-    } // SelectionContainer
 }
 
 /**
