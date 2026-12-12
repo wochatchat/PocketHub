@@ -789,10 +789,11 @@ private fun openFenceAtEnd(markdown: String): Pair<Char, Int>? {
     return active
 }
 
-internal fun parseMarkdown(src: String): List<MdBlock> = parseMarkdownInner(src, 0)
+internal fun parseMarkdown(src: String, ensureActive: () -> Unit = {}): List<MdBlock> =
+    parseMarkdownInner(src, 0, ensureActive)
 
 /** [depth] bounds blockquote re-parsing recursion ("> > > ..." pathological docs). */
-private fun parseMarkdownInner(src: String, depth: Int): List<MdBlock> {
+private fun parseMarkdownInner(src: String, depth: Int, ensureActive: () -> Unit): List<MdBlock> {
     val blocks = mutableListOf<MdBlock>()
     val lines = resolveReferenceLinks(src).lines()
     var i = 0
@@ -814,6 +815,7 @@ private fun parseMarkdownInner(src: String, depth: Int): List<MdBlock> {
     }
 
     while (i < lines.size) {
+        ensureActive()
         val line = lines[i]
 
         if (line.isBlank()) { i++; continue }
@@ -862,6 +864,7 @@ private fun parseMarkdownInner(src: String, depth: Int): List<MdBlock> {
             val codeLines = mutableListOf<String>()
             i++
             while (i < lines.size) {
+                ensureActive()
                 val close = RX_FENCE_CLOSE.find(lines[i])
                 if (close != null && close.groupValues[1][0] == fenceChar &&
                     close.groupValues[1].length >= marker.length
@@ -884,6 +887,7 @@ private fun parseMarkdownInner(src: String, depth: Int): List<MdBlock> {
         ) {
             val codeLines = mutableListOf<String>()
             while (i < lines.size) {
+                ensureActive()
                 val l = lines[i]
                 when {
                     l.startsWith("    ") && l.trim().isNotEmpty() -> { codeLines.add(l.substring(4)); i++ }
@@ -901,6 +905,7 @@ private fun parseMarkdownInner(src: String, depth: Int): List<MdBlock> {
         if (line.trimStart().startsWith(">")) {
             val quoteLines = mutableListOf<String>()
             while (i < lines.size && lines[i].trimStart().startsWith(">")) {
+                ensureActive()
                 // Strip exactly one level of ">" per line (">" + optional one
                 // space) so nested quotes ("> > x") keep their inner marker
                 // and the text pass can see it instead of leaking "> ".
@@ -921,7 +926,7 @@ private fun parseMarkdownInner(src: String, depth: Int): List<MdBlock> {
             blocks.add(if (depth < 2 && inner.contains('\n') &&
                 Regex("^(?:\\s*(?:[-*+]|\\d+\\.)\\s|#{1,6}\\s|`{3,})", RegexOption.MULTILINE).containsMatchIn(inner)
             ) {
-                val sub = parseMarkdownInner(inner, depth + 1)
+                val sub = parseMarkdownInner(inner, depth + 1, ensureActive)
                 MdBlock.QuoteBlocks(sub)
             } else {
                 MdBlock.Blockquote(stripCenterMark(inner))
@@ -937,6 +942,7 @@ private fun parseMarkdownInner(src: String, depth: Int): List<MdBlock> {
             var expected = olStart.groupValues[1].toIntOrNull() ?: 1
             var index = 0
             while (i < lines.size) {
+                ensureActive()
                 val m = RX_OL_ITEM.find(lines[i]) ?: break
                 index++
                 val num = m.groupValues[1].toIntOrNull() ?: expected
@@ -953,6 +959,7 @@ private fun parseMarkdownInner(src: String, depth: Int): List<MdBlock> {
         // Unordered list (with optional GitHub task-list checkbox)
         if (line.matches(RX_UL_ITEM)) {
             while (i < lines.size && lines[i].matches(RX_UL_ITEM)) {
+                ensureActive()
                 val raw = RX_UL_RAW.replaceFirst(lines[i].trim(), "").trim()
                 val taskMatch = RX_TASK.matchEntire(raw)
                 val (text, task) = if (taskMatch != null) {
@@ -979,6 +986,7 @@ private fun parseMarkdownInner(src: String, depth: Int): List<MdBlock> {
             i += if (hasHeader) 2 else 1 // header + separator, or marker separator only
             val rows = mutableListOf<List<String>>()
             while (i < lines.size && looksLikeTableRow(lines[i]) && !isTableSeparator(lines[i]) && !lines[i].isBlank()) {
+                ensureActive()
                 rows.add(splitTableRow(lines[i]))
                 i++
             }
@@ -990,12 +998,18 @@ private fun parseMarkdownInner(src: String, depth: Int): List<MdBlock> {
         // block so the renderer can center it.
         val paraLines = mutableListOf<String>()
         while (i < lines.size && !isBlockStart(lines[i]) && !isTableHeaderAt(i)) {
+            ensureActive()
             paraLines.add(lines[i])
             i++
         }
         if (paraLines.isNotEmpty()) {
             val joined = joinParagraphLines(paraLines)
             blocks.add(MdBlock.Paragraph(joined, centered = joined.contains("\u0006")))
+        } else {
+            // A block-looking line (e.g. #without-space) may match no actual
+            // block rule. Preserve it as text and always advance the cursor.
+            blocks.add(MdBlock.Paragraph(stripCenterMark(line), centered = line.contains(CENTER_MARK)))
+            i++
         }
     }
     return blocks

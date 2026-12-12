@@ -226,13 +226,10 @@ internal fun isContributorWallUrl(url: String): Boolean {
 
 // ── Rich inline rendering ───────────────────────────────────────────
 
-// Patterns pre-compiled once per rendering call. Each uses the *anchor at start*
-// semantic by requiring the match to begin at position 0 of the substring passed.
-// In the loop we slice off the part from i onward and try matching.
-// Whitespace-tolerant (incl. newlines) so multi-line badge/link markup like
-// [ \n ![alt](src) \n ](href) — produced by HTML <a><img></a> READMEs — matches.
-internal val WRAPPED_IMG_PATTERN = Regex("^\\[\\s*!\\[([^\\]]*)\\]\\(\\s*([^)]+?)\\s*\\)\\s*\\]\\(\\s*([^)]+?)\\s*\\)")
-internal val STANDALONE_IMG_PATTERN = Regex("^!\\[([^\\]]*)\\]\\(\\s*([^)]+?)\\s*\\)")
+// Match at the current offset with matchAt; do not copy the remaining paragraph.
+// Whitespace includes newlines from HTML <a><img></a> badge markup.
+internal val WRAPPED_IMG_PATTERN = Regex("\\[\\s*!\\[([^\\]]*)\\]\\(\\s*([^)]+?)\\s*\\)\\s*\\]\\(\\s*([^)]+?)\\s*\\)")
+internal val STANDALONE_IMG_PATTERN = Regex("!\\[([^\\]]*)\\]\\(\\s*([^)]+?)\\s*\\)")
 
 /** Optional GFM destination title: `(src "tooltip")` / `(src 'tooltip')`. */
 private val LINK_TITLE_SUFFIX = Regex("\\s+[\"'][^\"']*[\"']\\s*$")

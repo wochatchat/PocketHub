@@ -124,40 +124,17 @@ fun MarkdownText(
             externalColor = externalColor,
         )
     }
-    val parsed by produceState<ParsedDoc>(
-        initialValue = ParsedDoc(emptyList(), null),
-        key1 = markdown,
-        key2 = inlineCtx,
-    ) {
-        value = withContext(Dispatchers.Default) {
-            try {
-                val c = inlineCtx
-                val blocks = parseMarkdown(cleanMarkdown(truncateOversized(markdown))).map { block ->
-                    val text = when (block) {
-                        is MdBlock.Heading -> block.text
-                        is MdBlock.Paragraph -> block.text
-                        is MdBlock.Alert -> block.text
-                        is MdBlock.Blockquote -> block.text
-                        is MdBlock.ListItem -> block.text
-                        else -> null // Table/CodeBlock/HorizontalRule render themselves
-                    }
-                    block to when (text) {
-                        null -> emptyList()
-                        else -> renderRichInline(
-                            text, c.resolver, c.imageResolver,
-                            c.codeBackgroundColor, c.linkColor, c.downloadColor,
-                            c.imageLinkColor, c.externalColor,
-                        )
-                    }
+    // Key the state holder too: produceState alone retains the previous file's
+    // value until its new producer finishes, briefly exposing stale text/links.
+    val parsed by androidx.compose.runtime.key(markdown, inlineCtx) {
+        produceState<ParsedDoc>(initialValue = ParsedDoc(emptyList(), null)) {
+            value = withContext(Dispatchers.Default) {
+                try {
+                    sharedMarkdownPreparation.prepare(markdown, repoContext, defaultBranch, inlineCtx)
+                } catch (e: Throwable) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    ParsedDoc(emptyList(), e)
                 }
-                val gallery = LinkedHashSet<String>()
-                for ((_, parts) in blocks) {
-                    for (part in parts) if (part is InlineToken.Image) gallery.add(part.src)
-                }
-                ParsedDoc(blocks, null, gallery.toList())
-            } catch (e: Throwable) {
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                ParsedDoc(emptyList(), e) // parser is total in practice; surface if it ever isn't
             }
         }
     }
@@ -298,17 +275,17 @@ fun MarkdownText(
                             block.blocks.forEach { sub ->
                                 when (sub) {
                                     is MdBlock.Paragraph -> RichParagraph(
-                                        renderRichInline(sub.text, linkResolver, imageResolver, codeBackgroundColor, linkColor, downloadColor, imageLinkColor, externalColor),
+                                        parsed.inlineParts.getValue(sub.text),
                                         onTap,
                                     )
                                     is MdBlock.Heading -> RenderInlineParts(
-                                        renderRichInline(sub.text, linkResolver, imageResolver, codeBackgroundColor, linkColor, downloadColor, imageLinkColor, externalColor),
+                                        parsed.inlineParts.getValue(sub.text),
                                         MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                                         onTap,
                                     )
                                     is MdBlock.ListItem -> SimpleListItem(
                                         if (sub.ordered) "${sub.index}. " else "• ",
-                                        renderRichInline(sub.text, linkResolver, imageResolver, codeBackgroundColor, linkColor, downloadColor, imageLinkColor, externalColor),
+                                        parsed.inlineParts.getValue(sub.text),
                                         (sub.level - 1) * 14,
                                         onTap,
                                     )
@@ -323,7 +300,7 @@ fun MarkdownText(
                                             .padding(8.dp),
                                     )
                                     is MdBlock.Blockquote -> RichParagraph(
-                                        renderRichInline(sub.text, linkResolver, imageResolver, codeBackgroundColor, linkColor, downloadColor, imageLinkColor, externalColor),
+                                        parsed.inlineParts.getValue(sub.text),
                                         onTap,
                                     )
                                     else -> {}
@@ -347,13 +324,7 @@ fun MarkdownText(
                 is MdBlock.Table -> {
                     TableBlock(
                         block,
-                        linkResolver,
-                        imageResolver,
-                        codeBackgroundColor,
-                        linkColor,
-                        downloadColor,
-                        imageLinkColor,
-                        externalColor,
+                        parsed.inlineParts,
                         onTap,
                     )
                 }
@@ -613,10 +584,3 @@ internal sealed class InlineToken {
         val externalColor: androidx.compose.ui.graphics.Color,
     )
 }
-
-/** Result of the combined block+inline parse: pre-tokenized blocks or the parse error. */
-private data class ParsedDoc(
-    val blocks: List<Pair<MdBlock, List<InlineToken>>>,
-    val error: Throwable?,
-    val gallery: List<String> = emptyList(),
-)

@@ -92,10 +92,22 @@ object CodeHighlighter {
      * Non-composable overload — safe to call inside `remember { }`. Pass a [Palette]
      * captured from the current `MaterialTheme.colorScheme`.
      */
-    fun highlight(code: String, fileName: String, palette: Palette): AnnotatedString {
+    fun highlight(
+        code: String,
+        fileName: String,
+        palette: Palette,
+        ensureActive: () -> Unit = {},
+    ): AnnotatedString {
+        ensureActive()
         val lang = languageFor(fileName)
         if (lang.isEmpty() || code.isEmpty()) return AnnotatedString(code)
-        return runCatching { tokenize(code, lang, palette) }.getOrElse { AnnotatedString(code) }
+        return try {
+            tokenize(code, lang, palette, ensureActive)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            AnnotatedString(code)
+        }
     }
 
     @Composable
@@ -230,15 +242,15 @@ object CodeHighlighter {
         else -> KEYWORDS[lang].orEmpty()
     }
 
-    private fun tokenize(code: String, lang: String, palette: Palette): AnnotatedString {
+    private fun tokenize(code: String, lang: String, palette: Palette, ensureActive: () -> Unit): AnnotatedString {
         // Line-oriented languages first (simpler & cheaper).
         when (lang) {
-            "json" -> return tokenizeJson(code, palette)
-            "xml" -> return tokenizeXml(code, palette)
-            "yaml" -> return tokenizeYaml(code, palette)
-            "shell" -> return tokenizeShell(code, palette)
-            "markdown" -> return tokenizeMarkdown(code, palette)
-            "properties" -> return tokenizeProperties(code, palette)
+            "json" -> return tokenizeJson(code, palette, ensureActive)
+            "xml" -> return tokenizeXml(code, palette, ensureActive)
+            "yaml" -> return tokenizeYaml(code, palette, ensureActive)
+            "shell" -> return tokenizeShell(code, palette, ensureActive)
+            "markdown" -> return tokenizeMarkdown(code, palette, ensureActive)
+            "properties" -> return tokenizeProperties(code, palette, ensureActive)
         }
 
         val keywords = keywordsFor(lang)
@@ -250,6 +262,7 @@ object CodeHighlighter {
             var i = 0
             val n = code.length
             while (i < n) {
+                ensureActive()
                 val c = code[i]
                 when {
                     // Line comment //
@@ -353,10 +366,11 @@ object CodeHighlighter {
         }
     }
 
-    private fun tokenizeJson(code: String, palette: Palette) = buildAnnotatedString {
+    private fun tokenizeJson(code: String, palette: Palette, ensureActive: () -> Unit) = buildAnnotatedString {
         var i = 0
         val n = code.length
         while (i < n) {
+            ensureActive()
             val c = code[i]
             when {
                 c == '"' -> {
@@ -406,10 +420,11 @@ object CodeHighlighter {
         }
     }
 
-    private fun tokenizeXml(code: String, palette: Palette) = buildAnnotatedString {
+    private fun tokenizeXml(code: String, palette: Palette, ensureActive: () -> Unit) = buildAnnotatedString {
         var i = 0
         val n = code.length
         while (i < n) {
+            ensureActive()
             when {
                 code.startsWith("<!--", i) -> {
                     val close = code.indexOf("-->", i + 4).let { if (it < 0) n - 3 else it }
@@ -458,8 +473,9 @@ object CodeHighlighter {
         }
     }
 
-    private fun tokenizeYaml(code: String, palette: Palette) = buildAnnotatedString {
-        code.split("\n").forEachIndexed { idx, line ->
+    private fun tokenizeYaml(code: String, palette: Palette, ensureActive: () -> Unit) = buildAnnotatedString {
+        code.splitToSequence('\n').forEachIndexed { idx, line ->
+            ensureActive()
             if (idx > 0) append("\n")
             val trimmed = line.trimStart()
             when {
@@ -475,7 +491,7 @@ object CodeHighlighter {
         }
     }
 
-    private fun tokenizeShell(code: String, palette: Palette) = buildAnnotatedString {
+    private fun tokenizeShell(code: String, palette: Palette, ensureActive: () -> Unit) = buildAnnotatedString {
         var i = 0
         val n = code.length
         val kw = setOf(
@@ -484,6 +500,7 @@ object CodeHighlighter {
             "shift", "source", "set", "unset", "cd", "eval", "exec", "trap", "true", "false",
         )
         while (i < n) {
+            ensureActive()
             val c = code[i]
             when {
                 c == '#' -> {
@@ -525,9 +542,10 @@ object CodeHighlighter {
         }
     }
 
-    private fun tokenizeMarkdown(code: String, palette: Palette) = buildAnnotatedString {
+    private fun tokenizeMarkdown(code: String, palette: Palette, ensureActive: () -> Unit) = buildAnnotatedString {
         var inCodeFence = false
-        code.split("\n").forEachIndexed { idx, line ->
+        code.splitToSequence('\n').forEachIndexed { idx, line ->
+            ensureActive()
             if (idx > 0) append("\n")
             when {
                 line.trimStart().startsWith("```") -> {
@@ -541,8 +559,9 @@ object CodeHighlighter {
         }
     }
 
-    private fun tokenizeProperties(code: String, palette: Palette) = buildAnnotatedString {
-        code.split("\n").forEachIndexed { idx, line ->
+    private fun tokenizeProperties(code: String, palette: Palette, ensureActive: () -> Unit) = buildAnnotatedString {
+        code.splitToSequence('\n').forEachIndexed { idx, line ->
+            ensureActive()
             if (idx > 0) append("\n")
             val t = line.trimStart()
             if (t.startsWith("#") || t.startsWith(";")) {

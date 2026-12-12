@@ -507,21 +507,6 @@ private fun FileViewerContent(
 }
 
 /**
- * Files larger than this render without highlighting to keep the UI responsive.
- */
-private const val HIGHLIGHT_MAX_CHARS = 200_000
-
-/** Everything the code body needs, prepared OFF the main thread — splitting,
- *  gutter numbering and regex tokenizing of a large file all cost seconds on
- *  the UI thread and ANR the app (hit hardest by the offline zip viewer,
- *  whose files are not capped by the Contents API's 1MB limit). */
-private class PreparedCode(
-    val lineCount: Int,
-    val gutterText: String,
-    val highlighted: androidx.compose.ui.text.AnnotatedString,
-)
-
-/**
  * Code view with line numbers, syntax highlighting and horizontal scrolling.
  * Line numbers scroll vertically with the code but stay pinned at the start
  * of each line.
@@ -595,15 +580,11 @@ internal fun SyntaxHighlightedCode(
         )
     }
     // Heavy prep runs on a worker thread; composition only renders the result.
-    val prepared by androidx.compose.runtime.produceState<PreparedCode?>(null, code, fileName, palette) {
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-            val truncated = code.take(HIGHLIGHT_MAX_CHARS)
-            val lines = truncated.split("\n")
-            PreparedCode(
-                lineCount = lines.size,
-                gutterText = (1..lines.size).joinToString("\n"),
-                highlighted = CodeHighlighter.highlight(truncated, fileName, palette),
-            )
+    val prepared by androidx.compose.runtime.key(code, fileName, palette) {
+        androidx.compose.runtime.produceState<PreparedCode?>(null) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                sharedCodePreparation.prepare(code, fileName, palette)
+            }
         }
     }
     if (prepared == null) {

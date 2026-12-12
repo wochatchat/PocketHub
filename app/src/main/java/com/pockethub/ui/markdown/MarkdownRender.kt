@@ -637,13 +637,7 @@ private const val TABLE_ROW_CAP = 50
 @Composable
 internal fun TableBlock(
     table: MdBlock.Table,
-    resolver: LinkResolver,
-    imageResolver: ImageResolver,
-    codeBackgroundColor: Color,
-    linkColor: Color,
-    downloadColor: Color,
-    imageLinkColor: Color,
-    externalColor: Color,
+    inlineParts: Map<String, List<InlineToken>>,
     onTap: (String, LinkKind) -> Unit,
 ) {
     val headerBg = MaterialTheme.colorScheme.surfaceVariant
@@ -674,7 +668,7 @@ internal fun TableBlock(
         if (table.hasHeader) {
             Row(Modifier.fillMaxWidth().background(headerBg)) {
                 table.headers.forEachIndexed { col, cell ->
-                    val parts = rememberRichInline(cell, resolver, imageResolver, codeBackgroundColor, linkColor, downloadColor, imageLinkColor, externalColor)
+                    val parts = inlineParts.getValue(cell)
                     TableCell(parts, if (needsScroll) Modifier.width(colWidths[col.coerceAtMost(colWidths.size - 1)].dp) else Modifier.width(0.dp).weight(1f), bold = true, align = table.alignments.getOrNull(col) ?: 0, onTap = onTap)
                 }
             }
@@ -684,7 +678,7 @@ internal fun TableBlock(
             val padded = (row + List((colCount - row.size).coerceAtLeast(0)) { "" }).take(colCount)
             Row(Modifier.fillMaxWidth()) {
                 padded.forEachIndexed { col, cell ->
-                    val parts = rememberRichInline(cell, resolver, imageResolver, codeBackgroundColor, linkColor, downloadColor, imageLinkColor, externalColor)
+                    val parts = inlineParts.getValue(cell)
                     TableCell(parts, if (needsScroll) Modifier.width(colWidths[col.coerceAtMost(colWidths.size - 1)].dp) else Modifier.width(0.dp).weight(1f), bold = false, align = table.alignments.getOrNull(col) ?: 0, onTap = onTap)
                 }
             }
@@ -792,6 +786,7 @@ internal fun renderRichInline(
     downloadColor: Color,
     imageLinkColor: Color,
     externalColor: Color,
+    ensureActive: () -> Unit = {},
 ): List<InlineToken> {
     val out = mutableListOf<InlineToken>()
     val textBuffer = StringBuilder()
@@ -806,6 +801,7 @@ internal fun renderRichInline(
                 downloadColor,
                 imageLinkColor,
                 externalColor,
+                ensureActive,
             )
             out.add(InlineToken.Text(str))
             textBuffer.clear()
@@ -849,14 +845,15 @@ internal fun renderRichInline(
     var i = 0
     val len = text.length
     while (i < len) {
-        val rest = text.substring(i)
+        ensureActive()
+        val restStart = i
         // Try wrapped image link [![alt](src)](href) — only if it begins at i.
         // (Decorator-wrapped forms "[**![alt](src) Label**](href)" are split
         // upstream by cleanSegment into "[![alt](src)](href) **[Label](href)**"
         // so this adjacency-strict pattern and the text pass below see each
         // half — tearing the image out of an unsplit link leaked "[**" and
         // "](url)" as raw text.)
-        val wrappedMatch = WRAPPED_IMG_PATTERN.find(rest)
+        val wrappedMatch = if (text[i] == '[') WRAPPED_IMG_PATTERN.matchAt(text, restStart) else null
         if (wrappedMatch != null) {
             flushImageGap()
             val (alt, hw, hh) = splitAltHint(wrappedMatch.groupValues[1])
@@ -870,7 +867,7 @@ internal fun renderRichInline(
         // Try standalone image ![alt](src "title") — GFM title suffix is a
         // tooltip, not part of the URL; stripping it used to be skipped so
         // Coil received `src "tooltip"` and the image 404'd.
-        val imgMatch = STANDALONE_IMG_PATTERN.find(rest)
+        val imgMatch = if (text[i] == '!') STANDALONE_IMG_PATTERN.matchAt(text, restStart) else null
         if (imgMatch != null) {
             flushImageGap()
             val (alt, hw, hh) = splitAltHint(imgMatch.groupValues[1])
@@ -922,8 +919,9 @@ internal fun stringFromSource(
     downloadColor: Color,
     imageLinkColor: Color,
     externalColor: Color,
+    ensureActive: () -> Unit = {},
 ): AnnotatedString = buildAnnotatedString {
-    emitInline(src, resolver, codeBackgroundColor, linkColor, downloadColor, imageLinkColor, externalColor)
+    emitInline(src, resolver, codeBackgroundColor, linkColor, downloadColor, imageLinkColor, externalColor, ensureActive)
 }
 
 /**
@@ -939,6 +937,7 @@ private fun AnnotatedString.Builder.emitInline(
     downloadColor: Color,
     imageLinkColor: Color,
     externalColor: Color,
+    ensureActive: () -> Unit,
 ) {
     /** Closing [marker] index at/after [from]; for `_` markers the char after must not be a word char (GFM intraword rule). */
     fun closeOf(from: Int, marker: String, wordBoundaryAfter: Boolean): Int? {
@@ -953,11 +952,12 @@ private fun AnnotatedString.Builder.emitInline(
     }
 
     fun emit(inner: String, style: SpanStyle) = withStyle(style) {
-        emitInline(inner, resolver, codeBackgroundColor, linkColor, downloadColor, imageLinkColor, externalColor)
+        emitInline(inner, resolver, codeBackgroundColor, linkColor, downloadColor, imageLinkColor, externalColor, ensureActive)
     }
 
     var i = 0
     while (i < src.length) {
+        ensureActive()
         // Escaped markdown punctuation: \* \_ \[ … → literal character
         if (src[i] == '\\' && i + 1 < src.length && src[i + 1] in ESCAPABLE_CHARS) {
             append(src[i + 1]); i += 2; continue
@@ -1014,7 +1014,7 @@ private fun AnnotatedString.Builder.emitInline(
                     // Rich link: annotate the whole span, then recurse on the
                     // raw text so nested emphasis/code renders inside the link.
                     appendRichLink(url, classifyLink(url), linkColor, downloadColor, imageLinkColor, externalColor) {
-                        emitInline(linkText, resolver, codeBackgroundColor, linkColor, downloadColor, imageLinkColor, externalColor)
+                        emitInline(linkText, resolver, codeBackgroundColor, linkColor, downloadColor, imageLinkColor, externalColor, ensureActive)
                     }
                 } else {
                     append(linkText)
@@ -1047,9 +1047,9 @@ private fun AnnotatedString.Builder.emitInline(
         if (src[i] == '@' || src[i].isLetterOrDigit()) {
             val preceded = i > 0 && (src[i - 1].isLetterOrDigit() || src[i - 1] == '.' || src[i - 1] == '@')
             if (!preceded) {
-                // find(src, i) anchors the ^-anchored pattern at i without
-                // substring-copying the rest of the document (was O(n²) allocs).
-                val m = EMAIL_AUTOLINK_REGEX.find(src, i)?.takeIf { it.range.first == i }
+                // Only try this position; find would rescan the remaining
+                // paragraph for an email at every word boundary.
+                val m = EMAIL_AUTOLINK_REGEX.matchAt(src, i)
                 if (m != null) {
                     val email = m.value.trimEnd('.')
                     appendLink("mailto:$email", "mailto:$email", LinkKind.EXTERNAL, linkColor, downloadColor, imageLinkColor, externalColor)
@@ -1059,15 +1059,15 @@ private fun AnnotatedString.Builder.emitInline(
         }
         // GitHub shortcut #123 / @user
         if (src[i] == '#' || src[i] == '@') {
-            val m = if (src[i] == '#') ISSUE_REF_REGEX.find(src, i)?.takeIf { it.range.first == i }
-            else MENTION_REGEX.find(src, i)?.takeIf { it.range.first == i }
+            val m = if (src[i] == '#') ISSUE_REF_REGEX.matchAt(src, i)
+            else MENTION_REGEX.matchAt(src, i)
             if (m != null) {
                 val ref = m.value
                 val url = resolver(ref)
                 if (url != null) {
                     val displayText = ref
                     appendLink(displayText, url, classifyLink(url), linkColor, downloadColor, imageLinkColor, externalColor)
-                    i += m.range.last + 1; continue
+                    i = m.range.last + 1; continue
                 }
             }
         }
