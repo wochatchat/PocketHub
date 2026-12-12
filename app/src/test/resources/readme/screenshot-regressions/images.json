@@ -1,0 +1,146 @@
+[
+  {
+    "repo": "cheaper-inference/OmniRoute",
+    "src": "docs/diagrams/readme-hero.svg",
+    "url": "https://raw.githubusercontent.com/cheaper-inference/OmniRoute/68b36bec98bfa031d391f89472a7f9b1d0182e0d/docs/diagrams/readme-hero.svg",
+    "file": "omniroute/readme-hero.svg",
+    "bytes": 43992,
+    "sha256": "429a574c0f42ee163426e3085875d6465acd6ebc96e926a60489a20ab0af9a4e"
+  },
+  {
+    "repo": "cheaper-inference/OmniRoute",
+    "src": "docs/diagrams/readme-lts-rail.svg",
+    "url": "https://raw.githubusercontent.com/cheaper-inference/OmniRoute/68b36bec98bfa031d391f89472a7f9b1d0182e0d/docs/diagrams/readme-lts-rail.svg",
+    "file": "omniroute/readme-lts-rail.svg",
+    "bytes": 40905,
+    "sha256": "f8ef541d035ad6288e92c932a8d7cc2ac4026883d3dd401499e43b18594f35c0"
+  },
+  {
+    "repo": "cheaper-inference/OmniRoute",
+    "src": "docs/diagrams/works-zero-config.svg",
+    "url": "https://raw.githubusercontent.com/cheaper-inference/OmniRoute/68b36bec98bfa031d391f89472a7f9b1d0182e0d/docs/diagrams/works-zero-config.svg",
+    "file": "omniroute/works-zero-config.svg",
+    "bytes": 49297,
+    "sha256": "4b6df6c2c0e266c7a4074ac075bd99cb60dcfee08960ad42e2440118b9689061"
+  },
+  {
+    "repo": "stablyai/orca",
+    "src": "docs/assets/claude-logo.svg",
+    "url": "https://raw.githubusercontent.com/stablyai/orca/4371e52e48f6e67e4526003a8c03f6daebc3d161/docs/assets/claude-logo.svg",
+    "file": "orca/claude-logo.svg",
+    "bytes": 1785,
+    "sha256": "609957f16f4c95d003a816b3cf4ec59e2bdfd0a9933bd2b0cd0574ce766e94ef"
+  },
+  {
+    "repo": "debpalash/VoiceStudio",
+    "src": "docs/logo.png",
+    "url": "https://raw.githubusercontent.com/debpalash/VoiceStudio/5034c02bb81f448cfa9393f1c222206541b3e7ad/docs/logo.png",
+    "file": "voicestudio/logo.png",
+    "bytes": 89957,
+    "sha256": "410e52c6181af589fc702e6e091cb4ddaba1866ba667b82e2241e9e95b05ed1d"
+  },
+  {
+    "repo": "tashfeenahmed/freellmapi",
+    "src": "repo-assets/providers/google.png",
+    "url": "https://raw.githubusercontent.com/tashfeenahmed/freellmapi/dc8228cd45f498ffe37f20920af480207cc3745e/repo-assets/providers/google.png",
+    "file": "freellmapi/google.png",
+    "bytes": 5684,
+    "sha256": "e7139f81e7b9c9eafb28071a74a59ababc26558895ec4b47c0f449682f18bd12"
+  },
+  {
+    "repo": "tashfeenahmed/freellmapi",
+    "src": "repo-assets/providers/groq.png",
+    "url": "https://raw.githubusercontent.com/tashfeenahmed/freellmapi/dc8228cd45f498ffe37f20920af480207cc3745e/repo-assets/providers/groq.png",
+    "file": "freellmapi/groq.png",
+    "bytes": 4402,
+    "sha256": "bb018de642bd10aa7b7a64d90fb76b26da2b264627aa1278f9306c034f98c898"
+  },
+  {
+    "repo": "tashfeenahmed/freellmapi",
+    "src": "repo-assets/providers/groq-dark.png",
+    "url": "https://raw.githubusercontent.com/tashfeenahmed/freellmapi/dc8228cd45f498ffe37f20920af480207cc3745e/repo-assets/providers/groq-dark.png",
+    "file": "freellmapi/groq-dark.png",
+    "bytes": 4424,
+    "sha256": "de0d9a7dc3b6419ba9c4c546b8f76273e4d46469340089a8d8aa85e010febe8f"
+  },
+  {
+    "repo": "tashfeenahmed/freellmapi",
+    "src": "repo-assets/providers/cerebras.png",
+    "url": "https://raw.githubusercontent.com/tashfeenahmed/freellmapi/dc8228cd45f498ffe37f20920af480207cc3745e/repo-assets/providers/cerebras.png",
+    "file": "freellmapi/cerebras.png",
+    "bytes": 10125,
+    "sha256": "ea1651f7dc9b580ec989d53021c61080fce64f46823dd6d592a166194b485c99"
+  },
+  {
+    "repo": "tashfeenahmed/freellmapi",
+    "src": "repo-assets/providers/opencode.png",
+    "url": "https://raw.githubusercontent.com/tashfeenahmed/freellmapi/dc8228cd45f498ffe37f20920af480207cc3745e/repo-assets/providers/opencode.png",
+    "file": "freellmapi/opencode.png",
+    "bytes": 1773,
+    "sha256": "8dd736cfa2628863a6e008a134d2094da69727d7359caca5bd05fe322ab13905"
+  },
+  {
+    "repo": "tashfeenahmed/freellmapi",
+    "src": "repo-assets/providers/opencode-dark.png",
+    "url": "https://raw.githubusercontent.com/tashfeenahmed/freellmapi/dc8228cd45f498ffe37f20920af480207cc3745e/repo-assets/providers/opencode-dark.png",
+    "file": "freellmapi/opencode-dark.png",
+    "bytes": 1773,
+    "sha256": "017ff9bc277303d042baa12017be114f876b045260603528f5a7beedfdd6c714"
+  },
+  {
+    "repo": "tashfeenahmed/freellmapi",
+    "src": "repo-assets/providers/mistral.png",
+    "url": "https://raw.githubusercontent.com/tashfeenahmed/freellmapi/dc8228cd45f498ffe37f20920af480207cc3745e/repo-assets/providers/mistral.png",
+    "file": "freellmapi/mistral.png",
+    "bytes": 1803,
+    "sha256": "f3b97d586f84e68b8031c74b34bebe4651ee0cb130831ac9b97cb64e1820a2ef"
+  },
+  {
+    "repo": "tashfeenahmed/freellmapi",
+    "src": "repo-assets/providers/openrouter.png",
+    "url": "https://raw.githubusercontent.com/tashfeenahmed/freellmapi/dc8228cd45f498ffe37f20920af480207cc3745e/repo-assets/providers/openrouter.png",
+    "file": "freellmapi/openrouter.png",
+    "bytes": 4055,
+    "sha256": "beffae2e08c6bac23bce327ca6f09b10d35beb418f49a54ff30ab5b0ec159e22"
+  },
+  {
+    "repo": "tashfeenahmed/freellmapi",
+    "src": "repo-assets/providers/cloudflare.png",
+    "url": "https://raw.githubusercontent.com/tashfeenahmed/freellmapi/dc8228cd45f498ffe37f20920af480207cc3745e/repo-assets/providers/cloudflare.png",
+    "file": "freellmapi/cloudflare.png",
+    "bytes": 3250,
+    "sha256": "9307b06d397dcb6d44a7a1318f6981da1672f4fa750f21cd373f10408a574c4f"
+  },
+  {
+    "repo": "tashfeenahmed/freellmapi",
+    "src": "repo-assets/providers/cohere.png",
+    "url": "https://raw.githubusercontent.com/tashfeenahmed/freellmapi/dc8228cd45f498ffe37f20920af480207cc3745e/repo-assets/providers/cohere.png",
+    "file": "freellmapi/cohere.png",
+    "bytes": 5122,
+    "sha256": "81a4521ebb2e33befce5c347c7c21fb8d4eda4212152d6a7a19f15408a0bd18d"
+  },
+  {
+    "repo": "tashfeenahmed/freellmapi",
+    "src": "repo-assets/providers/zhipu.png",
+    "url": "https://raw.githubusercontent.com/tashfeenahmed/freellmapi/dc8228cd45f498ffe37f20920af480207cc3745e/repo-assets/providers/zhipu.png",
+    "file": "freellmapi/zhipu.png",
+    "bytes": 7823,
+    "sha256": "612dca42bba94fd6e760eea79bb34ee8f40f23e24944e58075d6a9ff43b6801a"
+  },
+  {
+    "repo": "tashfeenahmed/freellmapi",
+    "src": "repo-assets/providers/nvidia.png",
+    "url": "https://raw.githubusercontent.com/tashfeenahmed/freellmapi/dc8228cd45f498ffe37f20920af480207cc3745e/repo-assets/providers/nvidia.png",
+    "file": "freellmapi/nvidia.png",
+    "bytes": 6422,
+    "sha256": "5a059cec39a179d3de978fb5c83d80882f8bad61e016b9ac5a87ec8cc8dee721"
+  },
+  {
+    "repo": "tashfeenahmed/freellmapi",
+    "src": "repo-assets/providers/huggingface.png",
+    "url": "https://raw.githubusercontent.com/tashfeenahmed/freellmapi/dc8228cd45f498ffe37f20920af480207cc3745e/repo-assets/providers/huggingface.png",
+    "file": "freellmapi/huggingface.png",
+    "bytes": 11956,
+    "sha256": "6b74e152a383526a3e37181d4aafc6dc22bebe6047eb54d78882204857fe60e4"
+  }
+]

@@ -1,0 +1,9 @@
+{
+  "repo": "cheaper-inference/OmniRoute",
+  "commit": "68b36bec98bfa031d391f89472a7f9b1d0182e0d",
+  "branch": "release/v3.8.56",
+  "readme": "README.md",
+  "sha256": "1b37a295772b315eb851bc6a4fc6017828a26f55ec3ac2da165cc821e91f607c",
+  "license": "MIT",
+  "source": "https://github.com/cheaper-inference/OmniRoute/blob/68b36bec98bfa031d391f89472a7f9b1d0182e0d/README.md"
+}
