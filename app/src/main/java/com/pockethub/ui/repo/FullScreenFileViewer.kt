@@ -51,12 +51,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.key
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -86,6 +88,10 @@ import kotlinx.coroutines.flow.StateFlow
 
 import androidx.compose.ui.draw.clip
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.withContext
 
 /**
  * Data surface the full-screen viewer needs. Implemented by the GitHub-backed
@@ -112,7 +118,7 @@ internal fun FullScreenFileViewer(
     /** Start with the file-tree panel hidden (double-tap entry point). */
     startTreeClosed: Boolean = false,
 ) {
-    val state by vm.state.collectAsState()
+    val state by vm.state.collectAsStateWithLifecycle()
     val clipboard = LocalClipboardManager.current
     val hapticView = androidx.compose.ui.platform.LocalView.current
     val context = LocalContext.current
@@ -448,11 +454,6 @@ private val TREE_PANEL_WIDTH = 200.dp
 /** Anchors of the tree drawer: [Open] flush at the start edge, [Closed] slid out. */
 private enum class TreeSide { Open, Closed }
 
-private data class TreeRow(
-    val entry: GitHubApi.GitTreeEntry,
-    val depth: Int,
-)
-
 /**
  * IDE-style file tree: directories first (expand/collapse), then files,
  * both alphabetically. Clicking a file loads it through [vm.openFile].
@@ -462,52 +463,49 @@ private fun FileTreePanel(
     vm: FullScreenViewerHost,
     modifier: Modifier = Modifier,
 ) {
-    val state by vm.state.collectAsState()
+    val state by vm.state.collectAsStateWithLifecycle()
+    key(state.owner, state.repo, state.ref) {
+        FileTreePanelContent(vm, state, modifier)
+    }
+}
+
+@Composable
+private fun FileTreePanelContent(
+    vm: FullScreenViewerHost,
+    state: CodeBrowserViewModel.State,
+    modifier: Modifier,
+) {
     var expanded by remember { mutableStateOf(setOf<String>()) }
     var query by rememberSaveable { mutableStateOf("") }
-
-    // On first tree load, expand the current file's ancestor folders so the
-    // opened file is visible in the tree.
+    // A new tree gets a fresh holder immediately, so old rows cannot leak
+    // into another repository/ref while its worker is still running.
+    var index by remember(state.fullTree) { mutableStateOf<FileTreeIndex?>(null) }
     LaunchedEffect(state.fullTree) {
-        val cur = state.viewingFile?.path ?: return@LaunchedEffect
-        val ancestors = buildList {
-            var acc = ""
-            cur.substringBeforeLast('/').split('/').forEach { seg ->
-                acc = if (acc.isEmpty()) seg else "$acc/$seg"
-                add(acc)
-            }
-        }
-        expanded = expanded + ancestors
+        index = withContext(Dispatchers.Default) { FileTreeIndex.create(state.fullTree) }
     }
-
-    val rows = remember(state.fullTree, expanded, query) {
-        if (query.isNotBlank()) {
-            // Filter mode: flat list of everything matching the query, indented
-            // by path depth — this is how very long trees stay navigable.
-            state.fullTree
-                .filter { it.path.contains(query.trim(), ignoreCase = true) }
-                .sortedBy { it.path.lowercase() }
-                .map { TreeRow(it, depth = it.path.count { ch -> ch == '/' }.coerceAtMost(4)) }
-        } else {
-            buildList {
-                val children = state.fullTree.groupBy { it.path.substringBeforeLast('/', "") }
-                fun walk(parent: String, depth: Int) {
-                    val dirs = children[parent].orEmpty()
-                        .filter { it.type == "tree" }
-                        .sortedBy { it.path.substringAfterLast('/').lowercase() }
-                    val files = children[parent].orEmpty()
-                        .filter { it.type == "blob" }
-                        .sortedBy { it.path.substringAfterLast('/').lowercase() }
-                    dirs.forEach { dir ->
-                        add(TreeRow(dir, depth))
-                        if (dir.path in expanded) walk(dir.path, depth + 1)
-                    }
-                    files.forEach { add(TreeRow(it, depth)) }
-                }
-                walk("", 0)
+    LaunchedEffect(state.viewingFile?.path) {
+        state.viewingFile?.path?.let { expanded = expanded + FileTreeIndex.ancestors(it) }
+    }
+    var preparedRows by remember(index) { mutableStateOf<List<FileTreeRow>?>(null) }
+    var preparedQuery by remember(index) { mutableStateOf("") }
+    LaunchedEffect(index) {
+        val currentIndex = index ?: return@LaunchedEffect
+        snapshotFlow { query.trim() to expanded }.collectLatest { (search, opened) ->
+            if (search.isNotEmpty()) delay(150)
+            val result = withContext(Dispatchers.Default) { currentIndex.rows(opened, search) }
+            if (query.trim() == search && expanded == opened) {
+                preparedRows = result
+                preparedQuery = search
             }
         }
     }
+    val rows = preparedRows.orEmpty()
+    val treeListState = com.pockethub.ui.components.rememberRestorableListState(
+        contentReady = preparedRows != null && preparedQuery.isBlank(),
+    )
+    val searchListState = com.pockethub.ui.components.rememberRestorableListState(
+        contentReady = preparedRows != null && preparedQuery.isNotBlank(),
+    )
 
     Column(modifier) {
         Text(
@@ -532,7 +530,7 @@ private fun FileTreePanel(
         )
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
         when {
-            state.isLoadingTree -> Column(
+            state.isLoadingTree || preparedRows == null -> Column(
                 Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
@@ -554,7 +552,7 @@ private fun FileTreePanel(
                 )
             }
             else -> LazyColumn(
-                state = com.pockethub.ui.components.rememberRestorableListState(contentReady = rows.isNotEmpty()),
+                state = if (preparedQuery.isBlank()) treeListState else searchListState,
                 modifier = Modifier.fillMaxSize(),
             ) {
                 items(rows, key = { it.entry.path }) { row ->
@@ -589,7 +587,7 @@ private fun FileTreePanel(
 
 @Composable
 private fun TreeRowItem(
-    row: TreeRow,
+    row: FileTreeRow,
     isCurrent: Boolean,
     isExpanded: Boolean,
     onClick: () -> Unit,
