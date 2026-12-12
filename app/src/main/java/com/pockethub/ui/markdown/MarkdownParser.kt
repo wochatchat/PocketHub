@@ -948,7 +948,7 @@ private fun parseMarkdownInner(src: String, depth: Int, ensureActive: () -> Unit
             val alignments = splitTableRow(lines[i + if (hasHeader) 1 else 0]).map { sep -> alignmentOfSep(sep) }
             i += if (hasHeader) 2 else 1 // header + separator, or marker separator only
             val rows = mutableListOf<List<String>>()
-            while (i < lines.size && looksLikeTableRow(lines[i]) && !isTableSeparator(lines[i]) && !lines[i].isBlank()) {
+            while (i < lines.size && !lines[i].isBlank() && !isTableSeparator(lines[i]) && !isBlockStart(lines[i])) {
                 ensureActive()
                 val cells = splitTableRow(lines[i])
                 rows.add(if (hasHeader) (cells + List((headers.size - cells.size).coerceAtLeast(0)) { "" }).take(headers.size) else cells)

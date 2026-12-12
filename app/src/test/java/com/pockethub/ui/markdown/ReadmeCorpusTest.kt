@@ -94,8 +94,13 @@ class ReadmeCorpusTest {
 
     @Test(timeout = 240_000)
     fun `two thousand unique complex documents per round`() = runBlocking {
-        assumeTrue("Explicit corpus workflow supplies a round", System.getenv("POCKETHUB_CORPUS_ROUND") != null)
-        val round = System.getenv("POCKETHUB_CORPUS_ROUND").toInt()
+        assumeTrue("Explicit corpus workflow supplies rounds", System.getenv("POCKETHUB_CORPUS_ROUND") != null)
+        val rounds = System.getenv("POCKETHUB_CORPUS_ROUND").split(',').map { it.trim().toInt() }
+        val allHashes = HashSet<String>()
+        rounds.forEach { round -> evaluateRound(round, allHashes) }
+    }
+
+    private suspend fun evaluateRound(round: Int, allHashes: MutableSet<String>) {
         val baseline = System.getenv("POCKETHUB_CORPUS_BASELINE") == "true"
         val preparation = MarkdownPreparation()
         val hashes = HashSet<String>()
@@ -111,7 +116,7 @@ class ReadmeCorpusTest {
                 "## section_${id}_$j\n\n${p.source}"
             }.joinToString("\n\n")
             val hash = MessageDigest.getInstance("SHA-256").digest(source.toByteArray()).joinToString("") { "%02x".format(it) }
-            check(hashes.add(hash)) { "duplicate document $id" }
+            check(hashes.add(hash) && allHashes.add(hash)) { "duplicate document $id" }
             val docStart = System.nanoTime()
             val doc = preparation.prepare(source, "test/readme", "main", ctx)
             val issues = mutableListOf<String>()
