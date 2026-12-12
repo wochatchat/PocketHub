@@ -7,13 +7,14 @@ import coil.decode.SvgDecoder
 import coil.request.ImageRequest
 import coil.request.SuccessResult
 import coil.size.Scale
-import kotlinx.coroutines.runBlocking
+import androidx.compose.ui.test.junit4.createComposeRule
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.setMain
-import kotlinx.coroutines.test.resetMain
-import org.junit.Before
-import org.junit.After
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import org.junit.Rule
+import java.util.concurrent.atomic.AtomicReference
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -29,20 +30,29 @@ import java.io.File
 class MarkdownImageMetadataTest {
     private val context get() = RuntimeEnvironment.getApplication()
 
-    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    @Before
-    fun setUp() { Dispatchers.setMain(UnconfinedTestDispatcher()) }
+    @get:Rule val compose = createComposeRule()
 
-    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    @After
-    fun tearDown() { Dispatchers.resetMain() }
+    /** Coil resumes on Android main; keep Robolectric's looper pumping instead of blocking it. */
+    private fun runImageTest(block: suspend () -> Unit) {
+        val outcome = AtomicReference<Result<Unit>?>(null)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        try {
+            compose.runOnIdle {
+                scope.launch { outcome.set(runCatching { block() }) }
+            }
+            compose.waitUntil(10_000) { outcome.get() != null }
+            checkNotNull(outcome.get()).getOrThrow()
+        } finally {
+            compose.runOnIdle { scope.cancel() }
+        }
+    }
 
     private fun fixture(name: String): File = File.createTempFile("readme-image-", ".svg", context.cacheDir).apply {
         writeBytes(checkNotNull(this@MarkdownImageMetadataTest.javaClass.getResourceAsStream("/readme/revanced-manager/$name")).use { it.readBytes() })
     }
 
-    @Test(timeout = 30_000)
-    fun `real ReVanced headline dimensions are read without allocating its 265 MiB bitmap`() = runBlocking {
+    @Test
+    fun `real ReVanced headline dimensions are read without allocating its 265 MiB bitmap`() = runImageTest {
         val loader = ImageLoader.Builder(context).components { add(SvgDecoder.Factory()) }.build()
         try {
             val source = fixture("headline-dark.svg")
@@ -64,8 +74,8 @@ class MarkdownImageMetadataTest {
         }
     }
 
-    @Test(timeout = 30_000)
-    fun `raster metadata reads original bounds without retaining bitmap pixels`() = runBlocking {
+    @Test
+    fun `raster metadata reads original bounds without retaining bitmap pixels`() = runImageTest {
         val file = File.createTempFile("readme-raster-", ".png", context.cacheDir)
         val bitmap = Bitmap.createBitmap(640, 40, Bitmap.Config.ARGB_8888)
         try {
@@ -86,8 +96,8 @@ class MarkdownImageMetadataTest {
         }
     }
 
-    @Test(timeout = 30_000)
-    fun `SVG badges retain natural dimensions and malformed sources report load failure`() = runBlocking {
+    @Test
+    fun `SVG badges retain natural dimensions and malformed sources report load failure`() = runImageTest {
         val source = File.createTempFile("readme-badge-", ".svg", context.cacheDir)
         source.writeText("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"122\" height=\"20\"><rect width=\"122\" height=\"20\"/></svg>")
         val loader = ImageLoader.Builder(context).build()

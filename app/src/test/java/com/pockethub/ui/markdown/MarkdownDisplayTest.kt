@@ -2,6 +2,8 @@ package com.pockethub.ui.markdown
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -15,17 +17,17 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
 import coil.ImageLoader
-import coil.decode.DataSource
-import coil.decode.ImageSource
 import coil.decode.SvgDecoder
-import coil.fetch.Fetcher
-import coil.fetch.SourceResult
 import coil.map.Mapper
+import coil.request.ImageRequest
+import coil.request.SuccessResult
+import coil.EventListener
 import android.net.Uri
-import okio.Buffer
+import java.util.concurrent.CopyOnWriteArrayList
 import org.junit.Assert.assertTrue
 import com.pockethub.ui.LocalAppImageLoader
 import com.pockethub.ui.theme.PocketHubTheme
+import com.pockethub.ui.theme.ThemeMode
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -47,14 +49,15 @@ class MarkdownDisplayTest {
     private fun show(
         markdown: String,
         loader: ImageLoader = ImageLoader.Builder(RuntimeEnvironment.getApplication()).build(),
+        mode: ThemeMode = ThemeMode.Dark,
         onLink: (String, LinkKind) -> Unit = { _, _ -> },
     ) {
         compose.setContent {
             val view = LocalView.current
             SideEffect { composeView = view }
-            PocketHubTheme {
+            PocketHubTheme(mode = mode) {
                 CompositionLocalProvider(LocalAppImageLoader provides loader) {
-                    Box(Modifier.width(380.dp).fillMaxSize().background(MaterialTheme.colorScheme.background).padding(12.dp)) {
+                    Box(Modifier.width(380.dp).fillMaxSize().background(MaterialTheme.colorScheme.background).padding(12.dp).verticalScroll(rememberScrollState())) {
                         MarkdownText(markdown, repoContext = "test/readme", defaultBranch = "main", onLinkClick = onLink)
                     }
                 }
@@ -66,14 +69,16 @@ class MarkdownDisplayTest {
         compose.waitForIdle()
     }
 
-    private fun fixtureLoader(): ImageLoader {
+    private fun fixtureLoader(onSuccess: (SuccessResult) -> Unit = {}): ImageLoader {
         val context = RuntimeEnvironment.getApplication()
         val sources = listOf("headline-dark.svg", "headline-light.svg", "logo.svg").associateWith { name ->
             val target = File(context.cacheDir, name)
             target.writeBytes(checkNotNull(javaClass.getResourceAsStream("/readme/revanced-manager/$name")).use { it.readBytes() })
             Uri.fromFile(target)
         }
-        return ImageLoader.Builder(context).components {
+        return ImageLoader.Builder(context).eventListener(object : EventListener {
+            override fun onSuccess(request: ImageRequest, result: SuccessResult) = onSuccess(result)
+        }).components {
             add(SvgDecoder.Factory())
             add(Mapper<String, Uri> { data, _ ->
                 sources.getValue(when {
@@ -86,12 +91,15 @@ class MarkdownDisplayTest {
     }
 
     @Test
+    @Config(qualifiers = "w380dp-h1600dp-mdpi-notnight")
     fun `real ReVanced README lays out with bounded headline and 24dp social icons`() {
         val source = checkNotNull(javaClass.getResourceAsStream("/readme/revanced-manager/README.md")).use { it.reader().readText() }
-        show(source + "\n\nREADY", fixtureLoader())
+        val decoded = CopyOnWriteArrayList<SuccessResult>()
+        show(source + "\n\nREADY", fixtureLoader { decoded += it })
         try {
             compose.waitUntil(10_000) {
-                compose.onAllNodes(hasContentDescription("picture"), useUnmergedTree = true).fetchSemanticsNodes().size == 8
+                compose.onAllNodes(hasContentDescription("picture"), useUnmergedTree = true).fetchSemanticsNodes().size == 8 &&
+                    decoded.any { it.drawable is android.graphics.drawable.BitmapDrawable && it.request.data.toString().contains("headline") }
             }
         } finally {
             screenshot("revanced-readme-real-svg")
@@ -99,13 +107,33 @@ class MarkdownDisplayTest {
         }
         val density = RuntimeEnvironment.getApplication().resources.displayMetrics.density
         val images = compose.onAllNodes(hasContentDescription("picture"), useUnmergedTree = true).fetchSemanticsNodes()
-        val headline = images.first().boundsInRoot
-        assertEquals(256f * density, headline.width, 1f)
-        assertEquals(256f * 7249f / 9600f * density, headline.height, 1f)
-        assertTrue(images.drop(1).all { kotlin.math.abs(it.boundsInRoot.height / density - 24f) <= 1f })
-        assertTrue(images.all { it.boundsInRoot.width <= 360f * density && it.boundsInRoot.height <= 420f * density })
+        val headline = images.first().size
+        assertEquals(256f * density, headline.width.toFloat(), 1f)
+        assertEquals(256f * 7249f / 9600f * density, headline.height.toFloat(), 1f)
+        images.drop(1).forEachIndexed { index, image ->
+            assertEquals("Social icon $index: ${image.size}", 24f * density, image.size.height.toFloat(), 1f)
+        }
+        assertTrue(images.all { it.size.width <= 360f * density && it.size.height <= 420f * density })
+        val headlineRequests = decoded.filter { it.request.data.toString().contains("headline") }
+        assertTrue("App dark theme must select the dark SVG even with a light system", headlineRequests.all {
+            it.request.data.toString().contains("headline-vertical-dark.svg")
+        })
         compose.onNodeWithText("💊 ReVanced Manager", useUnmergedTree = true).assertExists()
         screenshot("revanced-readme-real-svg")
+    }
+
+    @Test
+    @Config(qualifiers = "w380dp-h800dp-mdpi-night")
+    fun `light app theme selects the light SVG when the system is dark`() {
+        val decoded = CopyOnWriteArrayList<SuccessResult>()
+        val source = "# READY\n\n<picture>" +
+            "<source media=\"(prefers-color-scheme: dark)\" srcset=\"https://example.com/headline-dark.svg\">" +
+            "<source media=\"(prefers-color-scheme: light)\" srcset=\"https://example.com/headline-light.svg\">" +
+            "<img alt=\"theme-logo\" width=\"120\" src=\"https://example.com/fallback.svg\"></picture>"
+        show(source, fixtureLoader { decoded += it }, mode = ThemeMode.Light)
+        compose.waitUntil(10_000) { decoded.any { it.drawable is android.graphics.drawable.BitmapDrawable } }
+        assertTrue(decoded.toString(), decoded.all { it.request.data.toString().endsWith("headline-light.svg") })
+        screenshot("light-app-dark-system-picture")
     }
 
     @Test

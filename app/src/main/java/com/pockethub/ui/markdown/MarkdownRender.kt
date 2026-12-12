@@ -7,7 +7,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -240,7 +239,7 @@ private fun AdaptiveImage(img: InlineToken.Image, onTap: (String, LinkKind) -> U
     val kind = if (img.wrapUrl != null) classifyLink(img.wrapUrl) else LinkKind.IMAGE_URL
     // <picture> dark/light variants: GitHub swaps by prefers-color-scheme.
     val pic = splitPictureAlt(img.alt)
-    val themeSrc = if (isSystemInDarkTheme()) pic.darkSrc ?: img.src else pic.lightSrc ?: img.src
+    val themeSrc = if (com.pockethub.ui.theme.LocalDarkTheme.current) pic.darkSrc ?: img.src else pic.lightSrc ?: img.src
     val effectiveImg = img.copy(src = themeSrc, alt = pic.base)
     val meta = rememberImageMeta(effectiveImg.src)
     val intrinsic = meta?.size
