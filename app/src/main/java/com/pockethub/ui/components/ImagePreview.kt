@@ -1,14 +1,11 @@
 package com.pockethub.ui.components
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,23 +29,26 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChange
-import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.input.pointer.positionChangedIgnoreConsumed
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.SubcomposeAsyncImage
@@ -57,8 +57,6 @@ import com.pockethub.R
 import com.pockethub.data.download.DownloadManager
 import com.pockethub.ui.LocalAppImageLoader
 import com.pockethub.ui.download.DownloadViewModel
-import kotlinx.coroutines.launch
-import kotlin.math.abs
 
 /**
  * Composition-local providing a function that opens a full-screen zoomable
@@ -93,7 +91,6 @@ fun ImagePreviewScreen(
         initialPage = initialIndex.coerceIn(0, urls.lastIndex),
         pageCount = { urls.size },
     )
-    val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
     fun enqueueCurrent() {
@@ -151,17 +148,11 @@ fun ImagePreviewScreen(
                 .padding(padding)
                 .fillMaxSize()
                 .background(Color.Black),
-            key = { urls[it] },
+            key = { it },
         ) { page ->
             ZoomableImage(
                 url = urls[page],
                 onExit = onBack,
-                onSwipePage = { delta ->
-                    val target = (pagerState.currentPage + delta).coerceIn(0, urls.lastIndex)
-                    if (target != pagerState.currentPage) {
-                        scope.launch { pagerState.animateScrollToPage(target) }
-                    }
-                },
             )
         }
     }
@@ -172,161 +163,108 @@ fun ImagePreviewScreen(
  *
  * Gestures:
  * - Pinch works from 1x — zooms around the pinch midpoint (no need to double-tap first).
- * - At 1x a horizontal drag is handed to the pager (swipe between images); once
- *   zoomed, dragging pans the image, and flinging past an edge flips to the
- *   previous/next page ([onSwipePage]) — the classic gallery feel.
+ * - At 1x a single-finger horizontal drag belongs to the pager.
+ * - A pinch or zoomed drag keeps ownership until all fingers are lifted, even
+ *   after returning to 1x. Pan is limited to the fitted image's scaled bounds.
  * - Double tap toggles 1x/2x; single tap exits when fitted, resets zoom otherwise.
  */
 @Composable
 private fun ZoomableImage(
     url: String,
     onExit: () -> Unit,
-    onSwipePage: (Int) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val scale = remember(url) { Animatable(1f) }
-    val offsetX = remember(url) { Animatable(0f) }
-    val offsetY = remember(url) { Animatable(0f) }
-    // Transform gestures (pinch/pan) are enabled only when zoomed — at 1x the
-    // image lets the pager consume horizontal drags.
-    var zoomed by remember(url) { mutableStateOf(false) }
-
-    fun animateTo(target: Float, dx: Float = 0f, dy: Float = 0f) {
-        scope.launch { scale.animateTo(target, tween(180)) }
-        scope.launch { offsetX.animateTo(dx, tween(180)) }
-        scope.launch { offsetY.animateTo(dy, tween(180)) }
+    val state = remember(url) { ImagePreviewState() }
+    val gesture = remember(url) { ImagePreviewGesture() }
+    val currentOnExit by rememberUpdatedState(onExit)
+    val request = remember(context, url) { ImageRequest.Builder(context).data(url).crossfade(true).build() }
+    DisposableEffect(state) {
+        onDispose { state.stopAnimation() }
     }
-
-    val current = scale.value
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .clipToBounds()
             .background(Color.Black)
-            .pointerInput(url) {
+            .onGloballyPositioned { state.updateContainer(it.size) }
+            .pointerInput(state, gesture) {
                 detectTapGestures(
                     onTap = {
-                        if (current > 1.05f) {
-                            zoomed = false
-                            animateTo(1f)
-                        } else {
-                            onExit()
+                        if (gesture.isTap) {
+                            if (state.isZoomed) state.animateTo(scope, 1f) else currentOnExit()
                         }
                     },
                     onDoubleTap = {
-                        // Toggle between 1x and 2x — centered pan stays at 0,0 for predictable UX.
-                        val target = if (current > 1.05f) 1f else 2f
-                        zoomed = target > 1.05f
-                        animateTo(target)
+                        if (gesture.isTap) state.animateTo(scope, if (state.isZoomed) 1f else 2f)
                     },
                 )
+            }
+            .pointerInput(state, gesture) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    state.stopAnimation()
+                    gesture.start(state.isZoomed, viewConfiguration.touchSlop)
+                    do {
+                        val event = awaitPointerEvent()
+                        // Ignore consumed down/up changes from the tap detector. A
+                        // consumed movement belongs to the pager for this gesture.
+                        if (!gesture.ownsGesture && event.changes.any {
+                                it.pressed && it.previousPressed && it.isConsumed && it.positionChangedIgnoreConsumed()
+                            }
+                        ) {
+                            gesture.pagerConsumedMovement()
+                        }
+                        if (!gesture.pagerOwnsGesture) {
+                            val pointerCount = event.changes.count { it.pressed }
+                            val pan = gesture.panToApply(pointerCount, event.calculatePan())
+                            if (gesture.ownsGesture) {
+                                if (pointerCount >= 2) {
+                                    val centroid = event.calculateCentroid(useCurrent = false)
+                                    if (centroid != Offset.Unspecified) {
+                                        state.applyTransform(event.calculateZoom(), centroid, pan)
+                                    }
+                                } else {
+                                    state.pan(pan)
+                                }
+                                // Includes the remaining finger and final up: a
+                                // pinch cannot turn into a swipe or an exit tap.
+                                event.changes.forEach { it.consume() }
+                            }
+                        }
+                        if (!gesture.ownsGesture) {
+                            val finalEvent = awaitPointerEvent(PointerEventPass.Final)
+                            if (finalEvent.changes.any {
+                                    it.pressed && it.previousPressed && it.isConsumed && it.positionChangedIgnoreConsumed()
+                                }
+                            ) {
+                                gesture.pagerConsumedMovement()
+                            }
+                        }
+                    } while (event.changes.any { it.pressed })
+                    if (gesture.ownsGesture) state.finishGesture()
+                }
             },
         contentAlignment = Alignment.Center,
     ) {
         SubcomposeAsyncImage(
-            model = ImageRequest.Builder(context).data(url).crossfade(true).build(),
+            model = request,
+            onSuccess = {
+                state.updateImage(IntSize(it.result.drawable.intrinsicWidth, it.result.drawable.intrinsicHeight))
+            },
+            onError = { state.clearImage() },
             imageLoader = LocalAppImageLoader.current,
             contentDescription = null,
             contentScale = ContentScale.Fit,
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    scaleX = scale.value
-                    scaleY = scale.value
-                    translationX = offsetX.value
-                    translationY = offsetY.value
-                }
-                .pointerInput(url) {
-                    awaitEachGesture {
-                        // Observe every gesture from 1x so pinch-in-place works
-                        // without double-tapping first.
-                        awaitFirstDown(requireUnconsumed = false)
-                        var isMultitouch = false
-                        var pastEdgeDrag = 0f
-                        var edgeFlipDone = false
-                        val slop = viewConfiguration.touchSlop
-                        do {
-                            val event = awaitPointerEvent()
-                            val pointers = event.changes.filter { it.isConsumed.not() }
-                            if (pointers.size < 2) {
-                                // Single finger: only meaningful when zoomed (pan)
-                                // or when a drag started as a pinch (edge flip).
-                                if (isMultitouch && zoomed && pointers.size == 1) {
-                                    val change = pointers[0]
-                                    if (change.positionChanged()) {
-                                        scope.launch {
-                                            offsetX.snapTo(offsetX.value + change.positionChange().x)
-                                            offsetY.snapTo(offsetY.value + change.positionChange().y)
-                                        }
-                                        change.consume()
-                                    }
-                                } else if (isMultitouch && !zoomed && pointers.size == 1) {
-                                    // Pinch collapsed back to one finger at 1x —
-                                    // the remaining drag flips pages past the edges.
-                                    val drag = pointers[0].positionChange().x
-                                    if (drag != 0f) {
-                                        pastEdgeDrag += drag
-                                        if (!edgeFlipDone && abs(pastEdgeDrag) > slop * 4) {
-                                            edgeFlipDone = true
-                                            onSwipePage(if (pastEdgeDrag < 0) 1 else -1)
-                                        }
-                                        pointers[0].consume()
-                                    }
-                                }
-                            } else {
-                                isMultitouch = true
-                                val zoomChange = event.calculateZoom()
-                                val panChange = event.calculatePan()
-                                if (zoomChange != 1f || panChange != Offset.Zero) {
-                                    val centroid = event.calculateCentroid(useCurrent = false)
-                                    val prev = scale.value
-                                    val next = (prev * zoomChange).coerceIn(1f, 6f)
-                                    zoomed = next > 1.02f
-                                    scope.launch {
-                                        scale.snapTo(next)
-                                        if (next > 1f) {
-                                            // Zoom around the pinch centroid, clamped
-                                            // so the image can't be dragged far off screen.
-                                            val maxX = size.width / 2f * (next - 1f)
-                                            val maxY = size.height / 2f * (next - 1f)
-                                            val focusX = centroid.x - size.width / 2f
-                                            val focusY = centroid.y - size.height / 2f
-                                            val applied = next / prev
-                                            offsetX.snapTo(((offsetX.value - focusX) * applied + focusX).coerceIn(-maxX, maxX))
-                                            offsetY.snapTo(((offsetY.value - focusY) * applied + focusY).coerceIn(-maxY, maxY))
-                                        } else {
-                                            offsetX.snapTo(0f)
-                                            offsetY.snapTo(0f)
-                                        }
-                                    }
-                                    // While two fingers are down the pager must not
-                                    // steal the gesture, even below zoom threshold.
-                                    event.changes.forEach { if (it.positionChanged()) it.consume() }
-                                }
-                            }
-                        } while (event.changes.any { it.pressed })
-                        // Pinch released while zoomed: snap back if under threshold.
-                        if (zoomed && scale.value <= 1.02f) {
-                            zoomed = false
-                            animateTo(1f)
-                        }
-                    }
-                }
-                .then(
-                    if (zoomed) {
-                        Modifier.pointerInput(url) {
-                            detectDragGestures { change, dragAmount ->
-                                scope.launch {
-                                    val maxX = size.width / 2f * (scale.value - 1f)
-                                    val maxY = size.height / 2f * (scale.value - 1f)
-                                    offsetX.snapTo((offsetX.value + dragAmount.x).coerceIn(-maxX, maxX))
-                                    offsetY.snapTo((offsetY.value + dragAmount.y).coerceIn(-maxY, maxY))
-                                }
-                                change.consume()
-                            }
-                        }
-                    } else Modifier
-                ),
+                    val transform = state.transform
+                    scaleX = transform.scale
+                    scaleY = transform.scale
+                    translationX = transform.offset.x
+                    translationY = transform.offset.y
+                },
             loading = {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(Modifier.size(28.dp), color = Color.White, strokeWidth = 2.dp)
