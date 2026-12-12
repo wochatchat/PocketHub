@@ -88,6 +88,9 @@ class MarkdownDisplayTest {
         listOf("引用标题", "平台", "状态", "Android", "支持", "已完成", "☑ ", "Note", "深层提示保留").forEach {
             compose.onNodeWithText(it, useUnmergedTree = true).assertExists()
         }
+        val bullet = compose.onNodeWithText("☑ ", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val item = compose.onNodeWithText("已完成", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertEquals("Task marker must align with the first text line", item.top, bullet.top, 1f)
         screenshot("nested-quote-table-task-alert")
     }
 

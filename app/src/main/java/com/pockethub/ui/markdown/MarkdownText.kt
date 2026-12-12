@@ -489,10 +489,13 @@ private fun SimpleListItem(
     Row(Modifier.padding(start = indentDp.dp, bottom = 3.dp)) {
         Text(
             bullet,
+            modifier = Modifier.alignByBaseline(),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        RichParagraph(parts, onTap)
+        Box(Modifier.weight(1f).alignBy(androidx.compose.ui.layout.FirstBaseline)) {
+            RichParagraph(parts, onTap)
+        }
     }
 }
 
