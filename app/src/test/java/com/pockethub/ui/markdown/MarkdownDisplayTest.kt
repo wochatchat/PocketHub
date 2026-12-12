@@ -20,6 +20,8 @@ import coil.decode.ImageSource
 import coil.decode.SvgDecoder
 import coil.fetch.Fetcher
 import coil.fetch.SourceResult
+import coil.map.Mapper
+import android.net.Uri
 import okio.Buffer
 import org.junit.Assert.assertTrue
 import com.pockethub.ui.LocalAppImageLoader
@@ -66,20 +68,19 @@ class MarkdownDisplayTest {
 
     private fun fixtureLoader(): ImageLoader {
         val context = RuntimeEnvironment.getApplication()
+        val sources = listOf("headline-dark.svg", "headline-light.svg", "logo.svg").associateWith { name ->
+            val target = File(context.cacheDir, name)
+            target.writeBytes(checkNotNull(javaClass.getResourceAsStream("/readme/revanced-manager/$name")).use { it.readBytes() })
+            Uri.fromFile(target)
+        }
         return ImageLoader.Builder(context).components {
             add(SvgDecoder.Factory())
-            add(Fetcher.Factory<android.net.Uri> { data, options, _ ->
-                if (data.scheme != "https" && data.scheme != "http") return@Factory null
-                Fetcher {
-                    val url = data.toString()
-                    val name = when {
-                        url.contains("headline") && url.contains("dark") -> "headline-dark.svg"
-                        url.contains("headline") -> "headline-light.svg"
-                        else -> "logo.svg"
-                    }
-                    val bytes = checkNotNull(this@MarkdownDisplayTest.javaClass.getResourceAsStream("/readme/revanced-manager/$name")).use { it.readBytes() }
-                    SourceResult(ImageSource(Buffer().write(bytes), options.context), "image/svg+xml", DataSource.DISK)
-                }
+            add(Mapper<String, Uri> { data, _ ->
+                sources.getValue(when {
+                    data.contains("headline") && data.contains("dark") -> "headline-dark.svg"
+                    data.contains("headline") -> "headline-light.svg"
+                    else -> "logo.svg"
+                })
             })
         }.build()
     }
@@ -88,15 +89,21 @@ class MarkdownDisplayTest {
     fun `real ReVanced README lays out with bounded headline and 24dp social icons`() {
         val source = checkNotNull(javaClass.getResourceAsStream("/readme/revanced-manager/README.md")).use { it.reader().readText() }
         show(source + "\n\nREADY", fixtureLoader())
-        compose.waitUntil(10_000) {
-            val nodes = compose.onAllNodes(hasContentDescription("picture"), useUnmergedTree = true).fetchSemanticsNodes()
-            nodes.size == 8 && nodes.count { it.boundsInRoot.height in 23f..25f } == 7
+        try {
+            compose.waitUntil(10_000) {
+                compose.onAllNodes(hasContentDescription("picture"), useUnmergedTree = true).fetchSemanticsNodes().size == 8
+            }
+        } finally {
+            screenshot("revanced-readme-real-svg")
+            compose.onRoot(useUnmergedTree = true).printToLog("ReVancedLayout")
         }
+        val density = RuntimeEnvironment.getApplication().resources.displayMetrics.density
         val images = compose.onAllNodes(hasContentDescription("picture"), useUnmergedTree = true).fetchSemanticsNodes()
         val headline = images.first().boundsInRoot
-        assertEquals(256f, headline.width, 1f)
-        assertEquals(256f * 7249f / 9600f, headline.height, 1f)
-        assertTrue(images.all { it.boundsInRoot.width <= 360f && it.boundsInRoot.height <= 420f })
+        assertEquals(256f * density, headline.width, 1f)
+        assertEquals(256f * 7249f / 9600f * density, headline.height, 1f)
+        assertTrue(images.drop(1).all { kotlin.math.abs(it.boundsInRoot.height / density - 24f) <= 1f })
+        assertTrue(images.all { it.boundsInRoot.width <= 360f * density && it.boundsInRoot.height <= 420f * density })
         compose.onNodeWithText("💊 ReVanced Manager", useUnmergedTree = true).assertExists()
         screenshot("revanced-readme-real-svg")
     }
@@ -106,6 +113,15 @@ class MarkdownDisplayTest {
         show("# READY\n\n> <img src=\"https://example.com/logo.svg\" alt=\"quote-logo\" width=\"240\" height=\"120\">\n\n" +
             "| A | B | C |\n| --- | --- | --- |\n" +
             "| <img src=\"https://example.com/a.svg\" alt=\"cell-logo\" width=\"240\" height=\"120\"> | b | c |", fixtureLoader())
+        try {
+            compose.waitUntil(10_000) {
+                compose.onAllNodes(hasContentDescription("quote-logo"), useUnmergedTree = true).fetchSemanticsNodes().size == 1 &&
+                    compose.onAllNodes(hasContentDescription("cell-logo"), useUnmergedTree = true).fetchSemanticsNodes().size == 1
+            }
+        } finally {
+            screenshot("quoted-image-narrow-table")
+            compose.onRoot(useUnmergedTree = true).printToLog("QuotedImageLayout")
+        }
         val quote = compose.onNodeWithContentDescription("quote-logo", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         val cell = compose.onNodeWithContentDescription("cell-logo", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         assertEquals(2f, quote.width / quote.height, 0.03f)

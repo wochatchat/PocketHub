@@ -366,7 +366,7 @@ private fun RenderSquareImage(
         SubcomposeAsyncImage(
             model = rememberMarkdownImageRequest(img.src, width.value, height.value),
             imageLoader = LocalAppImageLoader.current,
-            contentDescription = img.alt.takeIf { it.isNotBlank() },
+            contentDescription = img.alt.takeIf { it.isNotBlank() } ?: "picture",
             contentScale = ContentScale.Fit,
             modifier = Modifier
                 .markdownImageBounds(width.value, height.value)
@@ -425,7 +425,7 @@ private fun RenderStripImage(
     SubcomposeAsyncImage(
         model = rememberMarkdownImageRequest(img.src, width.value, height.value),
         imageLoader = LocalAppImageLoader.current,
-        contentDescription = img.alt.takeIf { it.isNotBlank() },
+        contentDescription = img.alt.takeIf { it.isNotBlank() } ?: "picture",
         contentScale = ContentScale.Fit,
         modifier = Modifier
             .markdownImageBounds(width.value, height.value)
@@ -460,7 +460,7 @@ private fun RenderSizedImage(
     SubcomposeAsyncImage(
         model = rememberMarkdownImageRequest(img.src, width.value, height.value),
         imageLoader = LocalAppImageLoader.current,
-        contentDescription = img.alt.takeIf { it.isNotBlank() },
+        contentDescription = img.alt.takeIf { it.isNotBlank() } ?: "picture",
         contentScale = ContentScale.Fit,
         modifier = Modifier
             .markdownImageBounds(width.value, height.value)
