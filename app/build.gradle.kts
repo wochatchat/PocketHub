@@ -113,6 +113,14 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:${libs.versions.coroutines.get()}")
     testImplementation("com.squareup.okhttp3:mockwebserver:${libs.versions.okhttp.get()}")
+
+    // Optional, explicitly dispatched README corpus evaluation settings.
+    val markdownCorpusRound = providers.gradleProperty("markdownCorpusRound").orNull
+    val markdownCorpusBaseline = providers.gradleProperty("markdownCorpusBaseline").orNull
+    tasks.withType<Test>().configureEach {
+        if (!markdownCorpusRound.isNullOrBlank()) environment("POCKETHUB_CORPUS_ROUND", markdownCorpusRound)
+        if (!markdownCorpusBaseline.isNullOrBlank()) environment("POCKETHUB_CORPUS_BASELINE", markdownCorpusBaseline)
+    }
     // AndroidX core
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)

@@ -7,6 +7,15 @@ on:
     branches: [fix, 'refactor/**', net, 'feature/**', 'perf/**']
   pull_request:
   workflow_dispatch:
+    inputs:
+      corpus_round:
+        description: 'README corpus seed (2000 unique documents; blank skips)'
+        type: string
+        default: ''
+      corpus_baseline:
+        description: 'Record known failures without failing the build'
+        type: boolean
+        default: false
 
 concurrency:
   group: compile-check-${{ github.ref }}
@@ -32,4 +41,18 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Compile release and run unit tests
-        run: ./gradlew :app:assembleRelease :app:testDebugUnitTest --no-daemon
+        env:
+          CORPUS_ROUND: ${{ inputs.corpus_round }}
+          CORPUS_BASELINE: ${{ inputs.corpus_baseline }}
+        run: ./gradlew :app:assembleRelease :app:testDebugUnitTest --no-daemon -PmarkdownCorpusRound="$CORPUS_ROUND" -PmarkdownCorpusBaseline="$CORPUS_BASELINE"
+
+      - name: Preserve README evaluation and test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: readme-evaluation-${{ github.run_id }}
+          path: |
+            app/build/reports/readme-corpus/
+            app/build/reports/tests/testDebugUnitTest/
+            app/build/test-results/testDebugUnitTest/
+          retention-days: 7
