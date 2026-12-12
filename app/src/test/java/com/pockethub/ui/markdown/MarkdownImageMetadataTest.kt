@@ -7,12 +7,9 @@ import coil.decode.SvgDecoder
 import coil.request.ImageRequest
 import coil.request.SuccessResult
 import coil.size.Scale
+import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.test.junit4.createComposeRule
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
 import org.junit.Rule
 import java.util.concurrent.atomic.AtomicReference
 import org.junit.Assert.*
@@ -35,16 +32,15 @@ class MarkdownImageMetadataTest {
     /** Coil resumes on Android main; keep Robolectric's looper pumping instead of blocking it. */
     private fun runImageTest(block: suspend () -> Unit) {
         val outcome = AtomicReference<Result<Unit>?>(null)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-        try {
-            compose.runOnIdle {
-                scope.launch { outcome.set(runCatching { block() }) }
-            }
-            compose.waitUntil(10_000) { outcome.get() != null }
-            checkNotNull(outcome.get()).getOrThrow()
-        } finally {
-            compose.runOnIdle { scope.cancel() }
+        compose.setContent {
+            Text("Image metadata test")
+            LaunchedEffect(Unit) { outcome.set(runCatching { block() }) }
         }
+        compose.waitUntil(10_000) {
+            compose.waitForIdle()
+            outcome.get() != null
+        }
+        checkNotNull(outcome.get()).getOrThrow()
     }
 
     private fun fixture(name: String): File = File.createTempFile("readme-image-", ".svg", context.cacheDir).apply {

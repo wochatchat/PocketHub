@@ -91,7 +91,7 @@ class MarkdownDisplayTest {
     }
 
     @Test
-    @Config(qualifiers = "w380dp-h1600dp-mdpi-notnight")
+    @Config(qualifiers = "w380dp-h1600dp-notnight-mdpi")
     fun `real ReVanced README lays out with bounded headline and 24dp social icons`() {
         val source = checkNotNull(javaClass.getResourceAsStream("/readme/revanced-manager/README.md")).use { it.reader().readText() }
         val decoded = CopyOnWriteArrayList<SuccessResult>()
@@ -123,7 +123,7 @@ class MarkdownDisplayTest {
     }
 
     @Test
-    @Config(qualifiers = "w380dp-h800dp-mdpi-night")
+    @Config(qualifiers = "w380dp-h800dp-night-mdpi")
     fun `light app theme selects the light SVG when the system is dark`() {
         val decoded = CopyOnWriteArrayList<SuccessResult>()
         val source = "# READY\n\n<picture>" +
