@@ -22,6 +22,8 @@ private val HTML_CODE_LANG = Regex(
     RegexOption.IGNORE_CASE,
 )
 private val HTML_ATTRIBUTE = Regex("""(?:^|\s)([a-zA-Z_:][a-zA-Z0-9_.:-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))""")
+private val CLEAN_FENCE_LINE = Regex("""^((?: {0,3}> ?)*) {0,3}(`{3,}|~{3,})(.*)$""")
+private val HTML_INLINE_CODE = Regex("<(?:code|kbd)\\b[^>]*>([\\s\\S]*?)</\\s*(?:code|kbd)\\s*>", RegexOption.IGNORE_CASE)
 
 private fun htmlAttribute(tag: String, name: String): String? = HTML_ATTRIBUTE.findAll(tag)
     .firstOrNull { it.groupValues[1].equals(name, ignoreCase = true) }
@@ -56,18 +58,42 @@ internal fun cleanMarkdown(markdown: String): String {
     // doesn't trip over stray \r characters from Windows-edited READMEs.
     val normalized = markdown.replace("\r\n", "\n")
         .removeYamlFrontMatter()
-    // Shield existing fences before handling HTML <pre>. Then shield the
-    // fences generated for HTML code blocks as well. This two-pass shield is
-    // what keeps `<`, entities and HTML-looking examples byte-for-byte intact
-    // while still allowing ordinary README HTML around them to normalize.
-    val fenceRegex = Regex("(`{3,})[\\s\\S]*?\\1|(~{3,})[\\s\\S]*?\\2")
+    // Consume whole fence lines: a longer closing fence must not leave spare
+    // ticks that pair with an unrelated inline span later in the document.
     val protected = mutableListOf<String>()
-    fun shieldFences(input: String): String = fenceRegex.replace(input) {
-        val index = protected.size
-        protected += it.value
-        "\u0007$index\u0007"
+    fun shieldBlocks(input: String): String {
+        val lines = input.lines()
+        val result = mutableListOf<String>()
+        var index = 0
+        while (index < lines.size) {
+            val start = index
+            val open = CLEAN_FENCE_LINE.matchEntire(lines[index])
+            if (open != null && (open.groupValues[2][0] != '`' || '`' !in open.groupValues[3])) {
+                val marker = open.groupValues[2]
+                val quotes = open.groupValues[1].count { it == '>' }
+                index++
+                while (index < lines.size) {
+                    val close = CLEAN_FENCE_LINE.matchEntire(lines[index++])
+                    if (close != null && close.groupValues[1].count { it == '>' } == quotes &&
+                        close.groupValues[2][0] == marker[0] && close.groupValues[2].length >= marker.length &&
+                        close.groupValues[3].isBlank()
+                    ) break
+                }
+            } else if (lines[index].startsWith("    ") && (index == 0 || lines[index - 1].isBlank())) {
+                index++
+                while (index < lines.size && (lines[index].startsWith("    ") ||
+                        lines[index].isBlank() && lines.getOrNull(index + 1)?.startsWith("    ") == true)
+                ) index++
+            } else {
+                result += lines[index++]
+                continue
+            }
+            result += "\u0007${protected.size}\u0007"
+            protected += lines.subList(start, index).joinToString("\n")
+        }
+        return result.joinToString("\n")
     }
-    val shielded = shieldFences(normalizeHtmlCodeBlocks(shieldFences(normalized)))
+    val shielded = shieldBlocks(normalizeHtmlCodeBlocks(shieldBlocks(normalized)))
     // Shield inline code before HTML, emoji and entity normalization as well.
     val spans = mutableListOf<String>()
     var spanCursor = 0
@@ -75,6 +101,15 @@ internal fun cleanMarkdown(markdown: String): String {
         while (spanCursor < shielded.length) {
             if (shielded[spanCursor] == '\\' && spanCursor + 1 < shielded.length) {
                 append(shielded, spanCursor, spanCursor + 2); spanCursor += 2; continue
+            }
+            val htmlCode = if (shielded[spanCursor] == '<') HTML_INLINE_CODE.matchAt(shielded, spanCursor) else null
+            if (htmlCode != null) {
+                val value = decodeMarkdownEntities(htmlCode.groupValues[1]).replace('\n', ' ')
+                val ticks = "`".repeat((Regex("`+").findAll(value).maxOfOrNull { it.value.length } ?: 0) + 1)
+                append("\u0008${spans.size}\u0008")
+                spans += if (value.isEmpty()) "" else "$ticks $value $ticks"
+                spanCursor = htmlCode.range.last + 1
+                continue
             }
             val span = codeSpanAt(shielded, spanCursor)
             if (span == null) { append(shielded[spanCursor++]); continue }

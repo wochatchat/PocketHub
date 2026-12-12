@@ -117,6 +117,17 @@ class MarkdownDisplayTest {
     }
 
     @Test
+    fun `HTML code and later paragraphs stay correct after a longer closing fence`() {
+        show("# READY\n\n````html\n<b>字面</b>\n``````\n\n<p>后续正文</p>\n\n" +
+            "<p>before <code>&lt;b&gt;x&lt;/b&gt; &amp;copy;</code> after</p>\n\n`` tail ` value ``")
+        compose.onNodeWithText("<b>字面</b>", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("后续正文", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("before <b>x</b> &copy; after", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("tail ` value", useUnmergedTree = true).assertExists()
+        screenshot("longer-fence-html-code-entities")
+    }
+
+    @Test
     fun `centered html and uneven table cells keep layout content`() {
         show("""
             # READY

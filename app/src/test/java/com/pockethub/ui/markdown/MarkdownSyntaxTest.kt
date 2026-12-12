@@ -46,6 +46,36 @@ class MarkdownSyntaxTest {
     }
 
     @Test
+    fun `longer closing fences cannot shield later HTML as an inline span`() {
+        val source = "````html\n<b>raw</b>\n``````\n\n<p>visible</p>\n\n`` tail ` value ``"
+        val blocks = parseMarkdown(cleanMarkdown(source))
+        assertEquals("<b>raw</b>", blocks.filterIsInstance<MdBlock.CodeBlock>().single().code)
+        assertTrue(blocks.any { it is MdBlock.Paragraph && it.text == "visible" })
+        assertTrue(blocks.filterIsInstance<MdBlock.Paragraph>().none { it.text.contains("<p>") })
+    }
+
+    @Test
+    fun `indented code and shorter inner fences preserve literal HTML and references`() {
+        val literal = "<b>raw</b> &amp; ![raw](./raw.png)"
+        val indented = "    $literal\n    [ref]: https://example.com/raw\n    tail"
+        val indentedBlock = parseMarkdown(cleanMarkdown(indented)).filterIsInstance<MdBlock.CodeBlock>().single()
+        assertEquals("$literal\n[ref]: https://example.com/raw\ntail", indentedBlock.code)
+        val fenced = "````html\n$literal\n```\nend\n````\n\n<p>after</p>"
+        val blocks = parseMarkdown(cleanMarkdown(fenced))
+        assertEquals("$literal\n```\nend", blocks.filterIsInstance<MdBlock.CodeBlock>().single().code)
+        assertTrue(blocks.any { it is MdBlock.Paragraph && it.text == "after" })
+    }
+
+    @Test
+    fun `HTML code entities decode once and embedded backticks remain literal`() {
+        val paragraph = parseMarkdown(cleanMarkdown("<p>before <code>&lt;b&gt;x&lt;/b&gt; &amp;copy;</code> after</p>"))
+            .filterIsInstance<MdBlock.Paragraph>().single()
+        assertEquals("before <b>x</b> &copy; after", text(paragraph.text))
+        assertEquals("a ` b <tag>", text(cleanMarkdown("<code>a ` b &lt;tag&gt;</code>")))
+        assertEquals("literal <code>&amp;</code>", text(cleanMarkdown("`literal <code>&amp;</code>`")))
+    }
+
+    @Test
     fun `ragged and headerless tables keep alignment and exact columns`() {
         val source = """
             <table><tr><td align="right">R</td><td align="center">C</td></tr></table>
