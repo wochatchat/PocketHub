@@ -175,6 +175,51 @@ class MarkdownPreparationTest {
     }
 
     @Test
+    fun `ReVanced README retains one sided picture hints theme variants and wrapped links`() = runTest {
+        val source = checkNotNull(javaClass.getResourceAsStream("/readme/revanced-manager/README.md")).use { it.reader().readText() }
+        val doc = MarkdownPreparation().prepare(source, "ReVanced/revanced-manager", "main", ctx("ReVanced/revanced-manager"))
+        assertNull(doc.error)
+        val images = doc.inlineParts.values.flatten().filterIsInstance<InlineToken.Image>()
+        assertEquals(10, images.size)
+        val headline = images.first()
+        assertEquals(256, headline.hintW)
+        assertEquals(0, headline.hintH)
+        assertTrue(headline.src.endsWith("revanced-headline-vertical-light.svg"))
+        assertTrue(headline.alt.contains("revanced-headline-vertical-dark.svg"))
+        val icons = images.filter { it.wrapUrl != null }
+        assertEquals(7, icons.size)
+        assertTrue(icons.all { it.hintH == 24 && it.hintW == 0 })
+        assertTrue(icons.any { it.wrapUrl == "https://github.com/ReVanced" })
+        assertTrue(icons.any { it.src.contains("270108715") && it.alt.contains("270180600") })
+    }
+
+    @Test
+    fun `picture dimensions and both theme URLs survive inline extraction together`() {
+        val source = "<picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"./dark.svg\">" +
+            "<source srcset=\"./light.svg\" media=\"(prefers-color-scheme: light)\">" +
+            "<img alt=\"logo\" width=\"120\" src=\"./fallback.svg\"></picture>"
+        val image = inline(cleanMarkdown(source)).filterIsInstance<InlineToken.Image>().single()
+        assertEquals(120, image.hintW)
+        assertEquals(0, image.hintH)
+        assertTrue(image.src.endsWith("fallback.svg"))
+        assertEquals("logo\u0003https://raw.githubusercontent.com/owner/repo/main/dark.svg\u0002https://raw.githubusercontent.com/owner/repo/main/light.svg", image.alt)
+    }
+
+    @Test
+    fun `invalid numeric HTML dimensions cannot crash cleaning or match unrelated attributes`() {
+        for (dimension in listOf("NaN", "Infinity", "-Infinity", "0", "-20", "100%")) {
+            val image = inline(cleanMarkdown("<img src=\"x.svg\" width=\"$dimension\" height=\"24px\">"))
+                .filterIsInstance<InlineToken.Image>().single()
+            assertEquals(0, image.hintW)
+            assertEquals(24, image.hintH)
+        }
+        val image = inline(cleanMarkdown("<img src=\"x.svg\" data-width=\"300\" height=\"24px\">"))
+            .filterIsInstance<InlineToken.Image>().single()
+        assertEquals(0, image.hintW)
+        assertEquals(24, image.hintH)
+    }
+
+    @Test
     fun `inline and block scans propagate cancellation`() {
         var checks = 0
         try {

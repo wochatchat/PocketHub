@@ -15,6 +15,13 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
 import coil.ImageLoader
+import coil.decode.DataSource
+import coil.decode.ImageSource
+import coil.decode.SvgDecoder
+import coil.fetch.Fetcher
+import coil.fetch.SourceResult
+import okio.Buffer
+import org.junit.Assert.assertTrue
 import com.pockethub.ui.LocalAppImageLoader
 import com.pockethub.ui.theme.PocketHubTheme
 import java.io.File
@@ -35,8 +42,11 @@ class MarkdownDisplayTest {
     @get:Rule val compose = createComposeRule()
     private var composeView: android.view.View? = null
 
-    private fun show(markdown: String, onLink: (String, LinkKind) -> Unit = { _, _ -> }) {
-        val loader = ImageLoader.Builder(RuntimeEnvironment.getApplication()).build()
+    private fun show(
+        markdown: String,
+        loader: ImageLoader = ImageLoader.Builder(RuntimeEnvironment.getApplication()).build(),
+        onLink: (String, LinkKind) -> Unit = { _, _ -> },
+    ) {
         compose.setContent {
             val view = LocalView.current
             SideEffect { composeView = view }
@@ -52,6 +62,56 @@ class MarkdownDisplayTest {
             compose.onAllNodes(hasText("READY", substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
         }
         compose.waitForIdle()
+    }
+
+    private fun fixtureLoader(): ImageLoader {
+        val context = RuntimeEnvironment.getApplication()
+        return ImageLoader.Builder(context).components {
+            add(SvgDecoder.Factory())
+            add(Fetcher.Factory<android.net.Uri> { data, options, _ ->
+                if (data.scheme != "https" && data.scheme != "http") return@Factory null
+                Fetcher {
+                    val url = data.toString()
+                    val name = when {
+                        url.contains("headline") && url.contains("dark") -> "headline-dark.svg"
+                        url.contains("headline") -> "headline-light.svg"
+                        else -> "logo.svg"
+                    }
+                    val bytes = checkNotNull(this@MarkdownDisplayTest.javaClass.getResourceAsStream("/readme/revanced-manager/$name")).use { it.readBytes() }
+                    SourceResult(ImageSource(Buffer().write(bytes), options.context), "image/svg+xml", DataSource.DISK)
+                }
+            })
+        }.build()
+    }
+
+    @Test
+    fun `real ReVanced README lays out with bounded headline and 24dp social icons`() {
+        val source = checkNotNull(javaClass.getResourceAsStream("/readme/revanced-manager/README.md")).use { it.reader().readText() }
+        show(source + "\n\nREADY", fixtureLoader())
+        compose.waitUntil(10_000) {
+            val nodes = compose.onAllNodes(hasContentDescription("picture"), useUnmergedTree = true).fetchSemanticsNodes()
+            nodes.size == 8 && nodes.count { it.boundsInRoot.height in 23f..25f } == 7
+        }
+        val images = compose.onAllNodes(hasContentDescription("picture"), useUnmergedTree = true).fetchSemanticsNodes()
+        val headline = images.first().boundsInRoot
+        assertEquals(256f, headline.width, 1f)
+        assertEquals(256f * 7249f / 9600f, headline.height, 1f)
+        assertTrue(images.all { it.boundsInRoot.width <= 360f && it.boundsInRoot.height <= 420f })
+        compose.onNodeWithText("💊 ReVanced Manager", useUnmergedTree = true).assertExists()
+        screenshot("revanced-readme-real-svg")
+    }
+
+    @Test
+    fun `quoted SVG and narrow table cells fit without intrinsic subcomposition queries`() {
+        show("# READY\n\n> <img src=\"https://example.com/logo.svg\" alt=\"quote-logo\" width=\"240\" height=\"120\">\n\n" +
+            "| A | B | C |\n| --- | --- | --- |\n" +
+            "| <img src=\"https://example.com/a.svg\" alt=\"cell-logo\" width=\"240\" height=\"120\"> | b | c |", fixtureLoader())
+        val quote = compose.onNodeWithContentDescription("quote-logo", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val cell = compose.onNodeWithContentDescription("cell-logo", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertEquals(2f, quote.width / quote.height, 0.03f)
+        assertEquals(2f, cell.width / cell.height, 0.03f)
+        assertTrue("Cell image must fit the narrow column", cell.width <= 130f)
+        screenshot("quoted-image-narrow-table")
     }
 
     private fun screenshot(name: String) {

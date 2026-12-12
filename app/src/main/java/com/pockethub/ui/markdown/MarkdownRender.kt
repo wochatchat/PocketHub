@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -61,10 +60,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
-import coil.compose.SubcomposeAsyncImageContent
 import com.pockethub.R
 import com.pockethub.ui.LocalAppImageLoader
-import com.pockethub.ui.components.PhAsyncImage
 
 // Pre-compiled hot-path patterns for the inline tokenizer. These used to be
 // constructed inside the per-character loop of emitInline — one Pattern.compile
@@ -159,7 +156,9 @@ internal fun RenderImageRun(images: List<InlineToken.Image>, onTap: (String, Lin
 private fun splitAltHint(alt: String): Triple<String, Int?, Int?> {
     val marker = alt.indexOf('\u0001')
     if (marker == -1) return Triple(alt, null, null)
-    val display = alt.substring(0, marker)
+    // Dimensions and theme variants are independent metadata; preserve the latter.
+    val variants = alt.indexOf('\u0003', marker).takeIf { it >= 0 }?.let { alt.substring(it) }.orEmpty()
+    val display = alt.substring(0, marker) + variants
     // Anchor the match AT the marker: the hint is always OUR converter's
     // "\u0001WxH" suffix, so the regex must start exactly at marker+1.
     // find(alt, marker + 1) could drift forward past a malformed dimension
@@ -202,54 +201,25 @@ private fun splitPictureAlt(alt: String): PictureAlt {
 private val SMALL_IMAGE_MAX_DP = 48.dp
 private val MEDIUM_IMAGE_MAX_DP = 160.dp
 
-/**
- * Resolve a URL's intrinsic pixel size through the app image loader. The
- * decode hits the memory cache, so the follow-up render is free.
- *
- * Three outcomes (was: null for BOTH error and success-without-size, which
- * spun the placeholder forever on SVGs lacking width/height attributes —
- * androidsvg can't derive an intrinsic size from viewBox-only files — and
- * on any load failure):
- *  - loaded=true,  size=w/h    → normal bucketing
- *  - loaded=true,  size=null   → SVG/unknown-size success → full-width render
- *  - loaded=false             → failed → hand to RenderContentImage, whose
- *                                error slot shows the broken-image row
- */
+/** A header-only probe retains source dimensions without allocating source-sized pixels. */
 private data class ImageMeta(val loaded: Boolean, val size: androidx.compose.ui.unit.IntSize?)
 
-/** Null while the probe is in flight — callers render a compact placeholder. */
+/** Reset on source/theme/loader changes; never classify a new image using the previous size. */
 @Composable
 private fun rememberImageMeta(src: String): ImageMeta? {
     val loader = LocalAppImageLoader.current
     val context = androidx.compose.ui.platform.LocalContext.current
-    return androidx.compose.runtime.produceState<ImageMeta?>(
-        initialValue = null,
-        key1 = src,
-    ) {
-        val request = coil.request.ImageRequest.Builder(context)
-            .data(src)
-            // Size.ORIGINAL is REQUIRED: the default resolves to display size
-            // and SVG (vector) happily rasterizes at that — a 122x20 status
-            // badge decoded to 1080x176, so "1px==1dp" bucketing read 176dp
-            // tall and rendered it as a big box. Bitmaps don't upscale so
-            // they were unaffected; every SVG was.
-            .size(coil.size.Size.ORIGINAL)
-            .build()
-        val result = loader.execute(request)
-        val drawable = (result as? coil.request.SuccessResult)?.drawable
-        val w = drawable?.intrinsicWidth ?: 0
-        val h = drawable?.intrinsicHeight ?: 0
-        value = if (drawable != null) {
-            ImageMeta(true, if (w > 0 && h > 0) androidx.compose.ui.unit.IntSize(w, h) else null)
-        } else {
-            ImageMeta(false, null)
+    return androidx.compose.runtime.key(src, loader, context) {
+        androidx.compose.runtime.produceState<ImageMeta?>(initialValue = null) {
+            val result = loader.execute(markdownImageMetadataRequest(context, src))
+            val drawable = (result as? coil.request.SuccessResult)?.drawable
+            val w = drawable?.intrinsicWidth ?: 0
+            val h = drawable?.intrinsicHeight ?: 0
+            value = ImageMeta(drawable != null,
+                if (w > 0 && h > 0) androidx.compose.ui.unit.IntSize(w, h) else null)
         }
     }.value
 }
-
-@Composable
-private fun rememberIntrinsicImageSize(src: String): androidx.compose.ui.unit.IntSize? =
-    rememberImageMeta(src)?.size
 
 /**
  * Display policy for README images, tuned against a 3.4k-image corpus of real
@@ -271,7 +241,7 @@ private fun AdaptiveImage(img: InlineToken.Image, onTap: (String, LinkKind) -> U
     // <picture> dark/light variants: GitHub swaps by prefers-color-scheme.
     val pic = splitPictureAlt(img.alt)
     val themeSrc = if (isSystemInDarkTheme()) pic.darkSrc ?: img.src else pic.lightSrc ?: img.src
-    val effectiveImg = if (themeSrc != img.src) img.copy(src = themeSrc, alt = pic.base) else img
+    val effectiveImg = img.copy(src = themeSrc, alt = pic.base)
     val meta = rememberImageMeta(effectiveImg.src)
     val intrinsic = meta?.size
     // One-sided hints survive: "300x0" width-only / "0x40" height-only.
@@ -293,7 +263,7 @@ private fun AdaptiveImage(img: InlineToken.Image, onTap: (String, LinkKind) -> U
         isContributorWallUrl(effectiveImg.src) -> {
             val aspect = intrinsic?.let { it.width.toFloat() / it.height.coerceAtLeast(1) } ?: (4f / 3f)
             val w = 360.dp
-            val h = (w / aspect).coerceAtMost(420.dp)
+            val h = w / aspect
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                 RenderSizedImage(effectiveImg, w, h, clickTarget, kind, onTap)
             }
@@ -305,7 +275,7 @@ private fun AdaptiveImage(img: InlineToken.Image, onTap: (String, LinkKind) -> U
             RenderStripImage(effectiveImg, w, h, clickTarget, kind, onTap)
         }
         hintW != null && hintH != null -> {
-            RenderSizedImage(effectiveImg, hintW.dp.coerceAtMost(320.dp), hintH.dp.coerceAtMost(360.dp), clickTarget, kind, onTap)
+            RenderSizedImage(effectiveImg, hintW.dp, hintH.dp, clickTarget, kind, onTap)
         }
         hintW != null || hintH != null -> {
             RenderOneSizedImage(effectiveImg, hintW, hintH, intrinsic, clickTarget, kind, onTap)
@@ -346,14 +316,12 @@ private fun AdaptiveImage(img: InlineToken.Image, onTap: (String, LinkKind) -> U
             when {
                 hDp <= SMALL_IMAGE_MAX_DP -> RenderStripImage(
                     effectiveImg,
-                    wDp.coerceIn(12.dp, 300.dp),
-                    hDp.coerceAtLeast(12.dp),
+                    wDp, hDp,
                     clickTarget, kind, onTap,
                 )
                 hDp <= MEDIUM_IMAGE_MAX_DP -> RenderStripImage(
                     effectiveImg,
-                    wDp.coerceIn(24.dp, 320.dp),
-                    hDp.coerceAtMost(MEDIUM_IMAGE_MAX_DP),
+                    wDp, hDp,
                     clickTarget, kind, onTap,
                 )
                 // Square-ish large logos (1252×1252 SVGs with no hint) at
@@ -362,8 +330,8 @@ private fun AdaptiveImage(img: InlineToken.Image, onTap: (String, LinkKind) -> U
                 // visual weight the author's page had next to body text.
                 aspect in 0.7f..1.5f -> RenderSquareImage(
                     effectiveImg,
-                    wDp.coerceAtMost(200.dp),
-                    hDp.coerceAtMost(200.dp),
+                    fitMarkdownImage(wDp.value, hDp.value, 200f, 200f).width.dp,
+                    fitMarkdownImage(wDp.value, hDp.value, 200f, 200f).height.dp,
                     clickTarget, kind, onTap,
                 )
                 else -> {
@@ -396,13 +364,12 @@ private fun RenderSquareImage(
         contentAlignment = Alignment.Center,
     ) {
         SubcomposeAsyncImage(
-            model = img.src,
+            model = rememberMarkdownImageRequest(img.src, width.value, height.value),
             imageLoader = LocalAppImageLoader.current,
             contentDescription = img.alt.takeIf { it.isNotBlank() },
             contentScale = ContentScale.Fit,
             modifier = Modifier
-                .width(width)
-                .height(height)
+                .markdownImageBounds(width.value, height.value)
                 .clip(RoundedCornerShape(8.dp))
                 .clickable { onTap(clickTarget, kind) },
             loading = {
@@ -439,66 +406,10 @@ private fun RenderOneSizedImage(
     kind: LinkKind,
     onTap: (String, LinkKind) -> Unit,
 ) {
-    when {
-        hintW != null && intrinsic != null && intrinsic.width > 0 -> {
-            val h = (intrinsic.height * hintW.toFloat() / intrinsic.width).dp
-                .coerceIn(12.dp, 360.dp)
-            RenderSizedImage(img, hintW.dp.coerceAtMost(320.dp), h, clickTarget, kind, onTap)
-        }
-        hintH != null && intrinsic != null && intrinsic.height > 0 -> {
-            val w = (intrinsic.width * hintH.toFloat() / intrinsic.height).dp
-                .coerceIn(12.dp, 320.dp)
-            RenderSizedImage(img, w, hintH.dp.coerceAtMost(360.dp), clickTarget, kind, onTap)
-        }
-        hintW != null -> {
-            SubcomposeAsyncImage(
-                model = img.src,
-                imageLoader = LocalAppImageLoader.current,
-                contentDescription = img.alt.takeIf { it.isNotBlank() },
-                contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .width(hintW.dp.coerceAtMost(320.dp))
-                    .clip(RoundedCornerShape(4.dp))
-                    .clickable { onTap(clickTarget, kind) },
-                loading = {
-                    Box(Modifier.width(hintW.dp.coerceAtMost(320.dp)).height(40.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 1.5.dp)
-                    }
-                },
-                error = {
-                    Box(Modifier.width(hintW.dp.coerceAtMost(320.dp)).height(40.dp), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Outlined.BrokenImage, null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(14.dp))
-                    }
-                },
-            )
-        }
-        else -> {
-            SubcomposeAsyncImage(
-                model = img.src,
-                imageLoader = LocalAppImageLoader.current,
-                contentDescription = img.alt.takeIf { it.isNotBlank() },
-                contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .height(hintH?.dp?.coerceAtMost(360.dp) ?: 160.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .clickable { onTap(clickTarget, kind) },
-                loading = {
-                    Box(Modifier.height(hintH?.dp?.coerceAtMost(360.dp) ?: 160.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 1.5.dp)
-                    }
-                },
-                error = {
-                    Box(Modifier.height(hintH?.dp?.coerceAtMost(360.dp) ?: 160.dp), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Outlined.BrokenImage, null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(14.dp))
-                    }
-                },
-            )
-        }
-    }
+    val aspect = intrinsic?.let { it.width.toFloat() / it.height.coerceAtLeast(1) }
+    val width = hintW?.toFloat() ?: if (hintH != null && aspect != null) hintH * aspect else 96f
+    val height = hintH?.toFloat() ?: if (aspect != null) width / aspect else 40f
+    RenderSizedImage(img, width.dp, height.dp, clickTarget, kind, onTap)
 }
 
 /** Badge / small logo: bare inline image, no background card, no rounded clip. */
@@ -512,13 +423,12 @@ private fun RenderStripImage(
     onTap: (String, LinkKind) -> Unit,
 ) {
     SubcomposeAsyncImage(
-        model = img.src,
+        model = rememberMarkdownImageRequest(img.src, width.value, height.value),
         imageLoader = LocalAppImageLoader.current,
         contentDescription = img.alt.takeIf { it.isNotBlank() },
         contentScale = ContentScale.Fit,
         modifier = Modifier
-            .width(width)
-            .height(height)
+            .markdownImageBounds(width.value, height.value)
             .clickable { onTap(clickTarget, kind) },
         loading = {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -548,13 +458,12 @@ private fun RenderSizedImage(
     onTap: (String, LinkKind) -> Unit,
 ) {
     SubcomposeAsyncImage(
-        model = img.src,
+        model = rememberMarkdownImageRequest(img.src, width.value, height.value),
         imageLoader = LocalAppImageLoader.current,
         contentDescription = img.alt.takeIf { it.isNotBlank() },
         contentScale = ContentScale.Fit,
         modifier = Modifier
-            .width(width)
-            .height(height)
+            .markdownImageBounds(width.value, height.value)
             .clip(RoundedCornerShape(4.dp))
             .clickable { onTap(clickTarget, kind) },
         loading = {
@@ -574,7 +483,7 @@ private fun RenderSizedImage(
     )
 }
 
-/** Big banner / screenshot: full-width, rounded, tappable. */
+/** Unknown dimensions still receive a finite, fitted box and bounded decode request. */
 @Composable
 private fun RenderContentImage(
     img: InlineToken.Image,
@@ -582,51 +491,7 @@ private fun RenderContentImage(
     kind: LinkKind,
     onTap: (String, LinkKind) -> Unit,
 ) {
-    SubcomposeAsyncImage(
-        model = img.src,
-        imageLoader = LocalAppImageLoader.current,
-        contentDescription = img.alt.takeIf { it.isNotBlank() },
-        contentScale = ContentScale.FillWidth,
-        modifier = Modifier
-            .fillMaxWidth()
-            // 360dp crushed full-page screenshots into illegibility on
-            // phones; 420dp keeps them readable while capping scroll cost.
-            // Portrait (>2.2:1 tall) shots center at 300dp width instead of
-            // stretching edge-to-edge for a thin strip of content.
-            .heightIn(min = 120.dp, max = 420.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .clickable { onTap(clickTarget, kind) },
-        loading = {
-            Box(
-                Modifier.fillMaxWidth().height(160.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-            }
-        },
-        error = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(10.dp),
-                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-            ) {
-                Icon(
-                    Icons.Outlined.BrokenImage, null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    img.alt.ifBlank { "image" },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        },
-    )
+    RenderSizedImage(img, 320.dp, 160.dp, clickTarget, kind, onTap)
 }
 
 // ── Tables ───────────────────────────────────────────────────────────

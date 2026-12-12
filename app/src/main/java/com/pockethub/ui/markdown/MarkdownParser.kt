@@ -29,6 +29,19 @@ private fun htmlAttribute(tag: String, name: String): String? = HTML_ATTRIBUTE.f
     .firstOrNull { it.groupValues[1].equals(name, ignoreCase = true) }
     ?.let { it.groupValues[2].ifEmpty { it.groupValues[3] }.ifEmpty { it.groupValues[4] } }
 
+/** Percent/invalid sizes do not represent CSS pixel dimensions. Keep a missing side as zero. */
+private fun htmlImageSizeHint(tag: String): String {
+    fun sizeOf(name: String): Int? {
+        val raw = htmlAttribute(tag, name)?.trim()?.removeSuffix("/") ?: return null
+        val value = raw.removeSuffix("px").removeSuffix("PX").toFloatOrNull() ?: return null
+        if (!value.isFinite() || value <= 0f) return null
+        return value.coerceAtMost(4000f).roundToInt().coerceAtLeast(1)
+    }
+    val w = sizeOf("width")
+    val h = sizeOf("height")
+    return if (w != null || h != null) "\u0001${w ?: 0}x${h ?: 0}" else ""
+}
+
 /** Convert HTML code blocks before generic HTML cleanup can discard their structure. */
 private fun normalizeHtmlCodeBlocks(markdown: String): String = HTML_PRE_BLOCK.replace(markdown) { match ->
     val raw = match.groupValues[1]
@@ -160,23 +173,12 @@ private fun cleanSegment(markdown: String): String {
                 // the generic <img> conversion below no longer sees this block,
                 // so harvest them here into the alt-hint suffix.
                 val firstImg = Regex("<img\\b[^>]*>", RegexOption.IGNORE_CASE).find(inner)?.value
-                val dim = firstImg?.let {
-                    fun sizeOf(attr: String): String? {
-                        val m = Regex("$attr\\s*=\\s*[\"']([^\"']*)[\"']|$attr\\s*=\\s*([^\\s>]+)", RegexOption.IGNORE_CASE).find(it) ?: return null
-                        val v = m.groupValues[1].ifEmpty { m.groupValues[2] }.trim()
-                        if (v.isEmpty() || v.endsWith("%")) return null
-                        return v.removeSuffix("px").toFloatOrNull()?.roundToInt()?.coerceIn(1, 4000)?.toString()
-                    }
-                    val w = sizeOf("width")
-                    val h = sizeOf("height")
-                    if (w != null && h != null) "\u0001${w}x${h}" else ""
-                }.orEmpty()
-                val src = dark ?: light ?: fallback
-                val altSrc = when {
-                    dark != null && light != null -> "$dark\u0002$light"
-                    else -> null
-                }
-                if (src != null) "![picture$dim\u0003${altSrc.orEmpty()}](${src})" else ""
+                val dim = firstImg?.let(::htmlImageSizeHint).orEmpty()
+                val alt = firstImg?.let { htmlAttribute(it, "alt") } ?: "picture"
+                val src = fallback ?: light ?: dark
+                // Keep either theme variant independently; most pictures supply only a dark source.
+                val variants = if (dark != null || light != null) "\u0003${dark.orEmpty()}\u0002${light.orEmpty()}" else ""
+                if (src != null) "![$alt$dim$variants]($src)" else ""
             }
             // ── GitHub <g-emoji> custom element — GitHub's web frontend wraps
             // emoji in <g-emoji alias="bulb" fallback-src="…">💡</g-emoji>. No
@@ -210,31 +212,7 @@ private fun cleanSegment(markdown: String): String {
             ) { m ->
                 val src = htmlAttribute(m.value, "src") ?: return@replace m.value
                 val alt = htmlAttribute(m.value, "alt").orEmpty()
-                val tag = m.value
-                // Size hint extraction with VALUE-LEVEL parsing: pull the full
-                // attribute value first ("100%", "300", "40px", "122.4") and
-                // then classify. NOTE a bare regex with a (?!%) guard silently
-                // BACKTRACKS on "100%" ((\d+) shrinks to "10", next char '0'
-                // isn't '%' → matches) — which turned a full-width banner into
-                // a 10dp speck. Percent values mean "fill the column": no
-                // hint, the intrinsic bucket lays them out like the web.
-                // ONE dimension alone also applies (width-only is MORE common
-                // than w+h: 580 vs 192 in the corpus). Missing side → 0.
-                fun sizeOf(attr: String): String? {
-                    val m = Regex("$attr\\s*=\\s*[\"']([^\"']*)[\"']|$attr\\s*=\\s*([^\\s>]+)", RegexOption.IGNORE_CASE).find(tag) ?: return null
-                    val v = m.groupValues[1].ifEmpty { m.groupValues[2] }.trim()
-                    if (v.isEmpty() || v.endsWith("%")) return null
-                    val num = v.removeSuffix("px").toFloatOrNull() ?: return null
-                    return num.roundToInt().coerceIn(1, 4000).toString()
-                }
-                val w = sizeOf("width")
-                val h = sizeOf("height")
-                val altOut = when {
-                    w != null && h != null -> "$alt\u0001${w}x${h}"
-                    w != null -> "$alt\u0001${w}x0"
-                    h != null -> "$alt\u00010x${h}"
-                    else -> alt
-                }
+                val altOut = alt + htmlImageSizeHint(m.value)
                 "![${altOut}](${src})"
             }
             // Strip common HTML block/inline tags (leave text between pairs) — but keep <a href>
@@ -506,18 +484,7 @@ private fun convertCellInlineHtml(fragment: String): String {
             )
         ) { m ->
             val src = htmlAttribute(m.value, "src") ?: return@replace m.value
-            var alt = htmlAttribute(m.value, "alt").orEmpty()
-            fun sizeOf(attr: String): Int? {
-                val v = Regex("$attr\\s*=\\s*[\"']?([^\\s\"'>]+)", RegexOption.IGNORE_CASE)
-                    .find(m.value)?.groupValues?.getOrNull(1)?.trim() ?: return null
-                if (v.isEmpty() || v.endsWith("%")) return null
-                return v.removeSuffix("px").toFloatOrNull()?.roundToInt()?.coerceIn(1, 4000)
-            }
-            val w = sizeOf("width")
-            val h = sizeOf("height")
-            if (w != null && h != null) alt += "\u0001${w}x${h}"
-            else if (w != null) alt += "\u0001${w}x0"
-            else if (h != null) alt += "\u00010x${h}"
+            val alt = htmlAttribute(m.value, "alt").orEmpty() + htmlImageSizeHint(m.value)
             "![${alt}]($src)"
         }
         // anchor — same inner normalization as the global <a> rule (label

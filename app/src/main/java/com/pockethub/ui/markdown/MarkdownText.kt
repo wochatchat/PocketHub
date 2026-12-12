@@ -30,6 +30,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -279,23 +280,21 @@ private fun MarkdownBlocks(
                 }
 
                 is MdBlock.QuoteBlocks -> {
-                    Row(
+                    // Image FlowRows/SubcomposeLayouts do not support intrinsic measurements.
+                    // Draw the rule after normal measurement instead of querying the whole subtree.
+                    Box(
                         Modifier
                             .fillMaxWidth()
-                            .height(IntrinsicSize.Min)
-                            .padding(vertical = 4.dp),
+                            .padding(vertical = 4.dp)
+                            .drawBehind {
+                                val x = 1.5.dp.toPx()
+                                drawLine(mutedColor.copy(alpha = 0.6f),
+                                    androidx.compose.ui.geometry.Offset(x, 0f),
+                                    androidx.compose.ui.geometry.Offset(x, size.height), 3.dp.toPx())
+                            }
+                            .padding(start = 13.dp),
                     ) {
-                        Box(
-                            Modifier
-                                .width(3.dp)
-                                .height(IntrinsicSize.Min)
-                                .fillMaxHeight()
-                                .background(mutedColor.copy(alpha = 0.6f), RoundedCornerShape(2.dp)),
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Column {
-                            MarkdownBlocks(block.blocks, inlineParts, onTap)
-                        }
+                        MarkdownBlocks(block.blocks, inlineParts, onTap)
                     }
                     Spacer(Modifier.height(4.dp))
                 }
