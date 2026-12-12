@@ -44,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -147,6 +148,13 @@ private fun ArtifactCard(
 
     val downloading = dl?.status == "QUEUED" || dl?.status == "IN_PROGRESS"
     val failed = dl?.status == "FAILED"
+    val onCardClick: () -> Unit = {
+        when {
+            failed -> onRetryDownload()
+            dl?.status == "DONE" && files != null -> expanded = !expanded
+            else -> onDownload()
+        }
+    }
 
     Column(
         Modifier
@@ -154,6 +162,11 @@ private fun ArtifactCard(
             .clip(RoundedCornerShape(14.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
+            .clickable(
+                enabled = !art.expired && !downloading && !ui.extracting,
+                role = Role.Button,
+                onClick = onCardClick,
+            )
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
