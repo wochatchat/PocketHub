@@ -227,7 +227,10 @@ class MarkdownDisplayTest {
         val decoded = CopyOnWriteArrayList<SuccessResult>()
         val links = mutableListOf<String>()
         show("# Supported Agents READY\n\n$source", screenshotLoader { decoded += it }) { url, _ -> links += url }
-        compose.waitUntil(10_000) { decoded.any { it.drawable is android.graphics.drawable.BitmapDrawable } }
+        compose.waitUntil(10_000) {
+            compose.waitForIdle()
+            decoded.any { it.drawable is android.graphics.drawable.BitmapDrawable }
+        }
         val image = compose.onNodeWithContentDescription("Claude Code logo", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         val label = compose.onNode(hasText("Claude Code", substring = true), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         assertTrue("Icon $image should sit next to label $label", kotlin.math.abs(image.center.y - label.center.y) < 12f && image.right <= label.left)
@@ -244,7 +247,10 @@ class MarkdownDisplayTest {
         val decoded = CopyOnWriteArrayList<SuccessResult>()
         val links = mutableListOf<String>()
         show("# READY\n\n$source", screenshotLoader { decoded += it }) { url, _ -> links += url }
-        compose.waitUntil(10_000) { decoded.any { it.drawable is android.graphics.drawable.BitmapDrawable } }
+        compose.waitUntil(10_000) {
+            compose.waitForIdle()
+            decoded.any { it.drawable is android.graphics.drawable.BitmapDrawable }
+        }
         compose.onNodeWithContentDescription("Trendshift badge showing where VoiceStudio ranks among trending repositories", useUnmergedTree = true).assertExists()
         compose.onNode(hasText("Website", substring = true), useUnmergedTree = true).performTouchInput { click(androidx.compose.ui.geometry.Offset(26f, 8f)) }
         assertTrue(links.toString(), links.any { it.startsWith("https://voicestudio.sh/?") })
@@ -333,7 +339,10 @@ class MarkdownDisplayTest {
         val decoded = CopyOnWriteArrayList<SuccessResult>()
         show("# 截图 READY\n\n$source", nestedImageLoader { decoded += it })
         try {
-            compose.waitUntil(10_000) { decoded.filter { it.drawable is android.graphics.drawable.BitmapDrawable }.map { it.request.data }.distinct().size == 6 }
+            compose.waitUntil(10_000) {
+                compose.waitForIdle()
+                decoded.filter { it.drawable is android.graphics.drawable.BitmapDrawable }.map { it.request.data }.distinct().size == 6
+            }
             val first = listOf("解析输入", "文件列表", "下载管理").map { name ->
                 val node = compose.onNodeWithContentDescription(name, useUnmergedTree = true).fetchSemanticsNode()
                 androidx.compose.ui.geometry.Rect(node.positionInRoot, androidx.compose.ui.geometry.Size(node.size.width.toFloat(), node.size.height.toFloat()))
