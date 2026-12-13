@@ -1,5 +1,7 @@
 package com.pockethub.ui.markdown
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
@@ -34,8 +36,10 @@ import java.util.concurrent.TimeUnit
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33], application = android.app.Application::class, qualifiers = "w380dp-h800dp-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
+@OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
 class MarkdownImageLoadingTest {
-    @get:Rule val compose = createComposeRule()
+    // Deliver real IO completions through the UI test clock, as in the display regressions.
+    @get:Rule val compose = createComposeRule(kotlinx.coroutines.test.StandardTestDispatcher())
     private val context get() = RuntimeEnvironment.getApplication()
 
     private fun imageResponse(): MockResponse = MockResponse().addHeader("Content-Type", "image/png")
@@ -60,7 +64,8 @@ class MarkdownImageLoadingTest {
             androidx.compose.runtime.SideEffect { composeView = view }
             PocketHubTheme(mode = ThemeMode.Dark) {
                 CompositionLocalProvider(LocalAppImageLoader provides loader) {
-                    Box(Modifier.width(356.dp)) {
+                    Box(Modifier.width(356.dp).then(Modifier.fillMaxSize())
+                        .background(androidx.compose.material3.MaterialTheme.colorScheme.background)) {
                         MarkdownText(markdown, repoContext = repo, defaultBranch = branch)
                     }
                 }
@@ -170,6 +175,17 @@ class MarkdownImageLoadingTest {
                     val bitmap = (it.drawable as android.graphics.drawable.BitmapDrawable).bitmap
                     assertTrue(bitmap.width <= 1536 && bitmap.height <= 1536)
                 }
+                // A completed decode precedes painter state delivery and the first fade-in frame.
+                // Pump that frame before advancing the clock and examining the rendered pixels.
+                compose.mainClock.advanceTimeByFrame()
+                compose.waitForIdle()
+                compose.runOnIdle {
+                    val view = checkNotNull(composeView).rootView
+                    val frame = android.graphics.Bitmap.createBitmap(view.width, view.height, android.graphics.Bitmap.Config.ARGB_8888)
+                    try { view.draw(android.graphics.Canvas(frame)) } finally { frame.recycle() }
+                }
+                compose.mainClock.advanceTimeBy(1_000)
+                compose.waitForIdle()
                 val images = compose.onAllNodes(
                     hasContentDescription("The Promise", substring = true) or
                         hasContentDescription("Why OmniRoute", substring = true) or
@@ -186,6 +202,30 @@ class MarkdownImageLoadingTest {
                         val file = File("build/reports/readme-corpus/screenshots/reported-omniroute-promise-why-network.png")
                         file.parentFile!!.mkdirs()
                         file.outputStream().use { assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) }
+                        val origin = IntArray(2).also { checkNotNull(composeView).getLocationInWindow(it) }
+                        images.forEachIndexed { index, image ->
+                            val bounds = image.boundsInRoot
+                            val left = origin[0] + bounds.left.toInt() + 4
+                            val top = origin[1] + bounds.top.toInt() + 4
+                            val right = origin[0] + bounds.right.toInt() - 4
+                            val bottom = origin[1] + bounds.bottom.toInt() - 4
+                            assertTrue("${names[index]} must be inside the screenshot", left >= 0 && top >= 0 &&
+                                right <= bitmap.width && bottom <= bitmap.height)
+                            val colors = HashSet<Int>()
+                            var colorful = 0
+                            var samples = 0
+                            for (y in top until bottom step 2) for (x in left until right step 2) {
+                                val color = bitmap.getPixel(x, y)
+                                colors += color
+                                val channels = listOf(android.graphics.Color.red(color), android.graphics.Color.green(color),
+                                    android.graphics.Color.blue(color))
+                                if (channels.max() - channels.min() > 25) colorful++
+                                samples++
+                            }
+                            assertTrue("${names[index]} was not painted: ${colors.size} colors", colors.size > 32)
+                            assertTrue("${names[index]} has no visible diagram: $colorful/$samples colored pixels",
+                                colorful > samples / 20)
+                        }
                     } finally { bitmap.recycle() }
                 }
             } finally { loader.shutdown() }
