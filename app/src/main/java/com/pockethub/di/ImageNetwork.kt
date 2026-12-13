@@ -6,6 +6,7 @@ import okhttp3.Response
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.net.ProtocolException
+import java.net.SocketTimeoutException
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLException
 
@@ -22,7 +23,12 @@ internal class ImageRetryInterceptor : Interceptor {
         val response = try {
             chain.proceed(request)
         } catch (error: IOException) {
-            if (chain.call().isCanceled() || error is InterruptedIOException || error is ProtocolException || error is SSLException) throw error
+            // Socket timeouts are temporary IO failures, not coroutine/thread cancellation.
+            // The call timeout still bounds both attempts, including slow connections.
+            if (chain.call().isCanceled() || Thread.currentThread().isInterrupted ||
+                (error is InterruptedIOException && error !is SocketTimeoutException) ||
+                error is ProtocolException || error is SSLException
+            ) throw error
             return chain.proceed(request)
         }
         if (response.code !in setOf(500, 502, 503, 504) || response.header("Retry-After") != null || chain.call().isCanceled()) return response

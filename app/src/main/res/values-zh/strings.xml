@@ -21,6 +21,12 @@
     <string name="action_cancel">取消</string>
     <string name="action_sign_out">登出</string>
     <string name="action_retry">重试</string>
+    <string name="image_load_failed">图片暂不可用</string>
+    <string name="image_load_http">HTTP %1$d</string>
+    <string name="image_load_timeout">连接超时</string>
+    <string name="image_load_dns">无法解析地址</string>
+    <string name="image_load_connection">无法连接</string>
+    <string name="image_load_tls">安全连接失败</string>
     <string name="action_dismiss">关闭</string>
     <string name="action_switch">切换</string>
     <string name="action_remove">移除</string>

@@ -42,18 +42,26 @@ class MarkdownImageLoadingTest {
         .addHeader("Cache-Control", "public, max-age=3600")
         .setBody(Buffer().write(checkNotNull(javaClass.getResourceAsStream("/readme/screenshot-regressions/gkd/screenshot-1.png")).use { it.readBytes() }))
 
-    private fun loader(): ImageLoader = NetworkModule.provideImageLoader(context, OkHttpClient()).newBuilder()
+    private fun loader(client: OkHttpClient = OkHttpClient()): ImageLoader = NetworkModule.provideImageLoader(context, client).newBuilder()
         // Loopback requests must not depend on Robolectric's simulated connectivity state.
         .networkObserverEnabled(false)
         .diskCache(DiskCache.Builder().directory(File(context.cacheDir, "loading-${System.nanoTime()}"))
             .maxSizeBytes(10L * 1024 * 1024).build()).build()
 
     private fun show(url: String, loader: ImageLoader) {
+        showMarkdown("# READY\n\n| Picture | Notes |\n| --- | --- |\n| ![network-image]($url) | Caption |", loader)
+    }
+
+    private var composeView: android.view.View? = null
+
+    private fun showMarkdown(markdown: String, loader: ImageLoader, repo: String = "test/readme", branch: String = "main") {
         compose.setContent {
+            val view = androidx.compose.ui.platform.LocalView.current
+            androidx.compose.runtime.SideEffect { composeView = view }
             PocketHubTheme(mode = ThemeMode.Dark) {
                 CompositionLocalProvider(LocalAppImageLoader provides loader) {
                     Box(Modifier.width(356.dp)) {
-                        MarkdownText("# READY\n\n| Picture | Notes |\n| --- | --- |\n| ![network-image]($url) | Caption |")
+                        MarkdownText(markdown, repoContext = repo, defaultBranch = branch)
                     }
                 }
             }
@@ -93,6 +101,91 @@ class MarkdownImageLoadingTest {
     }
 
     @Test
+    fun `a transient image socket timeout recovers before showing an error`() {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.NO_RESPONSE))
+            server.enqueue(imageResponse())
+            val loader = loader(OkHttpClient.Builder().readTimeout(150, TimeUnit.MILLISECONDS)
+                .retryOnConnectionFailure(false).build())
+            try {
+                show(server.url("/timeout-image").toString(), loader)
+                compose.waitUntil(10_000) {
+                    compose.waitForIdle()
+                    compose.onAllNodesWithContentDescription("network-image", useUnmergedTree = true).fetchSemanticsNodes().size == 1
+                }
+                assertEquals(2, server.requestCount)
+                compose.onNodeWithContentDescription("network-image", useUnmergedTree = true).assertIsDisplayed()
+            } finally { loader.shutdown() }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w380dp-h1800dp-mdpi")
+    fun `original Promise Why and tier diagrams use the real branch URL and cached network source`() {
+        val source = checkNotNull(javaClass.getResourceAsStream("/readme/screenshot-regressions/omniroute/README.md"))
+            .use { it.reader().readText() }.substringAfter("# The Promise").substringBefore("## Available")
+        val names = listOf("promise-pillars.svg", "why-pain-fix.svg", "tier-cascade.svg")
+        val requests = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val decoded = java.util.concurrent.CopyOnWriteArrayList<coil.request.SuccessResult>()
+        MockWebServer().use { server ->
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    val path = request.path.orEmpty()
+                    requests += path
+                    val name = path.substringAfterLast('/')
+                    if (name !in names) return MockResponse().setResponseCode(404)
+                    val bytes = checkNotNull(javaClass.getResourceAsStream("/readme/reported-followups/omniroute/$name"))
+                        .use { it.readBytes() }
+                    return MockResponse().addHeader("Content-Type", "image/svg+xml")
+                        .addHeader("Cache-Control", "public, max-age=3600").setBody(Buffer().write(bytes))
+                }
+            }
+            // Keep the original request/cache key; route only the transport into the fixture server.
+            val client = OkHttpClient.Builder().addInterceptor { chain ->
+                val original = chain.request()
+                assertEquals("raw.githubusercontent.com", original.url.host)
+                chain.proceed(original.newBuilder().url(server.url(original.url.encodedPath)).build())
+            }.build()
+            val loader = loader(client).newBuilder().eventListener(object : coil.EventListener {
+                override fun onSuccess(request: coil.request.ImageRequest, result: coil.request.SuccessResult) {
+                    if (result.drawable is android.graphics.drawable.BitmapDrawable) decoded += result
+                }
+            }).build()
+            try {
+                showMarkdown("# READY\n\n# The Promise\n\n$source", loader, "cheaper-inference/OmniRoute", "release/v3.8.56")
+                compose.waitUntil(15_000) {
+                    compose.waitForIdle()
+                    decoded.map { it.request.data }.distinct().size == 3
+                }
+                assertEquals(names.map { "/cheaper-inference/OmniRoute/release/v3.8.56/docs/diagrams/$it" }.sorted(), requests.sorted())
+                assertTrue("Display must reuse the probe source", decoded.all { it.dataSource == coil.decode.DataSource.DISK })
+                decoded.forEach {
+                    val bitmap = (it.drawable as android.graphics.drawable.BitmapDrawable).bitmap
+                    assertTrue(bitmap.width <= 1536 && bitmap.height <= 1536)
+                }
+                val images = compose.onAllNodes(
+                    hasContentDescription("The Promise", substring = true) or
+                        hasContentDescription("Why OmniRoute", substring = true) or
+                        hasContentDescription("OmniRoute request flow", substring = true),
+                    useUnmergedTree = true,
+                ).fetchSemanticsNodes()
+                assertEquals(3, images.size)
+                images.forEach { assertTrue(it.size.width > 100 && it.size.height > 100) }
+                compose.runOnIdle {
+                    val view = checkNotNull(composeView).rootView
+                    val bitmap = android.graphics.Bitmap.createBitmap(view.width, view.height, android.graphics.Bitmap.Config.ARGB_8888)
+                    try {
+                        view.draw(android.graphics.Canvas(bitmap))
+                        val file = File("build/reports/readme-corpus/screenshots/reported-omniroute-promise-why-network.png")
+                        file.parentFile!!.mkdirs()
+                        file.outputStream().use { assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) }
+                    } finally { bitmap.recycle() }
+                }
+            } finally { loader.shutdown() }
+        }
+    }
+
+    @Test
     fun `a failed table image retries in place and keeps its caption and cell`() {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setResponseCode(404))
@@ -106,6 +199,7 @@ class MarkdownImageLoadingTest {
                 }
                 assertEquals(1, server.requestCount)
                 compose.onNodeWithText("Caption", useUnmergedTree = true).assertExists()
+                compose.onNodeWithText(" · HTTP 404", useUnmergedTree = true).assertExists()
                 compose.onNodeWithText(context.getString(com.pockethub.R.string.action_retry), useUnmergedTree = true).performClick()
                 compose.waitUntil(10_000) {
                     compose.waitForIdle()

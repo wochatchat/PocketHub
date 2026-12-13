@@ -21,6 +21,12 @@
     <string name="action_cancel">Cancel</string>
     <string name="action_sign_out">Sign out</string>
     <string name="action_retry">Retry</string>
+    <string name="image_load_failed">Image unavailable</string>
+    <string name="image_load_http">HTTP %1$d</string>
+    <string name="image_load_timeout">Connection timed out</string>
+    <string name="image_load_dns">Host not found</string>
+    <string name="image_load_connection">Cannot connect</string>
+    <string name="image_load_tls">Secure connection failed</string>
     <string name="action_dismiss">Dismiss</string>
     <string name="action_switch">Switch</string>
     <string name="action_remove">Remove</string>

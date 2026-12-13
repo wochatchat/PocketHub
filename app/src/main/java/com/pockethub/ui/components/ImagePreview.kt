@@ -295,6 +295,11 @@ private fun ZoomableImage(
                             style = MaterialTheme.typography.labelSmall,
                             maxLines = 2,
                         )
+                        Text(
+                            imageLoadError(context, (painter.state as? coil.compose.AsyncImagePainter.State.Error)?.result?.throwable),
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelSmall,
+                        )
                         TextButton(onClick = { attempt++ }) {
                             Text(stringResource(R.string.action_retry), color = Color.White)
                         }

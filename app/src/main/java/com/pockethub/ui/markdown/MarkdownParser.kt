@@ -300,18 +300,7 @@ private fun cleanSegment(markdown: String): String {
                     .replace(Regex("\\s+"), " ")
                     .trim()
                 val href = m.groupValues[1]
-                // Anchor = image + trailing label ("<img…/> Claude Code") —
-                // split into a wrapped image link + separately linked label so
-                // BOTH are tappable and the wrapped-image tokenizer sees a
-                // clean "[![alt](src)](href)" instead of choking on the label.
-                val imgLabel = Regex("^(\\s*)(!\\[[^\n]*\\]\\([^)\n]*\\))(\\s+)(.+)$").find(inner)
-                if (imgLabel != null) {
-                    val img = imgLabel.groupValues[2]
-                    val label = imgLabel.groupValues[4].trim()
-                    if (label.isNotEmpty()) "[$img]($href) [$label]($href)" else "[$img]($href)"
-                } else {
-                    "[$inner]($href)"
-                }
+                linkedHtmlImageLabel(inner, href)
             }
             // Link text = image + label ("[![flag](src) Docs](href)") —
             // markdown-authored chip rows and the <a> split above both produce
@@ -514,6 +503,21 @@ private fun cleanSegment(markdown: String): String {
             .replace(Regex("\\n\\s*\\n\\s*\\n"), "\n\n")
 }
 
+/** Keep the image and label linked while cell breaks remain outside Markdown link syntax. */
+private fun linkedHtmlImageLabel(inner: String, href: String): String {
+    val start = inner.indexOfFirst { !it.isWhitespace() }
+    val image = if (start >= 0 && inner[start] == '!') markdownLinkAt(inner, start + 1) else null
+    if (image == null) return "[$inner]($href)"
+    val suffix = inner.substring(image.end)
+    val gap = suffix.takeWhile { it.isWhitespace() || it == TABLE_CELL_BREAK[0] }
+    val label = suffix.drop(gap.length).trimEnd()
+    val wrapped = "[${inner.substring(start, image.end)}]($href)"
+    if (label.isEmpty()) return wrapped
+    val breaks = gap.count { it == TABLE_CELL_BREAK[0] }
+    val spacing = if (breaks > 0) TABLE_CELL_BREAK.repeat(breaks) else " "
+    return "$wrapped$spacing[$label]($href)"
+}
+
 // ── HTML table conversion ────────────────────────────────────────────
 
 private val RX_TR = Regex("<tr\\b[^>]*>([\\s\\S]*?)</\\s*tr\\s*>", setOf(RegexOption.IGNORE_CASE))
@@ -566,12 +570,7 @@ private fun convertCellInlineHtml(fragment: String): String {
                 .replace(Regex("</?\\s*(?:kbd|code)\\b[^>]*>", RegexOption.IGNORE_CASE), "")
                 .replace(Regex("\\s+"), " ")
                 .trim()
-            val imgLabel = Regex("^(\\s*)(!\\[[^\n]*\\]\\([^)\n]*\\))(\\s+)(.+)$").find(inner)
-            if (imgLabel != null && imgLabel.groupValues[4].isNotBlank()) {
-                "[${imgLabel.groupValues[2]}]($href) [${imgLabel.groupValues[4].trim()}]($href)"
-            } else {
-                "[$inner]($href)"
-            }
+            linkedHtmlImageLabel(inner, href)
         }
         .replace(
             Regex("<\\s*(?:strong|b)\\b[^>]*>(.*?)<\\s*/\\s*(?:strong|b)\\s*>",

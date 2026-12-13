@@ -52,6 +52,8 @@ class MarkdownDisplayTest {
         markdown: String,
         loader: ImageLoader = ImageLoader.Builder(RuntimeEnvironment.getApplication()).build(),
         mode: ThemeMode = ThemeMode.Dark,
+        repo: String = "test/readme",
+        branch: String = "main",
         onLink: (String, LinkKind) -> Unit = { _, _ -> },
     ) {
         compose.setContent {
@@ -60,7 +62,7 @@ class MarkdownDisplayTest {
             PocketHubTheme(mode = mode) {
                 CompositionLocalProvider(LocalAppImageLoader provides loader) {
                     Box(Modifier.width(380.dp).fillMaxSize().background(MaterialTheme.colorScheme.background).padding(12.dp).verticalScroll(rememberScrollState())) {
-                        MarkdownText(markdown, repoContext = "test/readme", defaultBranch = "main", onLinkClick = onLink)
+                        MarkdownText(markdown, repoContext = repo, defaultBranch = branch, onLinkClick = onLink)
                     }
                 }
             }
@@ -387,6 +389,62 @@ class MarkdownDisplayTest {
             assertTrue("Blank table headers should not create a tall bar", first.first().top - top < 35f)
         } finally {
             screenshot("reported-gkd-nested-screenshots")
+        }
+    }
+
+    private fun followupLoader(folder: String, decoded: MutableList<SuccessResult>): ImageLoader {
+        val context = RuntimeEnvironment.getApplication()
+        val manifest = checkNotNull(javaClass.getResourceAsStream("/readme/reported-followups/$folder/images.json"))
+            .use { org.json.JSONArray(it.reader().readText()) }
+        val sources = (0 until manifest.length()).associate { index ->
+            val asset = manifest.getJSONObject(index)
+            val path = asset.getString("file")
+            val target = File(context.cacheDir, "followup-${path.replace('/', '-')}")
+            target.writeBytes(checkNotNull(javaClass.getResourceAsStream("/readme/reported-followups/$path")).use { it.readBytes() })
+            asset.getString("src") to Uri.fromFile(target)
+        }
+        return ImageLoader.Builder(context).eventListener(object : EventListener {
+            override fun onSuccess(request: ImageRequest, result: SuccessResult) { decoded += result }
+        }).components {
+            add(SvgDecoder.Factory())
+            add(Mapper<String, Uri> { data, _ -> sources[data] })
+        }.build()
+    }
+
+    @Test
+    @Config(qualifiers = "w380dp-h1000dp-notnight-mdpi")
+    fun `original librepods supporter avatars and names remain separate tappable links`() {
+        val source = checkNotNull(javaClass.getResourceAsStream("/readme/reported-followups/librepods/README.md"))
+            .use { it.reader().readText() }.substringAfter("# Supporters").substringBefore("# Special Thanks")
+        val decoded = CopyOnWriteArrayList<SuccessResult>()
+        val links = mutableListOf<String>()
+        val loader = followupLoader("librepods", decoded)
+        try {
+            show("# Supporters READY\n\n$source", loader) { url, _ -> links += url }
+            compose.waitUntil(10_000) {
+                compose.waitForIdle()
+                decoded.filter { it.drawable is android.graphics.drawable.BitmapDrawable }.map { it.request.data }.distinct().size == 11
+            }
+            val labels = compose.onAllNodes(hasText("@", substring = true), useUnmergedTree = true).fetchSemanticsNodes()
+            assertEquals(11, labels.size)
+            labels.forEach { node ->
+                val text = node.config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString("") { it.text }
+                assertTrue("Leaked link syntax: $text", text.trim().matches(Regex("@[A-Za-z0-9]+")))
+            }
+            val avatars = compose.onAllNodesWithContentDescription("picture", useUnmergedTree = true).fetchSemanticsNodes()
+            assertEquals(11, avatars.size)
+            avatars.forEach { assertEquals(48, it.size.width); assertEquals(48, it.size.height) }
+            val name = compose.onNode(hasText("@davdroman", substring = true), useUnmergedTree = true)
+            val nameBounds = name.fetchSemanticsNode().boundsInRoot
+            val avatarBounds = avatars.first().boundsInRoot
+            assertEquals(avatarBounds.center.x, nameBounds.center.x, 2f)
+            assertTrue("Name must follow the image break", nameBounds.top >= avatarBounds.bottom)
+            compose.onAllNodesWithContentDescription("picture", useUnmergedTree = true)[0].performClick()
+            name.performTouchInput { click(androidx.compose.ui.geometry.Offset(center.x, height - 4f)) }
+            assertEquals(listOf("https://github.com/davdroman", "https://github.com/davdroman"), links)
+        } finally {
+            screenshot("reported-librepods-supporters")
+            loader.shutdown()
         }
     }
 

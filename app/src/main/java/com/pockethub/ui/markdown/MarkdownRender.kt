@@ -226,7 +226,11 @@ private val SMALL_IMAGE_MAX_DP = 48.dp
 private val MEDIUM_IMAGE_MAX_DP = 160.dp
 
 /** A header-only probe retains source dimensions without allocating source-sized pixels. */
-private data class ImageMeta(val loaded: Boolean, val size: androidx.compose.ui.unit.IntSize?)
+private data class ImageMeta(
+    val loaded: Boolean,
+    val size: androidx.compose.ui.unit.IntSize?,
+    val error: Throwable?,
+)
 
 /** Reset on source/theme/loader changes; never classify a new image using the previous size. */
 @Composable
@@ -240,8 +244,11 @@ private fun rememberImageMeta(src: String): ImageMeta? {
             val drawable = (result as? coil.request.SuccessResult)?.drawable
             val w = drawable?.intrinsicWidth ?: 0
             val h = drawable?.intrinsicHeight ?: 0
-            value = ImageMeta(drawable != null,
-                if (w > 0 && h > 0) androidx.compose.ui.unit.IntSize(w, h) else null)
+            value = ImageMeta(
+                drawable != null,
+                if (w > 0 && h > 0) androidx.compose.ui.unit.IntSize(w, h) else null,
+                (result as? coil.request.ErrorResult)?.throwable,
+            )
         }
     }.value
 }
@@ -276,14 +283,19 @@ private fun AdaptiveImage(img: InlineToken.Image, onTap: (String, LinkKind) -> U
 }
 
 @Composable
-private fun MarkdownImageError(modifier: Modifier = Modifier) {
+private fun MarkdownImageError(error: Throwable?, modifier: Modifier = Modifier) {
     val retry = LocalMarkdownImageRetry.current
+    val reason = com.pockethub.ui.components.imageLoadError(androidx.compose.ui.platform.LocalContext.current, error)
     Row(modifier.clickable(onClick = retry), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center) {
         Icon(Icons.Outlined.BrokenImage, stringResource(R.string.action_retry),
             tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
         Text(stringResource(R.string.action_retry), style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        Text(" · $reason", style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false))
     }
 }
 
@@ -304,7 +316,7 @@ private fun AdaptiveImageContent(img: InlineToken.Image, onTap: (String, LinkKin
         return
     }
     if (!meta.loaded) {
-        MarkdownImageError(Modifier.fillMaxWidth().height(28.dp))
+        MarkdownImageError(meta.error, Modifier.fillMaxWidth().height(28.dp))
         return
     }
     val intrinsic = meta.size
@@ -417,7 +429,7 @@ private fun RenderSquareImage(
                 }
             },
             error = {
-                MarkdownImageError(Modifier.fillMaxSize())
+                MarkdownImageError((painter.state as? coil.compose.AsyncImagePainter.State.Error)?.result?.throwable, Modifier.fillMaxSize())
             },
         )
     }
@@ -469,7 +481,7 @@ private fun RenderStripImage(
             }
         },
         error = {
-            MarkdownImageError(Modifier.fillMaxSize())
+            MarkdownImageError((painter.state as? coil.compose.AsyncImagePainter.State.Error)?.result?.throwable, Modifier.fillMaxSize())
         },
     )
 }
@@ -499,7 +511,7 @@ private fun RenderSizedImage(
             }
         },
         error = {
-            MarkdownImageError(Modifier.fillMaxSize())
+            MarkdownImageError((painter.state as? coil.compose.AsyncImagePainter.State.Error)?.result?.throwable, Modifier.fillMaxSize())
         },
     )
 }

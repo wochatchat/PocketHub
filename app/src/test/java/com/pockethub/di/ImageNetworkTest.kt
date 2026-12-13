@@ -58,6 +58,79 @@ class ImageNetworkTest {
     }
 
     @Test
+    fun `a socket timeout retries once and recovers the actual response`() {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.NO_RESPONSE))
+            server.enqueue(MockResponse().setBody("image"))
+            val client = imageHttpClient(OkHttpClient()).newBuilder()
+                .readTimeout(150, TimeUnit.MILLISECONDS).retryOnConnectionFailure(false).build()
+            client.newCall(Request.Builder().url(server.url("/image")).build()).execute().use {
+                assertEquals("image", it.body!!.string())
+            }
+            assertEquals(2, server.requestCount)
+        }
+    }
+
+    @Test
+    fun `persistent socket timeouts stop after two requests`() {
+        MockWebServer().use { server ->
+            repeat(2) { server.enqueue(MockResponse().setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.NO_RESPONSE)) }
+            val client = imageHttpClient(OkHttpClient()).newBuilder()
+                .readTimeout(150, TimeUnit.MILLISECONDS).retryOnConnectionFailure(false).build()
+            assertThrows(java.net.SocketTimeoutException::class.java) {
+                client.newCall(Request.Builder().url(server.url("/image")).build()).execute().close()
+            }
+            assertEquals(2, server.requestCount)
+        }
+    }
+
+    @Test
+    fun `total call timeout and explicit cancellation never start another request`() {
+        for (cancel in listOf(false, true)) {
+            MockWebServer().use { server ->
+                val dispatched = java.util.concurrent.CountDownLatch(1)
+                server.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
+                    override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): MockResponse {
+                        dispatched.countDown()
+                        return MockResponse().setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.NO_RESPONSE)
+                    }
+                }
+                val client = imageHttpClient(OkHttpClient()).newBuilder()
+                    .callTimeout(if (cancel) 3_000L else 250L, TimeUnit.MILLISECONDS)
+                    .retryOnConnectionFailure(false).build()
+                val call = client.newCall(Request.Builder().url(server.url("/image")).build())
+                val executor = java.util.concurrent.Executors.newSingleThreadExecutor()
+                try {
+                    val outcome = executor.submit<java.io.IOException?> {
+                        try { call.execute().close(); null } catch (error: java.io.IOException) { error }
+                    }
+                    assertTrue(dispatched.await(2, TimeUnit.SECONDS))
+                    if (cancel) call.cancel()
+                    assertNotNull(outcome.get(4, TimeUnit.SECONDS))
+                    assertTrue(call.isCanceled())
+                    assertEquals(1, server.requestCount)
+                } finally {
+                    call.cancel()
+                    executor.shutdownNow()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `an interrupted IO operation does not retry`() {
+        var attempts = 0
+        val client = imageHttpClient(OkHttpClient()).newBuilder().addInterceptor {
+            attempts++
+            throw java.io.InterruptedIOException("interrupted")
+        }.build()
+        assertThrows(java.io.InterruptedIOException::class.java) {
+            client.newCall(Request.Builder().url("https://example.test/image").build()).execute().close()
+        }
+        assertEquals(1, attempts)
+    }
+
+    @Test
     fun `permanent failures rate limits and retry after never loop`() {
         MockWebServer().use { server ->
             val client = imageHttpClient(OkHttpClient())
