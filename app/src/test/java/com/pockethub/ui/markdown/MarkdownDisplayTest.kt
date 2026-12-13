@@ -259,7 +259,7 @@ class MarkdownDisplayTest {
         assertTrue("Expected one grid row: $images", images.all { kotlin.math.abs(it.top - images.first().top) < 1f })
         assertTrue(images.zipWithNext().all { (a, b) -> a.right < b.left })
         images.forEach { assertEquals(44f, it.width, 1f) }
-        val googleText = compose.onNodeWithText("Google", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val googleText = compose.onNode(hasText("Google", substring = true), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         assertEquals("Cell label and icon must share the cell center", images.first().center.x, googleText.center.x, 2f)
         screenshot("reported-freellmapi-provider-grid")
         compose.onNode(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.HorizontalScrollAxisRange))
@@ -276,9 +276,16 @@ class MarkdownDisplayTest {
         val errors = CopyOnWriteArrayList<coil.request.ErrorResult>()
         show("# The Gateway Keeps Growing READY\n\n$source", screenshotLoader(onError = { errors += it }) { decoded += it })
         try {
-            compose.waitUntil(10_000) { decoded.filter { it.drawable is android.graphics.drawable.BitmapDrawable }.size >= 2 || errors.isNotEmpty() }
+            compose.waitUntil(10_000) {
+                compose.waitForIdle()
+                decoded.filter { it.drawable is android.graphics.drawable.BitmapDrawable }.map { it.request.data }.distinct().size >= 2 || errors.isNotEmpty()
+            }
             assertTrue(errors.joinToString { "${it.request.data}: ${it.throwable.stackTraceToString()}" }, errors.isEmpty())
         } finally {
+            File("build/reports/readme-corpus/omniroute-image-results.txt").writeText(
+                decoded.joinToString("\n") { "${it.request.data}: ${it.drawable.javaClass.name}" } +
+                    errors.joinToString("\n") { "${it.request.data}: ${it.throwable.stackTraceToString()}" },
+            )
             screenshot("reported-omniroute-diagrams")
             compose.onRoot(useUnmergedTree = true).printToLog("OmniRouteLayout")
         }
