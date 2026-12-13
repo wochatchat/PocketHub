@@ -89,13 +89,16 @@ internal fun markdownImageDecodeSize(widthDp: Float, heightDp: Float, density: F
 internal fun rememberMarkdownImageRequest(src: String, widthDp: Float, heightDp: Float): ImageRequest {
     val context = LocalContext.current
     val density = LocalDensity.current.density
-    return remember(context, src, widthDp, heightDp, density) {
+    val dark = com.pockethub.ui.theme.LocalDarkTheme.current
+    return remember(context, src, widthDp, heightDp, density, dark) {
         val size = markdownImageDecodeSize(widthDp, heightDp, density)
         ImageRequest.Builder(context)
             .data(src)
             .size(size.width, size.height)
             .scale(coil.size.Scale.FIT)
             .precision(coil.size.Precision.EXACT)
+            .setParameter("pockethub#svg-theme-v1", dark)
+            .decoderFactory(MarkdownSvgDecoderFactory(dark))
             .build()
     }
 }

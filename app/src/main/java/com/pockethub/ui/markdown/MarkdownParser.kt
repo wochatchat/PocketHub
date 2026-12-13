@@ -23,7 +23,8 @@ private val HTML_CODE_LANG = Regex(
 )
 private val HTML_ATTRIBUTE = Regex("""(?:^|\s)([a-zA-Z_:][a-zA-Z0-9_.:-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))""")
 private val CLEAN_FENCE_LINE = Regex("""^((?: {0,3}> ?)*) {0,3}(`{3,}|~{3,})(.*)$""")
-private val HTML_INLINE_CODE = Regex("<(?:code|kbd)\\b[^>]*>([\\s\\S]*?)</\\s*(?:code|kbd)\\s*>", RegexOption.IGNORE_CASE)
+private val HTML_INLINE_CODE = Regex("<(code|kbd)\\b[^>]*>([\\s\\S]*?)</\\s*\\1\\s*>", RegexOption.IGNORE_CASE)
+private val HTML_KEYCAP_MARKUP = Regex("<(?:img|picture|a|strong|b|em|i|span|kbd)\\b", RegexOption.IGNORE_CASE)
 
 private fun htmlAttribute(tag: String, name: String): String? = HTML_ATTRIBUTE.findAll(tag)
     .firstOrNull { it.groupValues[1].equals(name, ignoreCase = true) }
@@ -69,8 +70,8 @@ private fun String.removeYamlFrontMatter(): String {
 internal fun cleanMarkdown(markdown: String): String {
     // Normalize CRLF first so line-based parsing (headings, lists, tables)
     // doesn't trip over stray \r characters from Windows-edited READMEs.
-    val normalized = markdown.replace("\r\n", "\n")
-        .removeYamlFrontMatter()
+    val normalized = normalizeHtmlLayoutIndentation(markdown.replace("\r\n", "\n")
+        .removeYamlFrontMatter())
     // Consume whole fence lines: a longer closing fence must not leave spare
     // ticks that pair with an unrelated inline span later in the document.
     val protected = mutableListOf<String>()
@@ -116,8 +117,17 @@ internal fun cleanMarkdown(markdown: String): String {
                 append(shielded, spanCursor, spanCursor + 2); spanCursor += 2; continue
             }
             val htmlCode = if (shielded[spanCursor] == '<') HTML_INLINE_CODE.matchAt(shielded, spanCursor) else null
+            if (htmlCode != null && htmlCode.groupValues[1].equals("kbd", ignoreCase = true) &&
+                HTML_KEYCAP_MARKUP.containsMatchIn(htmlCode.groupValues[2])
+            ) {
+                // Rich keycaps are agent/logo links; leave their contents available
+                // to the image and anchor conversions instead of shielding raw HTML.
+                append(htmlCode.groupValues[2])
+                spanCursor = htmlCode.range.last + 1
+                continue
+            }
             if (htmlCode != null) {
-                val value = decodeMarkdownEntities(htmlCode.groupValues[1]).replace('\n', ' ')
+                val value = decodeMarkdownEntities(htmlCode.groupValues[2]).replace('\n', ' ')
                 val ticks = "`".repeat((Regex("`+").findAll(value).maxOfOrNull { it.value.length } ?: 0) + 1)
                 append("\u0008${spans.size}\u0008")
                 spans += if (value.isEmpty()) "" else "$ticks $value $ticks"
@@ -420,7 +430,17 @@ private fun cleanSegment(markdown: String): String {
             ) { m ->
                 val body = m.groupValues[1].trim()
                 val segments = body.split(Regex("\\n\\s*\\n")).filter { it.isNotBlank() }
-                "\n" + segments.joinToString("\n\n") { "\u0006${it.trim()}\u0006" } + "\n"
+                "\n" + segments.joinToString("\n\n") { segment ->
+                    // Pipe rows must start/end with their structural delimiters.
+                    // Wrapping an HTML table in paragraph markers made the first
+                    // headerless separator unrecognizable and flattened the grid.
+                    if (segment.lineSequence().any { it.trimStart().startsWith('|') }) {
+                        segment.lines().joinToString("\n") { line ->
+                            if (line.trimStart().startsWith('|') || line.isBlank()) line
+                            else "\u0006${line.trim()}\u0006"
+                        }
+                    } else "\u0006${segment.trim()}\u0006"
+                } + "\n"
             }
             // Inline tags with no markdown equivalent — drop the tag, keep inner text.
             .replace(Regex("<\\s*/?(?:u|mark|small|big|font|sub|sup)\\b[^>]*>", RegexOption.IGNORE_CASE), "")

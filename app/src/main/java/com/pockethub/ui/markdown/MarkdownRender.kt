@@ -92,8 +92,33 @@ internal fun RenderInlineParts(parts: List<InlineToken>, style: androidx.compose
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun RichParagraph(parts: List<InlineToken>, onTap: (String, LinkKind) -> Unit, paragraphSpacing: androidx.compose.ui.unit.Dp = 3.dp, centered: Boolean = false) {
+    val linkedLabels = remember(parts) {
+        parts.chunked(2).takeIf { groups -> groups.isNotEmpty() && groups.all { group ->
+            val image = group.firstOrNull() as? InlineToken.Image
+            val label = group.getOrNull(1) as? InlineToken.Text
+            image != null && image.wrapUrl != null && image.hintW?.let { it in 1..48 } == true && label != null &&
+                label.span.length <= 80 && '\n' !in label.span.text
+        } }
+    }
+    if (linkedLabels != null) {
+        FlowRow(
+            modifier = Modifier.fillMaxWidth().padding(vertical = paragraphSpacing),
+            horizontalArrangement = if (centered) Arrangement.Center else Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            linkedLabels.forEach { group ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AdaptiveImage(group[0] as InlineToken.Image, onTap)
+                    Spacer(Modifier.width(4.dp))
+                    RenderInlineParts(listOf(group[1]), MaterialTheme.typography.bodyMedium, onTap)
+                }
+            }
+        }
+        return
+    }
     // Inline-aligned images: collect adjacent images into a run, then split the run into
     // badge walls (compact, inline) and content images (full-width). Text tokens get rendered
     // as standalone ClickableText below.
@@ -609,7 +634,7 @@ internal fun TableCell(
     // vanished. RichParagraph renders image runs + text together.
     if (parts.any { it is InlineToken.Image }) {
         Column(modifier.padding(4.dp)) {
-            RichParagraph(parts, onTap, paragraphSpacing = 0.dp)
+            RichParagraph(parts, onTap, paragraphSpacing = 0.dp, centered = align == 1)
         }
         return
     }

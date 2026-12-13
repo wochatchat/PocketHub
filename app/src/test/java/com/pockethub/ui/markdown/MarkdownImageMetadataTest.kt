@@ -93,6 +93,35 @@ class MarkdownImageMetadataTest {
     }
 
     @Test
+    fun `original OmniRoute SVGs decode visible colored content with bounded pixels in both themes`() = runImageTest {
+        val loader = ImageLoader.Builder(context).components { add(SvgDecoder.Factory()) }.build()
+        try {
+            for (name in listOf("readme-hero.svg", "readme-lts-rail.svg", "works-zero-config.svg")) {
+                val source = File(context.cacheDir, name).apply {
+                    writeBytes(checkNotNull(this@MarkdownImageMetadataTest.javaClass.getResourceAsStream("/readme/screenshot-regressions/omniroute/$name")).use { it.readBytes() })
+                }
+                for (dark in listOf(false, true)) {
+                    val result = loader.execute(ImageRequest.Builder(context).data(source).size(720, 420)
+                        .scale(Scale.FIT).allowHardware(false).bitmapConfig(Bitmap.Config.ARGB_8888)
+                        .setParameter("svg-theme-test", dark).decoderFactory(MarkdownSvgDecoderFactory(dark)).build())
+                    assertTrue("$name dark=$dark: $result", result is SuccessResult)
+                    val bitmap = ((result as SuccessResult).drawable as BitmapDrawable).bitmap
+                    assertTrue(bitmap.width <= 720 && bitmap.height <= 420)
+                    val colors = mutableSetOf<Int>()
+                    for (y in 0 until bitmap.height step 2) for (x in 0 until bitmap.width step 2) colors += bitmap.getPixel(x, y)
+                    assertTrue("$name dark=$dark rendered a flat image: ${colors.size} colors", colors.size > 100)
+                    val expected = android.graphics.Color.parseColor(if (dark) "#11120f" else "#f3f1e9")
+                    assertEquals("$name background dark=$dark", expected, bitmap.getPixel(bitmap.width / 2, 4))
+                    val target = File("build/reports/readme-corpus/screenshots").apply { mkdirs() }.resolve("omniroute-${name.removeSuffix(".svg")}-${if (dark) "dark" else "light"}.png")
+                    target.outputStream().use { assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+                }
+            }
+        } finally {
+            loader.shutdown()
+        }
+    }
+
+    @Test
     fun `SVG badges retain natural dimensions and malformed sources report load failure`() = runImageTest {
         val source = File.createTempFile("readme-badge-", ".svg", context.cacheDir)
         source.writeText("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"122\" height=\"20\"><rect width=\"122\" height=\"20\"/></svg>")

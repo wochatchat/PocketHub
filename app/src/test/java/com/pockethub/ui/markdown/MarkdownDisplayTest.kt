@@ -185,6 +185,97 @@ class MarkdownDisplayTest {
         }
     }
 
+    private fun screenshotSource(repo: String): String = checkNotNull(javaClass.getResourceAsStream(
+        "/readme/screenshot-regressions/$repo/README.md",
+    )).use { it.reader().readText() }
+
+    private fun screenshotLoader(onSuccess: (SuccessResult) -> Unit = {}): ImageLoader {
+        val context = RuntimeEnvironment.getApplication()
+        val manifest = checkNotNull(javaClass.getResourceAsStream("/readme/screenshot-regressions/images.json"))
+            .use { org.json.JSONArray(it.reader().readText()) }
+        val sources = (0 until manifest.length()).associate { index ->
+            val asset = manifest.getJSONObject(index)
+            val file = asset.getString("file")
+            val target = File(context.cacheDir, "screenshot-${file.replace('/', '-')}")
+            target.writeBytes(checkNotNull(javaClass.getResourceAsStream("/readme/screenshot-regressions/$file")).use { it.readBytes() })
+            asset.getString("src") to Uri.fromFile(target)
+        }
+        return ImageLoader.Builder(context).eventListener(object : EventListener {
+            override fun onSuccess(request: ImageRequest, result: SuccessResult) = onSuccess(result)
+        }).components {
+            add(SvgDecoder.Factory())
+            add(Mapper<String, Uri> { data, _ -> sources.entries.firstOrNull { (src, _) ->
+                data.endsWith(src) || data.endsWith("/$src")
+            }?.value ?: sources.getValue("docs/logo.png") })
+        }.build()
+    }
+
+    @Test
+    @Config(qualifiers = "w380dp-h1400dp-notnight-mdpi")
+    fun `reported Orca keycap links show icons next to tappable labels`() {
+        val source = screenshotSource("orca").substringAfter("## Supported Agents").substringBefore("\n## ")
+        val decoded = CopyOnWriteArrayList<SuccessResult>()
+        val links = mutableListOf<String>()
+        show("# Supported Agents READY\n\n$source", screenshotLoader { decoded += it }) { url, _ -> links += url }
+        compose.waitUntil(10_000) { decoded.any { it.drawable is android.graphics.drawable.BitmapDrawable } }
+        val image = compose.onNodeWithContentDescription("Claude Code logo", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val label = compose.onNode(hasText("Claude Code", substring = true), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertTrue("Icon $image should sit next to label $label", kotlin.math.abs(image.center.y - label.center.y) < 12f && image.right <= label.left)
+        compose.onNode(hasText("Claude Code", substring = true), useUnmergedTree = true).performTouchInput { click(center) }
+        assertEquals("https://docs.anthropic.com/claude/docs/claude-code", links.single())
+        assertTrue(compose.onAllNodes(hasText("<img", substring = true), useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+        screenshot("reported-orca-agent-links")
+    }
+
+    @Test
+    @Config(qualifiers = "w380dp-h1800dp-notnight-mdpi")
+    fun `reported VoiceStudio hero renders normal links and badge instead of code`() {
+        val source = screenshotSource("voicestudio").substringBefore("## What you can do")
+        val decoded = CopyOnWriteArrayList<SuccessResult>()
+        val links = mutableListOf<String>()
+        show("# READY\n\n$source", screenshotLoader { decoded += it }) { url, _ -> links += url }
+        compose.waitUntil(10_000) { decoded.any { it.drawable is android.graphics.drawable.BitmapDrawable } }
+        compose.onNodeWithContentDescription("Trendshift badge showing where VoiceStudio ranks among trending repositories", useUnmergedTree = true).assertExists()
+        compose.onNode(hasText("Website", substring = true), useUnmergedTree = true).performTouchInput { click(androidx.compose.ui.geometry.Offset(26f, 8f)) }
+        assertTrue(links.toString(), links.any { it.startsWith("https://voicestudio.sh/?") })
+        assertTrue(compose.onAllNodes(hasText("[Website]", substring = true), useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+        screenshot("reported-voicestudio-hero")
+    }
+
+    @Test
+    @Config(qualifiers = "w380dp-h1100dp-notnight-mdpi")
+    fun `reported FreeLLMAPI provider images remain a centered scrollable grid`() {
+        val source = screenshotSource("freellmapi").substringAfter("## Supported providers").substringBefore("## Compatible CLIs")
+        val decoded = CopyOnWriteArrayList<SuccessResult>()
+        show("# Supported providers READY\n\n$source", screenshotLoader { decoded += it })
+        compose.waitUntil(10_000) { decoded.filter { it.drawable is android.graphics.drawable.BitmapDrawable }.size >= 11 }
+        val images = listOf("Google", "Groq", "Cerebras", "OpenCode Zen").map {
+            compose.onNodeWithContentDescription(it, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        }
+        assertTrue("Expected one grid row: $images", images.all { kotlin.math.abs(it.top - images.first().top) < 1f })
+        assertTrue(images.zipWithNext().all { (a, b) -> a.right < b.left })
+        images.forEach { assertEquals(44f, it.width, 1f) }
+        val googleText = compose.onNodeWithText("Google", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertEquals("Cell label and icon must share the cell center", images.first().center.x, googleText.center.x, 2f)
+        screenshot("reported-freellmapi-provider-grid")
+    }
+
+    @Test
+    @Config(qualifiers = "w380dp-h1000dp-notnight-mdpi")
+    fun `reported OmniRoute SVG diagrams render through the actual Markdown image requests`() {
+        val source = screenshotSource("omniroute").substringAfter("## The Gateway Keeps Growing").substringBefore("```bash")
+        val decoded = CopyOnWriteArrayList<SuccessResult>()
+        show("# The Gateway Keeps Growing READY\n\n$source", screenshotLoader { decoded += it })
+        compose.waitUntil(10_000) { decoded.filter { it.drawable is android.graphics.drawable.BitmapDrawable }.size >= 2 }
+        decoded.filter { it.drawable is android.graphics.drawable.BitmapDrawable }.forEach {
+            val bitmap = (it.drawable as android.graphics.drawable.BitmapDrawable).bitmap
+            val colors = mutableSetOf<Int>()
+            for (y in 0 until bitmap.height step 2) for (x in 0 until bitmap.width step 2) colors += bitmap.getPixel(x, y)
+            assertTrue("Diagram must have visible content: ${colors.size} colors", colors.size > 40)
+        }
+        screenshot("reported-omniroute-diagrams")
+    }
+
     @Test
     fun `nested quoted tables alerts and tasks are visible in actual layout`() {
         show("""
