@@ -108,7 +108,7 @@ class MarkdownImageLoadingTest {
             val loader = loader(OkHttpClient.Builder().readTimeout(150, TimeUnit.MILLISECONDS)
                 .retryOnConnectionFailure(false).build())
             try {
-                show(server.url("/timeout-image").toString(), loader)
+                show(server.url("/timeout-image").newBuilder().host("127.0.0.1").build().toString(), loader)
                 compose.waitUntil(10_000) {
                     compose.waitForIdle()
                     compose.onAllNodesWithContentDescription("network-image", useUnmergedTree = true).fetchSemanticsNodes().size == 1
@@ -128,6 +128,11 @@ class MarkdownImageLoadingTest {
         val requests = java.util.concurrent.CopyOnWriteArrayList<String>()
         val decoded = java.util.concurrent.CopyOnWriteArrayList<coil.request.SuccessResult>()
         MockWebServer().use { server ->
+            val certificate = okhttp3.tls.HeldCertificate.Builder().commonName("localhost")
+                .addSubjectAlternativeName("127.0.0.1").build()
+            val serverTls = okhttp3.tls.HandshakeCertificates.Builder().heldCertificate(certificate).build()
+            val clientTls = okhttp3.tls.HandshakeCertificates.Builder().addTrustedCertificate(certificate.certificate).build()
+            server.useHttps(serverTls.sslSocketFactory(), false)
             server.dispatcher = object : Dispatcher() {
                 override fun dispatch(request: RecordedRequest): MockResponse {
                     val path = request.path.orEmpty()
@@ -141,11 +146,13 @@ class MarkdownImageLoadingTest {
                 }
             }
             // Keep the original request/cache key; route only the transport into the fixture server.
-            val client = OkHttpClient.Builder().addInterceptor { chain ->
-                val original = chain.request()
-                assertEquals("raw.githubusercontent.com", original.url.host)
-                chain.proceed(original.newBuilder().url(server.url(original.url.encodedPath)).build())
-            }.build()
+            val client = OkHttpClient.Builder().sslSocketFactory(clientTls.sslSocketFactory(), clientTls.trustManager)
+                .addInterceptor { chain ->
+                    val original = chain.request()
+                    assertEquals("raw.githubusercontent.com", original.url.host)
+                    val local = server.url(original.url.encodedPath).newBuilder().host("127.0.0.1").build()
+                    chain.proceed(original.newBuilder().url(local).build())
+                }.build()
             val loader = loader(client).newBuilder().eventListener(object : coil.EventListener {
                 override fun onSuccess(request: coil.request.ImageRequest, result: coil.request.SuccessResult) {
                     if (result.drawable is android.graphics.drawable.BitmapDrawable) decoded += result

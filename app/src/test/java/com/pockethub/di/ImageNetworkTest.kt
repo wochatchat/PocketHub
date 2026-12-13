@@ -39,7 +39,7 @@ class ImageNetworkTest {
             server.enqueue(MockResponse().setResponseCode(503).setBody("temporary"))
             server.enqueue(MockResponse().setBody("image"))
             val client = imageHttpClient(OkHttpClient())
-            client.newCall(Request.Builder().url(server.url("/image")).build()).execute().use {
+            client.newCall(Request.Builder().url(server.url("/image").newBuilder().host("127.0.0.1").build()).build()).execute().use {
                 assertEquals(200, it.code)
                 assertEquals("image", it.body!!.string())
             }
@@ -52,7 +52,7 @@ class ImageNetworkTest {
         MockWebServer().use { server ->
             repeat(2) { server.enqueue(MockResponse().setResponseCode(502)) }
             val client = imageHttpClient(OkHttpClient())
-            client.newCall(Request.Builder().url(server.url("/image")).build()).execute().use { assertEquals(502, it.code) }
+            client.newCall(Request.Builder().url(server.url("/image").newBuilder().host("127.0.0.1").build()).build()).execute().use { assertEquals(502, it.code) }
             assertEquals(2, server.requestCount)
         }
     }
@@ -64,7 +64,7 @@ class ImageNetworkTest {
             server.enqueue(MockResponse().setBody("image"))
             val client = imageHttpClient(OkHttpClient()).newBuilder()
                 .readTimeout(150, TimeUnit.MILLISECONDS).retryOnConnectionFailure(false).build()
-            client.newCall(Request.Builder().url(server.url("/image")).build()).execute().use {
+            client.newCall(Request.Builder().url(server.url("/image").newBuilder().host("127.0.0.1").build()).build()).execute().use {
                 assertEquals("image", it.body!!.string())
             }
             assertEquals(2, server.requestCount)
@@ -78,7 +78,7 @@ class ImageNetworkTest {
             val client = imageHttpClient(OkHttpClient()).newBuilder()
                 .readTimeout(150, TimeUnit.MILLISECONDS).retryOnConnectionFailure(false).build()
             assertThrows(java.net.SocketTimeoutException::class.java) {
-                client.newCall(Request.Builder().url(server.url("/image")).build()).execute().close()
+                client.newCall(Request.Builder().url(server.url("/image").newBuilder().host("127.0.0.1").build()).build()).execute().close()
             }
             assertEquals(2, server.requestCount)
         }
@@ -98,7 +98,7 @@ class ImageNetworkTest {
                 val client = imageHttpClient(OkHttpClient()).newBuilder()
                     .callTimeout(if (cancel) 3_000L else 250L, TimeUnit.MILLISECONDS)
                     .retryOnConnectionFailure(false).build()
-                val call = client.newCall(Request.Builder().url(server.url("/image")).build())
+                val call = client.newCall(Request.Builder().url(server.url("/image").newBuilder().host("127.0.0.1").build()).build())
                 val executor = java.util.concurrent.Executors.newSingleThreadExecutor()
                 try {
                     val outcome = executor.submit<java.io.IOException?> {
