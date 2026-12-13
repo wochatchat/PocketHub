@@ -178,7 +178,13 @@ private fun ZoomableImage(
     val state = remember(url) { ImagePreviewState() }
     val gesture = remember(url) { ImagePreviewGesture() }
     val currentOnExit by rememberUpdatedState(onExit)
-    val request = remember(context, url) { ImageRequest.Builder(context).data(url).crossfade(true).build() }
+    val dark = com.pockethub.ui.theme.LocalDarkTheme.current
+    val request = remember(context, url, dark) {
+        ImageRequest.Builder(context).data(url).crossfade(true)
+            .setParameter("pockethub#svg-theme-v1", dark)
+            .decoderFactory(com.pockethub.ui.markdown.MarkdownSvgDecoderFactory(dark))
+            .build()
+    }
     DisposableEffect(state) {
         onDispose { state.stopAnimation() }
     }

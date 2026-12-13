@@ -189,7 +189,7 @@ class MarkdownDisplayTest {
         "/readme/screenshot-regressions/$repo/README.md",
     )).use { it.reader().readText() }
 
-    private fun screenshotLoader(onSuccess: (SuccessResult) -> Unit = {}): ImageLoader {
+    private fun screenshotLoader(onError: (coil.request.ErrorResult) -> Unit = {}, onSuccess: (SuccessResult) -> Unit = {}): ImageLoader {
         val context = RuntimeEnvironment.getApplication()
         val manifest = checkNotNull(javaClass.getResourceAsStream("/readme/screenshot-regressions/images.json"))
             .use { org.json.JSONArray(it.reader().readText()) }
@@ -202,11 +202,14 @@ class MarkdownDisplayTest {
         }
         return ImageLoader.Builder(context).eventListener(object : EventListener {
             override fun onSuccess(request: ImageRequest, result: SuccessResult) = onSuccess(result)
+            override fun onError(request: ImageRequest, result: coil.request.ErrorResult) = onError(result)
         }).components {
             add(SvgDecoder.Factory())
-            add(Mapper<String, Uri> { data, _ -> sources.entries.firstOrNull { (src, _) ->
-                data.endsWith(src) || data.endsWith("/$src")
-            }?.value ?: sources.getValue("docs/logo.png") })
+            add(Mapper<String, Uri> { data, _ ->
+                sources[data] ?: sources.entries.firstOrNull { (src, _) ->
+                    !src.startsWith("https://") && data.endsWith("/$src")
+                }?.value ?: Uri.fromFile(File(context.cacheDir, "missing-original-image"))
+            })
         }.build()
     }
 
@@ -250,7 +253,8 @@ class MarkdownDisplayTest {
         show("# Supported providers READY\n\n$source", screenshotLoader { decoded += it })
         compose.waitUntil(10_000) { decoded.filter { it.drawable is android.graphics.drawable.BitmapDrawable }.size >= 11 }
         val images = listOf("Google", "Groq", "Cerebras", "OpenCode Zen").map {
-            compose.onNodeWithContentDescription(it, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            val node = compose.onNodeWithContentDescription(it, useUnmergedTree = true).fetchSemanticsNode()
+            androidx.compose.ui.geometry.Rect(node.positionInRoot, androidx.compose.ui.geometry.Size(node.size.width.toFloat(), node.size.height.toFloat()))
         }
         assertTrue("Expected one grid row: $images", images.all { kotlin.math.abs(it.top - images.first().top) < 1f })
         assertTrue(images.zipWithNext().all { (a, b) -> a.right < b.left })
@@ -258,6 +262,10 @@ class MarkdownDisplayTest {
         val googleText = compose.onNodeWithText("Google", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         assertEquals("Cell label and icon must share the cell center", images.first().center.x, googleText.center.x, 2f)
         screenshot("reported-freellmapi-provider-grid")
+        compose.onNode(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.HorizontalScrollAxisRange))
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.ScrollBy) { it(400f, 0f) }
+        compose.onNodeWithContentDescription("OpenCode Zen", useUnmergedTree = true).assertIsDisplayed()
+        screenshot("reported-freellmapi-provider-grid-scrolled")
     }
 
     @Test
@@ -265,8 +273,15 @@ class MarkdownDisplayTest {
     fun `reported OmniRoute SVG diagrams render through the actual Markdown image requests`() {
         val source = screenshotSource("omniroute").substringAfter("## The Gateway Keeps Growing").substringBefore("```bash")
         val decoded = CopyOnWriteArrayList<SuccessResult>()
-        show("# The Gateway Keeps Growing READY\n\n$source", screenshotLoader { decoded += it })
-        compose.waitUntil(10_000) { decoded.filter { it.drawable is android.graphics.drawable.BitmapDrawable }.size >= 2 }
+        val errors = CopyOnWriteArrayList<coil.request.ErrorResult>()
+        show("# The Gateway Keeps Growing READY\n\n$source", screenshotLoader(onError = { errors += it }) { decoded += it })
+        try {
+            compose.waitUntil(10_000) { decoded.filter { it.drawable is android.graphics.drawable.BitmapDrawable }.size >= 2 || errors.isNotEmpty() }
+            assertTrue(errors.joinToString { "${it.request.data}: ${it.throwable.stackTraceToString()}" }, errors.isEmpty())
+        } finally {
+            screenshot("reported-omniroute-diagrams")
+            compose.onRoot(useUnmergedTree = true).printToLog("OmniRouteLayout")
+        }
         decoded.filter { it.drawable is android.graphics.drawable.BitmapDrawable }.forEach {
             val bitmap = (it.drawable as android.graphics.drawable.BitmapDrawable).bitmap
             val colors = mutableSetOf<Int>()

@@ -83,7 +83,8 @@ internal fun resolveMarkdownSvgCss(svg: String, dark: Boolean): String {
             CSS_VARIABLE.findAll(root.groupValues[1]).forEach { variable ->
                 variables[variable.groupValues[1]] = variable.groupValues[2].trim()
             }
-            ":root{${CSS_VARIABLE.replace(root.groupValues[1], "")}}"
+            val remaining = CSS_VARIABLE.replace(root.groupValues[1], "").trim()
+            if (remaining.isEmpty()) "" else ":root{$remaining}"
         }
         "<style>$withoutDefinitions</style>"
     }
