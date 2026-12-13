@@ -171,7 +171,11 @@ object NetworkModule {
     // process death) → network. Crossfade smooths cache-miss loads.
     @Provides
     @Singleton
-    fun provideImageLoader(@ApplicationContext context: Context): ImageLoader = ImageLoader.Builder(context)
+    fun provideImageLoader(
+        @ApplicationContext context: Context,
+        @javax.inject.Named("publicOkHttp") publicClient: OkHttpClient,
+    ): ImageLoader = ImageLoader.Builder(context)
+        .okHttpClient(imageHttpClient(publicClient))
         .components {
             add(SvgDecoder.Factory())
             add(GifDecoder.Factory())

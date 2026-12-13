@@ -39,9 +39,10 @@ private fun readSvgSize(input: InputStream): Pair<Float, Float> {
 }
 
 /** Read source dimensions without allocating the source image's pixels (including SVG viewBox). */
-internal fun markdownImageMetadataRequest(context: Context, src: String): ImageRequest =
+internal fun markdownImageMetadataRequest(context: Context, src: String, refresh: Boolean = false): ImageRequest =
     ImageRequest.Builder(context)
         .data(src)
+        .diskCachePolicy(if (refresh) CachePolicy.WRITE_ONLY else CachePolicy.ENABLED)
         // Metadata drawables must never replace, or be mistaken for, rendered images in memory.
         // Keep the disk cache enabled so the display request can reuse the downloaded source.
         .memoryCachePolicy(CachePolicy.DISABLED)

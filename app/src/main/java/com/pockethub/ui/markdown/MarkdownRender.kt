@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -55,7 +56,6 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
@@ -233,9 +233,10 @@ private data class ImageMeta(val loaded: Boolean, val size: androidx.compose.ui.
 private fun rememberImageMeta(src: String): ImageMeta? {
     val loader = LocalAppImageLoader.current
     val context = androidx.compose.ui.platform.LocalContext.current
-    return androidx.compose.runtime.key(src, loader, context) {
+    val refresh = LocalMarkdownImageAttempt.current > 0
+    return androidx.compose.runtime.key(src, loader, context, refresh) {
         androidx.compose.runtime.produceState<ImageMeta?>(initialValue = null) {
-            val result = loader.execute(markdownImageMetadataRequest(context, src))
+            val result = loader.execute(markdownImageMetadataRequest(context, src, refresh))
             val drawable = (result as? coil.request.SuccessResult)?.drawable
             val w = drawable?.intrinsicWidth ?: 0
             val h = drawable?.intrinsicHeight ?: 0
@@ -258,8 +259,36 @@ private fun rememberImageMeta(src: String): ImageMeta? {
  *  4. Medium images (≤ 160dp, logos/icons) → natural size capped, no card.
  *  5. Everything else (banners/screenshots) → full-width, rounded.
  */
+private val LocalMarkdownImageRetry = androidx.compose.runtime.staticCompositionLocalOf<() -> Unit> { {} }
+private val LocalMarkdownImageAttempt = androidx.compose.runtime.staticCompositionLocalOf { 0 }
+
 @Composable
 private fun AdaptiveImage(img: InlineToken.Image, onTap: (String, LinkKind) -> Unit) {
+    var attempt by remember(img) { androidx.compose.runtime.mutableIntStateOf(0) }
+    androidx.compose.runtime.key(img, attempt) {
+        androidx.compose.runtime.CompositionLocalProvider(
+            LocalMarkdownImageRetry provides { attempt++ },
+            LocalMarkdownImageAttempt provides attempt,
+        ) {
+            AdaptiveImageContent(img, onTap)
+        }
+    }
+}
+
+@Composable
+private fun MarkdownImageError(modifier: Modifier = Modifier) {
+    val retry = LocalMarkdownImageRetry.current
+    Row(modifier.clickable(onClick = retry), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center) {
+        Icon(Icons.Outlined.BrokenImage, stringResource(R.string.action_retry),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
+        Text(stringResource(R.string.action_retry), style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+    }
+}
+
+@Composable
+private fun AdaptiveImageContent(img: InlineToken.Image, onTap: (String, LinkKind) -> Unit) {
     val clickTarget = img.wrapUrl ?: img.src
     val kind = if (img.wrapUrl != null) classifyLink(img.wrapUrl) else LinkKind.IMAGE_URL
     // <picture> dark/light variants: GitHub swaps by prefers-color-scheme.
@@ -267,7 +296,18 @@ private fun AdaptiveImage(img: InlineToken.Image, onTap: (String, LinkKind) -> U
     val themeSrc = if (com.pockethub.ui.theme.LocalDarkTheme.current) pic.darkSrc ?: img.src else pic.lightSrc ?: img.src
     val effectiveImg = img.copy(src = themeSrc, alt = pic.base)
     val meta = rememberImageMeta(effectiveImg.src)
-    val intrinsic = meta?.size
+    if (meta == null) {
+        // Do not start a display download while the metadata request owns the source.
+        Box(Modifier.size(32.dp, 20.dp), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(Modifier.size(10.dp), strokeWidth = 1.dp)
+        }
+        return
+    }
+    if (!meta.loaded) {
+        MarkdownImageError(Modifier.fillMaxWidth().height(28.dp))
+        return
+    }
+    val intrinsic = meta.size
     // One-sided hints survive: "300x0" width-only / "0x40" height-only.
     val hintW = img.hintW?.takeIf { it > 0 } ?: pic.w?.takeIf { it > 0 }
     val hintH = img.hintH?.takeIf { it > 0 } ?: pic.h?.takeIf { it > 0 }
@@ -303,31 +343,6 @@ private fun AdaptiveImage(img: InlineToken.Image, onTap: (String, LinkKind) -> U
         }
         hintW != null || hintH != null -> {
             RenderOneSizedImage(effectiveImg, hintW, hintH, intrinsic, clickTarget, kind, onTap)
-        }
-        // meta==null (still probing): tiny images can't be told apart from
-        // failed loads yet — wait in a compact strip, NOT a full-width box
-        // (a full-width placeholder blew standard 20dp badges up to screen
-        // width for a frame, and stuck there whenever the probe failed).
-        meta == null -> RenderStripImage(effectiveImg, 96.dp, 20.dp, clickTarget, kind, onTap)
-        // Load FAILED: RenderContentImage re-issues the same request and its
-        // error slot shows a broken-image ROW — but at natural badge height,
-        // not a full-width banner.
-        meta.loaded == false -> {
-            Box(Modifier.fillMaxWidth().height(28.dp), contentAlignment = Alignment.CenterStart) {
-                Icon(
-                    Icons.Outlined.BrokenImage, null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(14.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    (effectiveImg.alt.ifBlank { "image" }).take(60),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
         }
         // Decoded fine but has no intrinsic size (SVG with viewBox only):
         // SvgDrawable rasterizes at draw size, so full-width stays sharp.
@@ -402,13 +417,7 @@ private fun RenderSquareImage(
                 }
             },
             error = {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Icon(
-                        Icons.Outlined.BrokenImage, null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
+                MarkdownImageError(Modifier.fillMaxSize())
             },
         )
     }
@@ -460,13 +469,7 @@ private fun RenderStripImage(
             }
         },
         error = {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Icon(
-                    Icons.Outlined.BrokenImage, null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(12.dp),
-                )
-            }
+            MarkdownImageError(Modifier.fillMaxSize())
         },
     )
 }
@@ -496,13 +499,7 @@ private fun RenderSizedImage(
             }
         },
         error = {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Icon(
-                    Icons.Outlined.BrokenImage, null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(14.dp),
-                )
-            }
+            MarkdownImageError(Modifier.fillMaxSize())
         },
     )
 }
@@ -546,43 +543,52 @@ internal fun TableBlock(
     var expanded by remember(table) { androidx.compose.runtime.mutableStateOf(false) }
     val visibleRows = if (expanded || table.rows.size <= TABLE_ROW_CAP) table.rows else table.rows.take(TABLE_ROW_CAP)
 
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .border(1.dp, borderColor, RoundedCornerShape(8.dp))
-            .then(if (needsScroll) Modifier.horizontalScroll(rememberScrollState()) else Modifier),
-    ) {
-        if (table.hasHeader) {
-            Row(Modifier.fillMaxWidth().background(headerBg)) {
-                table.headers.forEachIndexed { col, cell ->
-                    val parts = inlineParts.getValue(cell)
-                    TableCell(parts, if (needsScroll) Modifier.width(colWidths[col.coerceAtMost(colWidths.size - 1)].dp) else Modifier.width(0.dp).weight(1f), bold = true, align = table.alignments.getOrNull(col) ?: 0, onTap = onTap)
+    val showHeader = table.hasHeader && table.headers.any { cell ->
+        inlineParts.getValue(cell).any { part ->
+            part is InlineToken.Image || part is InlineToken.Text && part.span.text.isNotBlank()
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        val contentWidth = maxOf(maxWidth, colWidths.sum().dp)
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .border(1.dp, borderColor, RoundedCornerShape(8.dp))
+                .then(if (needsScroll) Modifier.horizontalScroll(rememberScrollState()) else Modifier),
+        ) {
+            // Every row gets the same finite width. The border/dividers and cells
+            // must measure the same content, including grids narrower than the viewport.
+            Column(if (needsScroll) Modifier.width(contentWidth) else Modifier.fillMaxWidth()) {
+                if (showHeader) {
+                    Row(Modifier.fillMaxWidth().background(headerBg)) {
+                        val padded = (table.headers + List((colCount - table.headers.size).coerceAtLeast(0)) { "" }).take(colCount)
+                        padded.forEachIndexed { col, cell ->
+                            TableCell(inlineParts.getValue(cell), Modifier.weight(if (needsScroll) colWidths[col].toFloat() else 1f),
+                                bold = true, align = table.alignments.getOrNull(col) ?: 0, onTap = onTap)
+                        }
+                    }
+                    HorizontalDivider(color = borderColor)
+                }
+                visibleRows.forEach { row ->
+                    val padded = (row + List((colCount - row.size).coerceAtLeast(0)) { "" }).take(colCount)
+                    Row(Modifier.fillMaxWidth()) {
+                        padded.forEachIndexed { col, cell ->
+                            TableCell(inlineParts.getValue(cell), Modifier.weight(if (needsScroll) colWidths[col].toFloat() else 1f),
+                                bold = false, align = table.alignments.getOrNull(col) ?: 0, onTap = onTap)
+                        }
+                    }
+                    HorizontalDivider(color = borderColor.copy(alpha = 0.4f))
+                }
+                if (!expanded && table.rows.size > TABLE_ROW_CAP) {
+                    Text(
+                        "+${table.rows.size - TABLE_ROW_CAP} rows — tap to expand",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.fillMaxWidth().clickable { expanded = true }.padding(10.dp),
+                    )
                 }
             }
-            HorizontalDivider(color = borderColor)
-        }
-        visibleRows.forEach { row ->
-            val padded = (row + List((colCount - row.size).coerceAtLeast(0)) { "" }).take(colCount)
-            Row(Modifier.fillMaxWidth()) {
-                padded.forEachIndexed { col, cell ->
-                    val parts = inlineParts.getValue(cell)
-                    TableCell(parts, if (needsScroll) Modifier.width(colWidths[col.coerceAtMost(colWidths.size - 1)].dp) else Modifier.width(0.dp).weight(1f), bold = false, align = table.alignments.getOrNull(col) ?: 0, onTap = onTap)
-                }
-            }
-            HorizontalDivider(color = borderColor.copy(alpha = 0.4f))
-        }
-        if (!expanded && table.rows.size > TABLE_ROW_CAP) {
-            Text(
-                "+${table.rows.size - TABLE_ROW_CAP} rows — tap to expand",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { expanded = true }
-                    .padding(10.dp),
-            )
         }
     }
 }
@@ -683,7 +689,7 @@ internal fun renderRichInline(
     fun flushText() {
         if (textBuffer.isNotEmpty()) {
             val str = stringFromSource(
-                stripCenterMark(textBuffer.toString()),
+                stripCenterMark(textBuffer.toString()).replace(TABLE_CELL_BREAK, "\n"),
                 resolver,
                 codeBackgroundColor,
                 linkColor,
@@ -703,7 +709,7 @@ internal fun renderRichInline(
      * renders as a single FlowRow of inline-sized images.
      */
     fun flushImageGap() {
-        val gap = stripCenterMark(decodeMarkdownEntities(textBuffer.toString()))
+        val gap = stripCenterMark(decodeMarkdownEntities(textBuffer.toString())).replace(TABLE_CELL_BREAK, "\n")
         if (out.lastOrNull() is InlineToken.Image && gap.isBlank() && '\n' !in gap) {
             textBuffer.clear()
         } else {

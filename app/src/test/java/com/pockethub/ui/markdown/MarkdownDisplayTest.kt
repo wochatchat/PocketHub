@@ -350,7 +350,10 @@ class MarkdownDisplayTest {
         val decoded = CopyOnWriteArrayList<SuccessResult>()
         show("# 截图 READY\n\n$source", nestedImageLoader { decoded += it })
         try {
-            compose.waitUntil(10_000) { decoded.filter { it.drawable is android.graphics.drawable.BitmapDrawable }.map { it.request.data }.distinct().size == 8 }
+            compose.waitUntil(10_000) {
+                compose.waitForIdle()
+                decoded.filter { it.drawable is android.graphics.drawable.BitmapDrawable }.map { it.request.data }.distinct().size == 8
+            }
             val nodes = compose.onAllNodesWithContentDescription("img", useUnmergedTree = true).fetchSemanticsNodes()
             val boxes = nodes.map { androidx.compose.ui.geometry.Rect(it.positionInRoot, androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat())) }
             assertEquals(8, boxes.size)

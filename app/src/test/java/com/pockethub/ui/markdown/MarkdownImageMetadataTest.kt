@@ -122,6 +122,33 @@ class MarkdownImageMetadataTest {
     }
 
     @Test
+    fun `network metadata and display share one cached source including extensionless redirects`() = runImageTest {
+        okhttp3.mockwebserver.MockWebServer().use { server ->
+            val data = checkNotNull(javaClass.getResourceAsStream("/readme/screenshot-regressions/gkd/screenshot-1.png")).use { it.readBytes() }
+            server.enqueue(okhttp3.mockwebserver.MockResponse().setResponseCode(302).addHeader("Location", "/cdn/image"))
+            server.enqueue(okhttp3.mockwebserver.MockResponse().addHeader("Content-Type", "image/png")
+                .addHeader("Cache-Control", "public, max-age=3600").setBody(okio.Buffer().write(data)))
+            val cache = coil.disk.DiskCache.Builder().directory(File(context.cacheDir, "network-metadata-${System.nanoTime()}"))
+                .maxSizeBytes(10L * 1024 * 1024).build()
+            val loader = ImageLoader.Builder(context).diskCache(cache).build()
+            try {
+                val url = server.url("/original-without-extension").toString()
+                val metadata = loader.execute(markdownImageMetadataRequest(context, url))
+                assertTrue(metadata.toString(), metadata is SuccessResult)
+                assertTrue((metadata as SuccessResult).drawable.intrinsicWidth > 0)
+                val display = loader.execute(ImageRequest.Builder(context).data(url).size(120, 240).build())
+                assertTrue(display.toString(), display is SuccessResult)
+                assertTrue((display as SuccessResult).drawable is BitmapDrawable)
+                assertEquals(coil.decode.DataSource.DISK, display.dataSource)
+                assertEquals("Probe and display should share the source and its redirect", 2, server.requestCount)
+            } finally {
+                loader.shutdown()
+                cache.close()
+            }
+        }
+    }
+
+    @Test
     fun `SVG badges retain natural dimensions and malformed sources report load failure`() = runImageTest {
         val source = File.createTempFile("readme-badge-", ".svg", context.cacheDir)
         source.writeText("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"122\" height=\"20\"><rect width=\"122\" height=\"20\"/></svg>")

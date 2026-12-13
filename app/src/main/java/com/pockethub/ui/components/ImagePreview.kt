@@ -26,11 +26,14 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -179,8 +182,11 @@ private fun ZoomableImage(
     val gesture = remember(url) { ImagePreviewGesture() }
     val currentOnExit by rememberUpdatedState(onExit)
     val dark = com.pockethub.ui.theme.LocalDarkTheme.current
-    val request = remember(context, url, dark) {
+    var attempt by remember(url) { mutableIntStateOf(0) }
+    val request = remember(context, url, dark, attempt) {
         ImageRequest.Builder(context).data(url).crossfade(true)
+            .diskCachePolicy(if (attempt > 0) coil.request.CachePolicy.WRITE_ONLY else coil.request.CachePolicy.ENABLED)
+            .setParameter("pockethub#image-retry", attempt, memoryCacheKey = null)
             .setParameter("pockethub#svg-theme-v1", dark)
             .decoderFactory(com.pockethub.ui.markdown.MarkdownSvgDecoderFactory(dark))
             .build()
@@ -289,6 +295,9 @@ private fun ZoomableImage(
                             style = MaterialTheme.typography.labelSmall,
                             maxLines = 2,
                         )
+                        TextButton(onClick = { attempt++ }) {
+                            Text(stringResource(R.string.action_retry), color = Color.White)
+                        }
                     }
                 }
             },

@@ -141,7 +141,7 @@ internal fun cleanMarkdown(markdown: String): String {
             spanCursor = span.end
         }
     }
-    var cleaned = cleanSegment(codeShielded)
+    var cleaned = cleanSegment(protectTableCellBreaks(codeShielded))
     spans.forEachIndexed { index, span -> cleaned = cleaned.replace("\u0008$index\u0008", span) }
     // Block code stays byte-for-byte intact; its `<pre><code>` entities were
     // decoded exactly once by normalizeHtmlCodeBlocks above.
@@ -149,6 +149,42 @@ internal fun cleanMarkdown(markdown: String): String {
         cleaned = cleaned.replace("\u0007$index\u0007", block)
     }
     return cleaned
+}
+
+/** A cell break stays on its physical pipe row until inline preparation. */
+internal const val TABLE_CELL_BREAK = "\u000e"
+private val HTML_CELL_BREAK = Regex("<\\s*/?\\s*br\\s*/?>", RegexOption.IGNORE_CASE)
+private val HTML_CELL_PARAGRAPH = Regex("<\\s*/?\\s*p\\b[^>]*>", RegexOption.IGNORE_CASE)
+
+private val TABLE_QUOTE_PREFIX = Regex("^(?: {0,3}> ?)+")
+
+private fun protectTableCellBreaks(markdown: String): String {
+    val lines = markdown.lines().toMutableList()
+    fun content(line: String): String = TABLE_QUOTE_PREFIX.replaceFirst(line, "")
+    fun quoteDepth(line: String): Int = TABLE_QUOTE_PREFIX.find(line)?.value?.count { it == '>' } ?: 0
+    var index = 0
+    while (index + 1 < lines.size) {
+        val header = content(lines[index])
+        val separator = content(lines[index + 1])
+        if (quoteDepth(lines[index]) != quoteDepth(lines[index + 1]) ||
+            !looksLikeTableRow(header) || !isTableSeparator(separator) ||
+            splitTableRow(header).size != splitTableRow(separator).size
+        ) {
+            index++
+            continue
+        }
+        val depth = quoteDepth(lines[index])
+        lines[index] = lines[index].replace(HTML_CELL_BREAK, TABLE_CELL_BREAK)
+        index += 2
+        while (index < lines.size && quoteDepth(lines[index]) == depth && !isBlockStart(content(lines[index]))) {
+            lines[index] = lines[index].replace(HTML_CELL_BREAK, TABLE_CELL_BREAK)
+            index++
+        }
+    }
+    // Block wrappers inside HTML cells must not split their generated pipe row.
+    return lines.joinToString("\n").replace(RX_TD) { cell ->
+        cell.value.replace(HTML_CELL_BREAK, TABLE_CELL_BREAK).replace(HTML_CELL_PARAGRAPH, TABLE_CELL_BREAK)
+    }
 }
 
 private fun cleanSegment(markdown: String): String {
@@ -602,7 +638,8 @@ internal fun htmlTableToMarkdown(tableHtml: String): String {
                 .replace(RX_CELL_HEADING, "")
                 .replace(RX_CELL_BULLET, "")
                 .replace(RX_WS, " ")
-                .trim()
+                .split(TABLE_CELL_BREAK).joinToString(TABLE_CELL_BREAK) { it.trim() }
+                .trim { it.isWhitespace() || it == TABLE_CELL_BREAK[0] }
                 .replace("|", "\\|")
             repeat(colspan) {
                 rowAlign += alignment
@@ -671,6 +708,11 @@ private val RX_TASK = Regex("^\\[([ xX])]\\s+(.*)")
 private val RX_BLOCKSTART_FENCE = Regex("^[`~]{3,}")
 private val RX_BLOCKSTART_OL = Regex("^\\s*\\d{1,9}[.)]\\s+.+")
 private val RX_BLOCKSTART_UL = Regex("^\\s*[-*+]\\s+.+")
+
+private fun isBlockStart(line: String): Boolean =
+    line.isBlank() || line.startsWith("#") || RX_BLOCKSTART_FENCE.containsMatchIn(line.trim()) ||
+        line.trimStart().startsWith(">") || RX_BLOCKSTART_UL.containsMatchIn(line) ||
+        RX_BLOCKSTART_OL.containsMatchIn(line) || RX_HR_DASH.matches(line) || RX_HR_STAR.matches(line)
 
 internal val TABLE_SEP_REGEX = Regex("^\\|?\\s*:?-+:?\\s*(\\|\\s*:?-+:?\\s*)*\\|?$")
 
@@ -793,13 +835,6 @@ private fun parseMarkdownInner(src: String, depth: Int, ensureActive: () -> Unit
     fun isTableHeaderAt(idx: Int): Boolean =
         idx + 1 < lines.size && looksLikeTableRow(lines[idx]) && isTableSeparator(lines[idx + 1]) &&
             splitTableRow(lines[idx]).size == splitTableRow(lines[idx + 1]).size
-
-    val isBlockStart: (String) -> Boolean = { l ->
-        l.isBlank() || l.startsWith("#") || RX_BLOCKSTART_FENCE.containsMatchIn(l.trim()) ||
-            l.trimStart().startsWith(">") ||
-            RX_BLOCKSTART_UL.containsMatchIn(l) || RX_BLOCKSTART_OL.containsMatchIn(l) ||
-            RX_HR_DASH.matches(l) || RX_HR_STAR.matches(l)
-    }
 
     while (i < lines.size) {
         ensureActive()
