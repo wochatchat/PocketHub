@@ -24,11 +24,10 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33], application = android.app.Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
 class MarkdownImageMetadataTest {
     private val context get() = RuntimeEnvironment.getApplication()
 
-    @get:Rule val compose = createComposeRule(kotlinx.coroutines.test.StandardTestDispatcher())
+    @get:Rule val compose = createComposeRule()
 
     /** Coil resumes on Android main; keep Robolectric's looper pumping instead of blocking it. */
     private fun runImageTest(block: suspend () -> Unit) {
