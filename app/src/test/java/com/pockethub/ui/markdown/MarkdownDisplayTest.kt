@@ -42,8 +42,10 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33], application = android.app.Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
+@OptIn(ExperimentalTestApi::class)
 class MarkdownDisplayTest {
-    @get:Rule val compose = createComposeRule()
+    // Queue real IO completions until Compose pumps its clock on the UI thread.
+    @get:Rule val compose = createComposeRule(kotlinx.coroutines.test.StandardTestDispatcher())
     private var composeView: android.view.View? = null
 
     private fun show(

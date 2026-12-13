@@ -34,8 +34,9 @@ import java.util.concurrent.TimeUnit
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33], application = android.app.Application::class, qualifiers = "w380dp-h800dp-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
+@OptIn(ExperimentalTestApi::class)
 class MarkdownImageLoadingTest {
-    @get:Rule val compose = createComposeRule()
+    @get:Rule val compose = createComposeRule(kotlinx.coroutines.test.StandardTestDispatcher())
     private val context get() = RuntimeEnvironment.getApplication()
 
     private fun imageResponse(): MockResponse = MockResponse().addHeader("Content-Type", "image/png")
