@@ -131,11 +131,11 @@ class MarkdownImageMetadataTest {
                 .addHeader("Cache-Control", "public, max-age=3600").setBody(okio.Buffer().write(data)))
             val cache = coil.disk.DiskCache.Builder().directory(File(context.cacheDir, "network-metadata-${System.nanoTime()}"))
                 .maxSizeBytes(10L * 1024 * 1024).build()
-            val loader = ImageLoader.Builder(context).diskCache(cache).build()
+            val loader = ImageLoader.Builder(context).networkObserverEnabled(false).diskCache(cache).build()
             try {
                 val url = server.url("/original-without-extension").toString()
                 val metadata = loader.execute(markdownImageMetadataRequest(context, url))
-                assertTrue(metadata.toString(), metadata is SuccessResult)
+                assertTrue((metadata as? coil.request.ErrorResult)?.throwable?.stackTraceToString() ?: metadata.toString(), metadata is SuccessResult)
                 assertTrue((metadata as SuccessResult).drawable.intrinsicWidth > 0)
                 val display = loader.execute(ImageRequest.Builder(context).data(url).size(120, 240).build())
                 assertTrue(display.toString(), display is SuccessResult)

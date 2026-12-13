@@ -44,6 +44,8 @@ class MarkdownImageLoadingTest {
         .setBody(Buffer().write(checkNotNull(javaClass.getResourceAsStream("/readme/screenshot-regressions/gkd/screenshot-1.png")).use { it.readBytes() }))
 
     private fun loader(): ImageLoader = NetworkModule.provideImageLoader(context, OkHttpClient()).newBuilder()
+        // Loopback requests must not depend on Robolectric's simulated connectivity state.
+        .networkObserverEnabled(false)
         .diskCache(DiskCache.Builder().directory(File(context.cacheDir, "loading-${System.nanoTime()}"))
             .maxSizeBytes(10L * 1024 * 1024).build()).build()
 

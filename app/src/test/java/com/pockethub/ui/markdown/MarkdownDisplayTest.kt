@@ -279,6 +279,10 @@ class MarkdownDisplayTest {
         screenshot("reported-freellmapi-provider-grid")
         compose.onNode(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.HorizontalScrollAxisRange))
             .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.ScrollBy) { it(400f, 0f) }
+        compose.waitUntil(10_000) {
+            compose.waitForIdle()
+            compose.onNodeWithContentDescription("OpenCode Zen", useUnmergedTree = true).isDisplayed()
+        }
         compose.onNodeWithContentDescription("OpenCode Zen", useUnmergedTree = true).assertIsDisplayed()
         screenshot("reported-freellmapi-provider-grid-scrolled")
     }
