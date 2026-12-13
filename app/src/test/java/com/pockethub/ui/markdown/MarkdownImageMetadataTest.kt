@@ -122,6 +122,45 @@ class MarkdownImageMetadataTest {
     }
 
     @Test
+    fun `all sixteen original OmniRoute diagrams decode in both app themes`() = runImageTest {
+        val manifest = checkNotNull(javaClass.getResourceAsStream("/readme/reported-followups/omniroute/images.json"))
+            .use { org.json.JSONArray(it.reader().readText()) }
+        assertEquals(16, manifest.length())
+        val loader = ImageLoader.Builder(context).components { add(SvgDecoder.Factory()) }.build()
+        val errors = mutableListOf<String>()
+        val report = File("build/reports/readme-corpus").apply { mkdirs() }
+        try {
+            for (index in 0 until manifest.length()) {
+                val name = manifest.getJSONObject(index).getString("file")
+                val source = File(context.cacheDir, name.substringAfterLast('/')).apply {
+                    writeBytes(checkNotNull(this@MarkdownImageMetadataTest.javaClass.getResourceAsStream("/readme/reported-followups/$name")).use { it.readBytes() })
+                }
+                for (dark in listOf(false, true)) {
+                    val result = loader.execute(ImageRequest.Builder(context).data(source).size(720, 600)
+                        .scale(Scale.FIT).allowHardware(false).bitmapConfig(Bitmap.Config.ARGB_8888)
+                        .setParameter("svg-theme-test", dark).decoderFactory(MarkdownSvgDecoderFactory(dark)).build())
+                    if (result !is SuccessResult) {
+                        errors += "$name dark=$dark: ${(result as? coil.request.ErrorResult)?.throwable?.stackTraceToString()}"
+                        continue
+                    }
+                    val bitmap = (result.drawable as BitmapDrawable).bitmap
+                    assertTrue("$name dimensions", bitmap.width in 1..720 && bitmap.height in 1..600)
+                    val colors = mutableSetOf<Int>()
+                    for (y in 0 until bitmap.height step 2) for (x in 0 until bitmap.width step 2) colors += bitmap.getPixel(x, y)
+                    assertTrue("$name dark=$dark visible content: ${colors.size}", colors.size > 60)
+                    assertTrue("$name dark=$dark theme palette", colors.contains(android.graphics.Color.parseColor(if (dark) "#11120f" else "#f3f1e9")))
+                    val target = File(report, "screenshots").apply { mkdirs() }.resolve("all-${source.nameWithoutExtension}-${if (dark) "dark" else "light"}.png")
+                    target.outputStream().use { assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+                }
+            }
+        } finally {
+            File(report, "all-omniroute-decode-errors.txt").writeText(errors.joinToString("\n"))
+            loader.shutdown()
+        }
+        assertTrue(errors.joinToString("\n"), errors.isEmpty())
+    }
+
+    @Test
     fun `network metadata and display share one cached source including extensionless redirects`() = runImageTest {
         okhttp3.mockwebserver.MockWebServer().use { server ->
             val data = checkNotNull(javaClass.getResourceAsStream("/readme/screenshot-regressions/gkd/screenshot-1.png")).use { it.readBytes() }

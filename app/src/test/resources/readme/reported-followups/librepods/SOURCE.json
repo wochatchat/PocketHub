@@ -1,0 +1,19 @@
+{
+  "repo": "librepods-org/librepods",
+  "commit": "89356c08cea3db0b6b54792d9329d09a87cc85fa",
+  "branch": "main",
+  "readme": {
+    "src": "README.md",
+    "url": "https://raw.githubusercontent.com/librepods-org/librepods/89356c08cea3db0b6b54792d9329d09a87cc85fa/README.md",
+    "file": "librepods/README.md",
+    "bytes": 16031,
+    "sha256": "74349df8c5065f1f6ea80a0e6e691761797c85585a61509d0f341bd0b104385b"
+  },
+  "license": {
+    "src": "LICENSE",
+    "url": "https://raw.githubusercontent.com/librepods-org/librepods/89356c08cea3db0b6b54792d9329d09a87cc85fa/LICENSE",
+    "file": "librepods/LICENSE",
+    "bytes": 35131,
+    "sha256": "1f9fea3ed66b575475ba787d24f436665a53026dde8c643d2c634b8b3d2cfc19"
+  }
+}

@@ -76,6 +76,41 @@ class MarkdownSyntaxTest {
     }
 
     @Test
+    fun `original librepods supporters retain linked avatars and names without raw syntax`() {
+        val source = checkNotNull(javaClass.getResourceAsStream("/readme/reported-followups/librepods/README.md"))
+            .use { it.reader().readText() }.substringAfter("# Supporters").substringBefore("# Special Thanks")
+        val table = parseMarkdown(cleanMarkdown(source)).filterIsInstance<MdBlock.Table>().single()
+        assertFalse(table.hasHeader)
+        assertEquals(4, table.rows.size)
+        val cells = table.rows.flatten().filter { it.isNotBlank() }
+        assertEquals(11, cells.size)
+        for (cell in cells) {
+            val parts = inline(cell)
+            val image = parts.filterIsInstance<InlineToken.Image>().single()
+            val name = image.src.substringAfterLast('/').substringBefore(".png")
+            val href = "https://github.com/$name"
+            assertEquals("$name must retain the avatar target: $cell", href, image.wrapUrl)
+            val label = parts.filterIsInstance<InlineToken.Text>().single().span
+            assertEquals("\n@$name", label.text.trimEnd())
+            assertTrue(label.getStringAnnotations(LINK_TAG, 0, label.length).any { it.item == href })
+            assertEquals(48, image.hintW)
+            assertEquals(48, image.hintH)
+        }
+    }
+
+    @Test
+    fun `image anchor labels preserve table breaks and balanced image destinations`() {
+        for (gap in listOf("<br>", "<br />", "<p></p>", " ", "")) {
+            val anchor = "<a href=\"https://example.com/home_(x)\"><img src=\"https://example.com/avatar_(y).png\" alt=\"avatar\" width=\"48\">${gap}<b>Name</b></a>"
+            val cell = parseMarkdown(cleanMarkdown("<table><tr><td align=\"center\">$anchor</td></tr></table>"))
+                .filterIsInstance<MdBlock.Table>().single().rows.single().single()
+            val parts = inline(cell)
+            assertEquals("gap=$gap cell=$cell", "https://example.com/home_(x)", parts.filterIsInstance<InlineToken.Image>().single().wrapUrl)
+            assertEquals("Name", parts.filterIsInstance<InlineToken.Text>().joinToString("") { it.span.text }.trim())
+        }
+    }
+
+    @Test
     fun `ragged and headerless tables keep alignment and exact columns`() {
         val source = """
             <table><tr><td align="right">R</td><td align="center">C</td></tr></table>
