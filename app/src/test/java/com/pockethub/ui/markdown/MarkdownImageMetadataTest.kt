@@ -143,7 +143,6 @@ class MarkdownImageMetadataTest {
                 assertEquals("Probe and display should share the source and its redirect", 2, server.requestCount)
             } finally {
                 loader.shutdown()
-                cache.close()
             }
         }
     }

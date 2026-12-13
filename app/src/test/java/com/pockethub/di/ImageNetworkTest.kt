@@ -17,9 +17,11 @@ class ImageNetworkTest {
             server.enqueue(MockResponse().setResponseCode(302).addHeader("Location", "/picture.png"))
             server.enqueue(MockResponse().setBody("image"))
             val lookups = mutableListOf<String>()
-            val publicClient = OkHttpClient.Builder().dns(Dns { host ->
-                lookups += host
-                listOf(InetAddress.getByName("127.0.0.1"))
+            val publicClient = OkHttpClient.Builder().dns(object : Dns {
+                override fun lookup(hostname: String): List<InetAddress> {
+                    lookups += hostname
+                    return listOf(InetAddress.getByName("127.0.0.1"))
+                }
             }).build()
             val client = imageHttpClient(publicClient)
             val url = server.url("/redirect").newBuilder().host("images.example.test").build()
