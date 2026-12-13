@@ -282,7 +282,7 @@ private fun ZoomableImage(
                     CircularProgressIndicator(Modifier.size(28.dp), color = Color.White, strokeWidth = 2.dp)
                 }
             },
-            error = {
+            error = { failure ->
                 Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -296,7 +296,7 @@ private fun ZoomableImage(
                             maxLines = 2,
                         )
                         Text(
-                            imageLoadError(context, (painter.state as? coil.compose.AsyncImagePainter.State.Error)?.result?.throwable),
+                            imageLoadError(context, failure.result.throwable),
                             color = Color.White,
                             style = MaterialTheme.typography.labelSmall,
                         )
