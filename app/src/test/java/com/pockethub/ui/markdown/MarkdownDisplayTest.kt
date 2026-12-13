@@ -143,9 +143,16 @@ class MarkdownDisplayTest {
             "<source media=\"(prefers-color-scheme: light)\" srcset=\"assets/revanced-headline/revanced-headline-vertical-light.svg\">" +
             "<img alt=\"theme-logo\" width=\"120\" src=\"assets/revanced-headline/revanced-headline-vertical-dark.svg\"></picture>"
         show(source, fixtureLoader { decoded += it }, mode = ThemeMode.Light)
-        compose.waitUntil(10_000) { decoded.any { it.drawable is android.graphics.drawable.BitmapDrawable } }
-        assertTrue(decoded.toString(), decoded.all { it.request.data.toString().endsWith("headline-vertical-light.svg") })
-        screenshot("light-app-dark-system-picture")
+        try {
+            compose.waitUntil(10_000) {
+                compose.waitForIdle()
+                decoded.any { it.drawable is android.graphics.drawable.BitmapDrawable } &&
+                    compose.onAllNodesWithContentDescription("theme-logo", useUnmergedTree = true).fetchSemanticsNodes().size == 1
+            }
+            assertTrue(decoded.toString(), decoded.all { it.request.data.toString().endsWith("headline-vertical-light.svg") })
+        } finally {
+            screenshot("light-app-dark-system-picture")
+        }
     }
 
     @Test

@@ -68,6 +68,17 @@ class NestedTableRegressionTest {
     }
 
     @Test
+    fun `quoted nested screenshot table keeps cell breaks within its quote`() = runTest {
+        val doc = prepare("> > | <br> | Notes |\n> > | --- | --- |\n> > | ![screen](screen.png)<br>Caption | first<br>second |\n\nAfter<br>table")
+        fun flatten(blocks: List<MdBlock>): List<MdBlock> = blocks.flatMap { if (it is MdBlock.QuoteBlocks) flatten(it.blocks) else listOf(it) }
+        val table = flatten(doc.blocks.map { it.first }).filterIsInstance<MdBlock.Table>().single()
+        assertEquals(2, table.headers.size)
+        assertEquals("\nCaption", doc.inlineParts.getValue(table.rows.single().first()).filterIsInstance<InlineToken.Text>().single().span.text)
+        assertEquals("first\nsecond", doc.inlineParts.getValue(table.rows.single()[1]).filterIsInstance<InlineToken.Text>().single().span.text)
+        assertTrue(doc.inlineParts.values.flatten().filterIsInstance<InlineToken.Text>().any { it.span.text == "After\ntable" })
+    }
+
+    @Test
     fun `original GKD keeps an eight image four column table`() = runTest {
         val doc = prepare(source("gkd"))
         val table = doc.blocks.map { it.first }.filterIsInstance<MdBlock.Table>().single()
