@@ -298,6 +298,73 @@ class MarkdownDisplayTest {
         screenshot("reported-omniroute-diagrams")
     }
 
+    private fun nestedImageLoader(onSuccess: (SuccessResult) -> Unit): ImageLoader {
+        val context = RuntimeEnvironment.getApplication()
+        val manifest = checkNotNull(javaClass.getResourceAsStream("/readme/screenshot-regressions/nested-images.json"))
+            .use { org.json.JSONArray(it.reader().readText()) }
+        val sources = (0 until manifest.length()).associate { index ->
+            val asset = manifest.getJSONObject(index)
+            val file = asset.getString("file")
+            val target = File(context.cacheDir, "nested-${file.replace('/', '-')}")
+            target.writeBytes(checkNotNull(javaClass.getResourceAsStream("/readme/screenshot-regressions/$file")).use { it.readBytes() })
+            asset.getString("src") to Uri.fromFile(target)
+        }
+        return ImageLoader.Builder(context).eventListener(object : EventListener {
+            override fun onSuccess(request: ImageRequest, result: SuccessResult) = onSuccess(result)
+        }).components {
+            add(Mapper<String, Uri> { data, _ ->
+                sources[data] ?: sources.entries.firstOrNull { (src, _) -> data.endsWith("/$src") }?.value
+                    ?: Uri.fromFile(File(context.cacheDir, "missing-nested-image"))
+            })
+        }.build()
+    }
+
+    @Test
+    @Config(qualifiers = "w380dp-h1600dp-notnight-mdpi")
+    fun `original YunX nested screenshots stay in aligned three column rows with captions`() {
+        val source = screenshotSource("yunx").substringAfter("## 截图").substringBefore("\n## ")
+        val decoded = CopyOnWriteArrayList<SuccessResult>()
+        show("# 截图 READY\n\n$source", nestedImageLoader { decoded += it })
+        try {
+            compose.waitUntil(10_000) { decoded.filter { it.drawable is android.graphics.drawable.BitmapDrawable }.map { it.request.data }.distinct().size == 6 }
+            val first = listOf("解析输入", "文件列表", "下载管理").map { name ->
+                val node = compose.onNodeWithContentDescription(name, useUnmergedTree = true).fetchSemanticsNode()
+                androidx.compose.ui.geometry.Rect(node.positionInRoot, androidx.compose.ui.geometry.Size(node.size.width.toFloat(), node.size.height.toFloat()))
+            }
+            assertTrue("First screenshot row was flattened: $first", first.all { kotlin.math.abs(it.top - first.first().top) < 1f })
+            assertTrue(first.zipWithNext().all { (a, b) -> a.right < b.left })
+            assertTrue("Screenshots must fit their cells: $first", first.all { it.width <= 120f && it.height / it.width > 1.5f })
+            val caption = compose.onNodeWithText("分享解析", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            assertEquals(first[1].center.x, caption.center.x, 2f)
+            assertTrue(caption.top >= first[1].bottom)
+            assertTrue(compose.onAllNodes(hasText(":---", substring = true), useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+        } finally {
+            screenshot("reported-yunx-nested-screenshots")
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w380dp-h1600dp-notnight-mdpi")
+    fun `original GKD four column image grid uses the table width without an empty right half`() {
+        val source = screenshotSource("gkd").substringAfter("## 截图").substringBefore("\n## ")
+        val decoded = CopyOnWriteArrayList<SuccessResult>()
+        show("# 截图 READY\n\n$source", nestedImageLoader { decoded += it })
+        try {
+            compose.waitUntil(10_000) { decoded.filter { it.drawable is android.graphics.drawable.BitmapDrawable }.map { it.request.data }.distinct().size == 8 }
+            val nodes = compose.onAllNodesWithContentDescription("img", useUnmergedTree = true).fetchSemanticsNodes()
+            val boxes = nodes.map { androidx.compose.ui.geometry.Rect(it.positionInRoot, androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat())) }
+            assertEquals(8, boxes.size)
+            val first = boxes.take(4)
+            assertTrue("Expected four aligned screenshot cells: $boxes", first.all { kotlin.math.abs(it.top - first.first().top) < 1f })
+            assertTrue(first.zipWithNext().all { (a, b) -> a.right < b.left })
+            assertTrue("The last column should reach the right edge or scroll beyond it: $first", first.last().right >= 340f)
+            val top = compose.onNodeWithText("截图 READY", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.bottom
+            assertTrue("Blank table headers should not create a tall bar", first.first().top - top < 35f)
+        } finally {
+            screenshot("reported-gkd-nested-screenshots")
+        }
+    }
+
     @Test
     fun `nested quoted tables alerts and tasks are visible in actual layout`() {
         show("""
