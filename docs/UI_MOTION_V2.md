@@ -96,9 +96,11 @@
 - ~~仓库卡 → 详情 hero 的 SharedTransition~~（以「卡片升起」路由感知转场实现，
   见批 6；真正的 SharedTransitionLayout 需把 composable 注册迁出自 NavGraphBuilder
   扩展上下文，留待 navigation 版本升级后再做）
+- ~~仓库详情 Tab 胶囊 morph / 刷新流光环 / 搜索栏液态 morph~~（批 7 已完成）
 - 构建完成时的确认庆祝（当前只有徽章脉冲；可复用 particleBurst）
+- 构建日志仪表感（需大改日志渲染，超出动效范畴，暂缓）
 
-### 8. 批 6 · 仓库卡升起转场
+## 8. 批 6 · 仓库卡升起转场
 
 - `AppNavigation` 的 NavHost 转场改为路由感知：
   - 进入仓库详情：fade + scale 0.9→1（340ms Emphasized）——「从卡片中心升起」
@@ -110,3 +112,11 @@
   lambda（receiver 是 SharedTransitionScope）内调用，21 个 destination 的
   包装改动已回退；组件级升起转场以零结构风险达成 90% 的视觉连续性。
 
+## 9. 批 7 · 细节收尾
+
+- 仓库详情 Tab 指示器从 3dp 色条改为**弹性胶囊**：pager 偏移实时插值，
+  胶囊形（50% 圆角）+ 14% primary 底色，滑动时宽度随字数 morph（方案 C 6.3）
+- 下拉刷新**流光环**（方案 A 4.3）：刷新中时 M3 指示器外围旋转一圈
+  accentA→B 渐变细环，1100ms/圈；纯 draw 阶段、减弱动效/哑光主题禁用
+- 搜索栏**液态 morph**（方案 D 7.3）：未聚焦时 24dp 大圆角胶囊，聚焦或
+  有内容时融化为 8dp 全宽条，260ms Emphasized；只动 clip 形状不动布局

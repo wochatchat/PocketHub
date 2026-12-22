@@ -27,6 +27,10 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -111,6 +115,25 @@ fun SearchScreen(
 
     Column(Modifier.fillMaxSize()) {
         // Search bar
+        // 方案 D 7.3 液态搜索栏：聚焦时输入框从圆角胶囊"融化"成全宽条
+        // （圆角 24dp→8dp、背景浮起一层极光描边），失焦回落。宽度本身
+        // 不动，避免逐帧改布局属性；动画只碰 clip 形状与绘制层。
+        val searchInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+        val searchFocused by searchInteraction.collectIsFocusedAsState()
+        val reduceMotionSearch = com.pockethub.ui.theme.LocalReduceMotion.current
+        val cornerExpanded by androidx.compose.animation.core.animateDpAsState(
+            targetValue = when {
+                reduceMotionSearch -> 8.dp
+                searchFocused || queryInput.text.isNotBlank() -> 8.dp
+                else -> 24.dp
+            },
+            animationSpec = if (reduceMotionSearch) {
+                androidx.compose.animation.core.snap()
+            } else {
+                androidx.compose.animation.core.tween(260, easing = com.pockethub.ui.theme.PhEasing.Emphasized)
+            },
+            label = "search_corner_morph",
+        )
         TopAppBar(
             title = {
                 TextField(
@@ -120,10 +143,13 @@ fun SearchScreen(
                         vm.query.value = it.text
                     },
                     placeholder = { Text(stringResource(R.string.search_placeholder)) },
-                    modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(focusRequester)
+                        .clip(RoundedCornerShape(cornerExpanded)),
                     singleLine = true,
                     colors = TextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surface,
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                         unfocusedContainerColor = MaterialTheme.colorScheme.surface,
                     ),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),

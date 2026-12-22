@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.lerp
 import androidx.compose.foundation.layout.Column
@@ -428,9 +429,13 @@ fun RepoDetailScreen(
             ScrollableTabRow(
                 selectedTabIndex = tabs.indexOf(tab),
                 edgePadding = 0.dp,
+                divider = {},
                 // Indicator tracks the swipe continuously (ViewPager-style):
                 // interpolate between neighboring tab positions by the pager's
                 // live offset instead of animating only after the page settles.
+                // Pill morph: an elastic capsule glides behind the labels —
+                // width interpolates with the pager offset (方案 C 的胶囊
+                // slide+morph), colored by primary at a soft tint.
                 indicator = { tabPositions ->
                     val idx = (pagerState.currentPage + pagerState.currentPageOffsetFraction)
                         .coerceIn(0f, tabs.lastIndex.toFloat())
@@ -442,11 +447,15 @@ fun RepoDetailScreen(
                     Box(
                         Modifier
                             .fillMaxWidth()
-                            .wrapContentSize(Alignment.BottomStart)
+                            .wrapContentSize(Alignment.TopStart)
                             .offset(x = left)
                             .width(width)
-                            .height(3.dp)
-                            .background(MaterialTheme.colorScheme.primary),
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                            .height(30.dp)
+                            .background(
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                                RoundedCornerShape(percent = 50),
+                            ),
                     )
                 },
             ) {
