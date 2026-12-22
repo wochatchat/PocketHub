@@ -38,6 +38,7 @@ import com.pockethub.ui.settings.SettingsScreen
 import com.pockethub.ui.theme.AppStyle
 import com.pockethub.ui.theme.LocalReduceMotion
 import com.pockethub.ui.theme.PhEasing
+import com.pockethub.ui.theme.themeInkReveal
 import com.pockethub.ui.theme.PocketHubTheme
 import com.pockethub.ui.theme.ThemeMode
 import javax.inject.Inject
@@ -162,7 +163,9 @@ fun PocketHubApp(
 
     PocketHubTheme(mode = themeMode, styleOverride = appStyle, forceDark = forceDark) {
         Surface(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .themeInkReveal(appStyle?.key ?: "linear_dark"),
             color = MaterialTheme.colorScheme.background,
         ) {
     // AUTH GATE — the whole nav graph is keyed on the auth state. A key change

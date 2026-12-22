@@ -68,6 +68,19 @@
   `:app:assembleRelease` + `:app:testDebugUnitTest`
 - 新增 `PhMotionTest`，覆盖曲线端点、Overshoot 峰值和主题手感差异
 
+### 7. 批 5 · 庆祝时刻
+
+- `ui/components/Celebrate.kt`
+  - `Modifier.particleBurst(trigger, color)`：星标成功时的粒子爆发 ——
+    10 颗、单粒 520ms、总时长 ≤800ms、只走 draw 阶段（不触发布局）、
+    系统减弱动效时完全禁用
+  - `RollingNumber`：数字变化时弹簧滚动计数（star 数用上了）
+- `ui/theme/InkReveal.kt`
+  - `Modifier.themeInkReveal(styleKey)`：切换主题时新背景色圆形扫出 +
+    溶解，替代硬切；~450ms、每帧一次 draw、减弱动效时直接切换
+- 星标 chip：particleBurst(成功星标) + RollingNumber(star 数)
+- 主题根 Surface：themeInkReveal 接入（AppNavigation）
+
 ## 验收
 
 - [ ] 6 个主题下主壳环境光与 hero 卡无硬编码色
@@ -78,6 +91,7 @@
 
 ## 后续可做
 
+- ~~星标/构建完成的粒子庆祝~~（批 5 已完成）
+- ~~主题切换的圆形 ink-drop reveal~~（批 5 已完成）
+- 构建完成时的确认庆祝（当前只有徽章脉冲；可复用 particleBurst）
 - 仓库卡 → 详情 hero 的 SharedTransition（当前以 hero 材质延续视觉，不动导航结构）
-- 主题切换的圆形 ink-drop reveal
-- 星标/构建完成的粒子庆祝（需限制颗粒 ≤12、时长 ≤800ms）

@@ -51,6 +51,8 @@ import androidx.compose.ui.unit.sp
 import com.pockethub.data.model.Repository
 import com.pockethub.ui.markdown.MarkdownText
 import com.pockethub.ui.components.pressScale
+import com.pockethub.ui.components.particleBurst
+import com.pockethub.ui.components.RollingNumber
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import com.pockethub.ui.theme.semanticColors
 import com.pockethub.ui.components.PhAsyncImage
@@ -76,6 +78,12 @@ internal fun StatsRow(
         if (wasStarPress && !starPress) com.pockethub.ui.components.Haptics.confirm(starHapticView)
         wasStarPress = starPress
     }
+    // Celebration: count star-commit events (not presses) so un-starring
+    // never fires the burst.
+    var starCelebration by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    androidx.compose.runtime.LaunchedEffect(isStarred) {
+        if (isStarred) starCelebration++
+    }
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -96,6 +104,10 @@ internal fun StatsRow(
         // Star chip — tappable to toggle star. Filled star when starred.
         Row(
             modifier = Modifier
+                .particleBurst(
+                    trigger = starCelebration,
+                    color = com.pockethub.ui.theme.semanticColors().warning,
+                )
                 .clip(MaterialTheme.shapes.small)
                 .pressScale(interactionSource = starInteraction)
                 .clickable(interactionSource = starInteraction, indication = null, onClick = onToggleStar)
@@ -109,7 +121,11 @@ internal fun StatsRow(
                 tint = if (isStarred) semanticColors().warning else MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.width(4.dp))
-            Text(data.stars.toString(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            com.pockethub.ui.components.RollingNumber(
+                value = data.stars.toLong(),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         Spacer(Modifier.width(10.dp))
         // Fork chip — tappable to fork. Shows loading state while forking.
