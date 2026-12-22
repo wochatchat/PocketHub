@@ -247,8 +247,20 @@ fun PocketHubApp(
             navController = navController,
             startDestination = if (authState is AuthState.LoggedIn) Routes.HOME else Routes.LOGIN,
                 enterTransition = {
+                    // Repo detail gets the "card rise" entrance: expands from a
+                    // smaller scale (as if growing out of the tapped list card)
+                    // with a stronger emphasized curve — the visual-continuity
+                    // stand-in for a full shared-element container transform.
+                    val isRepoDetail = targetState.destination.route == Routes.REPO_DETAIL &&
+                        initialState.destination.route != Routes.REPO_DETAIL
                     if (reduceMotion) {
                         fadeIn(tween(120))
+                    } else if (isRepoDetail) {
+                        fadeIn(tween(280, easing = PhEasing.Emphasized)) +
+                            scaleIn(
+                                animationSpec = tween(340, easing = PhEasing.Emphasized),
+                                initialScale = 0.9f,
+                            )
                     } else {
                         fadeIn(tween(260, easing = PhEasing.Emphasized)) +
                             scaleIn(
@@ -258,8 +270,18 @@ fun PocketHubApp(
                     }
                 },
                 exitTransition = {
+                    // The page under a rising repo detail sinks back slightly,
+                    // so the detail feels lifted out of it.
+                    val coveredByRepoDetail = targetState.destination.route == Routes.REPO_DETAIL &&
+                        initialState.destination.route != Routes.REPO_DETAIL
                     if (reduceMotion) {
                         fadeOut(tween(120))
+                    } else if (coveredByRepoDetail) {
+                        fadeOut(tween(200, easing = PhEasing.Exit)) +
+                            scaleOut(
+                                animationSpec = tween(260, easing = PhEasing.Exit),
+                                targetScale = 0.96f,
+                            )
                     } else {
                         fadeOut(tween(200, easing = PhEasing.Exit)) +
                             scaleOut(
@@ -269,8 +291,18 @@ fun PocketHubApp(
                     }
                 },
                 popEnterTransition = {
+                    val returningToRepoList = initialState.destination.route == Routes.REPO_DETAIL &&
+                        targetState.destination.route != Routes.REPO_DETAIL
                     if (reduceMotion) {
                         fadeIn(tween(120))
+                    } else if (returningToRepoList) {
+                        // List grows back from the shrunk state, matching the
+                        // exit's sink.
+                        fadeIn(tween(260, easing = PhEasing.Emphasized)) +
+                            scaleIn(
+                                animationSpec = tween(300, easing = PhEasing.Emphasized),
+                                initialScale = 0.96f,
+                            )
                     } else {
                         fadeIn(tween(240, easing = PhEasing.Emphasized)) +
                             scaleIn(
@@ -280,8 +312,18 @@ fun PocketHubApp(
                     }
                 },
                 popExitTransition = {
+                    // Leaving repo detail: it shrinks back toward the list
+                    // card it grew from.
+                    val isRepoDetailExit = initialState.destination.route == Routes.REPO_DETAIL &&
+                        targetState.destination.route != Routes.REPO_DETAIL
                     if (reduceMotion) {
                         fadeOut(tween(120))
+                    } else if (isRepoDetailExit) {
+                        fadeOut(tween(180, easing = PhEasing.Exit)) +
+                            scaleOut(
+                                animationSpec = tween(240, easing = PhEasing.Emphasized),
+                                targetScale = 0.9f,
+                            )
                     } else {
                         fadeOut(tween(180, easing = PhEasing.Exit)) +
                             scaleOut(

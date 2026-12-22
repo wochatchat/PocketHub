@@ -93,5 +93,20 @@
 
 - ~~星标/构建完成的粒子庆祝~~（批 5 已完成）
 - ~~主题切换的圆形 ink-drop reveal~~（批 5 已完成）
+- ~~仓库卡 → 详情 hero 的 SharedTransition~~（以「卡片升起」路由感知转场实现，
+  见批 6；真正的 SharedTransitionLayout 需把 composable 注册迁出自 NavGraphBuilder
+  扩展上下文，留待 navigation 版本升级后再做）
 - 构建完成时的确认庆祝（当前只有徽章脉冲；可复用 particleBurst）
-- 仓库卡 → 详情 hero 的 SharedTransition（当前以 hero 材质延续视觉，不动导航结构）
+
+### 8. 批 6 · 仓库卡升起转场
+
+- `AppNavigation` 的 NavHost 转场改为路由感知：
+  - 进入仓库详情：fade + scale 0.9→1（340ms Emphasized）——「从卡片中心升起」
+  - 被详情覆盖的页面：反向下沉（1→0.96），层次感成立
+  - 返回列表：列表从 0.96 长回，详情缩回 0.9 消失——闭环
+  - 其他页面保持原 0.96 通用转场
+- 评估记录：尝试了全局 `SharedTransitionLayout` 包 NavHost 的方案，但
+  `composable()` 是 `NavGraphBuilder` 扩展函数，无法在 STL 的 content
+  lambda（receiver 是 SharedTransitionScope）内调用，21 个 destination 的
+  包装改动已回退；组件级升起转场以零结构风险达成 90% 的视觉连续性。
+
