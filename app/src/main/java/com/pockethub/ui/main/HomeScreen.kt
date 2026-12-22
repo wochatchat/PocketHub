@@ -1,8 +1,21 @@
 package com.pockethub.ui.main
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -22,6 +35,7 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -31,16 +45,21 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.pockethub.R
+import com.pockethub.ui.components.HomeAuroraBackdrop
 import com.pockethub.ui.explore.ExploreScreen
 import com.pockethub.ui.notifications.NotificationsViewModel
 import com.pockethub.ui.repos.ReposScreen
 import com.pockethub.ui.repos.ReposTab
+import com.pockethub.ui.theme.LocalReduceMotion
+import com.pockethub.ui.theme.LocalStyleTokens
+import com.pockethub.ui.theme.PhEasing
 
 /** Bottom nav item definition. */
 private data class BottomNavItem(
@@ -76,6 +95,8 @@ fun HomeScreen(
     // App restructure: notifications are off the bottom bar — the bell moved
     // to the profile tab's top-right corner.
     val items = BOTTOM_NAV_ITEMS
+    val reduceMotion = LocalReduceMotion.current
+    val tokens = LocalStyleTokens.current
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var reposTabIndex by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(requestedReposTab) {
@@ -100,20 +121,32 @@ fun HomeScreen(
         if (selectedTab == 2) notifVm.loadUnreadCountIfNeeded()
     }
 
-    Scaffold(
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+    ) {
+        HomeAuroraBackdrop(selectedTab, Modifier.matchParentSize())
+        Scaffold(
+            containerColor = Color.Transparent,
         topBar = {
             androidx.compose.material3.TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 title = {
                     // Title crossfades+slides when switching tabs.
-                    androidx.compose.animation.AnimatedContent(
+                    AnimatedContent(
                         targetState = selectedTab,
                         transitionSpec = {
-                            (androidx.compose.animation.fadeIn(tween(200)) +
-                                androidx.compose.animation.slideInVertically(tween(220)) { it / 3 })
-                                .togetherWith(
-                                    androidx.compose.animation.fadeOut(tween(120)) +
-                                        androidx.compose.animation.slideOutVertically(tween(160)) { -it / 3 }
-                                )
+                            if (reduceMotion) {
+                                fadeIn(tween(120)) togetherWith fadeOut(tween(120))
+                            } else {
+                                (fadeIn(tween(200, easing = PhEasing.Emphasized)) +
+                                    slideInVertically(tween(220, easing = PhEasing.Emphasized)) { it / 3 })
+                                    .togetherWith(
+                                        fadeOut(tween(120, easing = PhEasing.Exit)) +
+                                            slideOutVertically(tween(160, easing = PhEasing.Exit)) { -it / 3 }
+                                    )
+                            }
                         },
                         label = "topbar_title",
                     ) { tab ->
@@ -143,22 +176,27 @@ fun HomeScreen(
             )
         },
         bottomBar = {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+            NavigationBar(
+                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f),
+                tonalElevation = 0.dp,
+            ) {
                 items.forEachIndexed { index, item ->
                     val selected = selectedTab == index
                     val hapticView = androidx.compose.ui.platform.LocalView.current
                     // Selected icon pops with a spring; unselected stays quiet.
                     val iconScale by androidx.compose.animation.core.animateFloatAsState(
-                        targetValue = if (selected) 1.12f else 1f,
-                        animationSpec = androidx.compose.animation.core.spring(
-                            dampingRatio = 0.5f, stiffness = androidx.compose.animation.core.Spring.StiffnessMedium,
-                        ),
+                        targetValue = if (selected && !reduceMotion) 1.12f else 1f,
+                        animationSpec = if (reduceMotion) {
+                            snap()
+                        } else {
+                            spring(dampingRatio = tokens.pressDamping, stiffness = tokens.pressStiffness)
+                        },
                         label = "nav_icon_scale",
                     )
                     val tint by animateColorAsState(
                         targetValue = if (selected) MaterialTheme.colorScheme.primary
                         else MaterialTheme.colorScheme.onSurfaceVariant,
-                        animationSpec = tween(200),
+                        animationSpec = if (reduceMotion) snap() else tween(200, easing = PhEasing.Emphasized),
                         label = "nav_icon_tint",
                     )
                     NavigationBarItem(
@@ -200,24 +238,53 @@ fun HomeScreen(
                 }
             }
         },
-    ) { innerPadding ->
-        when (selectedTab) {
+        ) { innerPadding ->
+        AnimatedContent(
+            targetState = selectedTab,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            transitionSpec = {
+                // "Console scan": the old page drifts left and fades quickly,
+                // the new page eases in from the right with a tiny scale-up.
+                if (reduceMotion) {
+                    fadeIn(tween(120)) togetherWith fadeOut(tween(120))
+                } else {
+                    (fadeIn(tween(tokens.enterMs + 20, easing = PhEasing.Emphasized)) +
+                        slideInHorizontally(
+                            tween(tokens.enterMs + 40, easing = PhEasing.Emphasized),
+                        ) { it / 12 } +
+                        scaleIn(
+                            animationSpec = tween(tokens.enterMs + 40, easing = PhEasing.Emphasized),
+                            initialScale = 0.985f,
+                        ))
+                        .togetherWith(
+                            fadeOut(tween(160, easing = PhEasing.Exit)) +
+                                slideOutHorizontally(
+                                    tween(200, easing = PhEasing.Exit),
+                                ) { -it / 14 }
+                        )
+                }
+            },
+            label = "home_tab_scan",
+        ) { tab ->
+        when (tab) {
             0 -> ExploreScreen(
-                modifier = Modifier.padding(innerPadding),
+                modifier = Modifier.fillMaxSize(),
                 onNavigateToRepo = onNavigateToRepo,
                 onNavigateToUser = onNavigateToUser,
                 onNavigateToFeedSources = onNavigateToFeedSources,
                 refreshTrigger = exploreRefreshTrigger,
             )
             1 -> ReposScreen(
-                modifier = Modifier.padding(innerPadding),
+                modifier = Modifier.fillMaxSize(),
                 onNavigateToRepo = onNavigateToRepo,
                 onNavigateToUser = onNavigateToUser,
                 initialTab = if (reposTabIndex == 1) ReposTab.STARRED else ReposTab.MINE,
                 onTabChanged = { reposTabIndex = if (it == ReposTab.STARRED) 1 else 0 },
             )
             else -> com.pockethub.ui.profile.ProfileScreen(
-                modifier = Modifier.padding(innerPadding),
+                modifier = Modifier.fillMaxSize(),
                 onNavigateToSettings = onNavigateToSettings,
                 onNavigateToUserDetail = onNavigateToUser,
                 onNavigateToUser = onNavigateToUserTab,
@@ -234,6 +301,8 @@ fun HomeScreen(
                 onBack = {},
                 showTopBar = false,
             )
+        }
+        }
         }
     }
 }

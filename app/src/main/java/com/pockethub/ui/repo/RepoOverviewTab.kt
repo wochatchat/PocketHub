@@ -174,7 +174,12 @@ internal fun OverviewTab(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             // ── Info card: owner, description, homepage, stats, topics ──
-            com.pockethub.ui.components.PhCard(modifier = Modifier.fillMaxWidth()) {
+            // Hero card: the one aurora-washed surface on this screen — repo
+            // identity first, quiet glass cards below.
+            com.pockethub.ui.components.PhCard(
+                modifier = Modifier.fillMaxWidth(),
+                hero = true,
+            ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     // Owner row — tap to open the profile. Trailing pill copies
                     // the repo URL to the clipboard (card top-right corner).
@@ -492,4 +497,3 @@ private fun OverviewStat(icon: androidx.compose.ui.graphics.vector.ImageVector, 
         Text(value, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium)
     }
 }
-

@@ -1,17 +1,19 @@
 package com.pockethub.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.SpringSpec
+import androidx.compose.animation.core.TweenSpec
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -59,15 +61,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.pockethub.ui.theme.LocalReduceMotion
+import com.pockethub.ui.theme.LocalStyleTokens
+import com.pockethub.ui.theme.PhEasing
 
 /**
  * PocketHub motion tokens. One place to keep every animation consistent:
@@ -76,12 +84,38 @@ import androidx.compose.ui.unit.dp
 private val LocalSkeletonShift = staticCompositionLocalOf<androidx.compose.runtime.State<Float>?> { null }
 
 object Motion {
-    /** Interactive press / toggle springs — snappy with a slight bounce. */
-    fun press() = spring<Float>(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow)
-    fun settle() = spring<Float>(dampingRatio = 0.9f, stiffness = Spring.StiffnessMedium)
+    /**
+     * Interactive press / toggle springs — the damping/stiffness pair comes
+     * from the active style, so the same tap feels liquid in LinearDark,
+     * heavy in Paper and jelly-like in Lavender.
+     */
+    @Composable
+    fun press(): SpringSpec<Float> {
+        val tokens = LocalStyleTokens.current
+        return spring(dampingRatio = tokens.pressDamping, stiffness = tokens.pressStiffness)
+    }
 
-    /** Screen / element entrance tweens. */
-    fun enter(millis: Int = 260) = tween<Float>(millis, easing = FastOutSlowInEasing)
+    @Composable
+    fun settle(): SpringSpec<Float> {
+        val tokens = LocalStyleTokens.current
+        return spring(dampingRatio = 0.9f, stiffness = tokens.pressStiffness.coerceAtLeast(Spring.StiffnessMedium))
+    }
+
+    /** Screen / element entrance tweens, using the emphasized curve family. */
+    @Composable
+    fun enter(millis: Int = 0): TweenSpec<Float> {
+        val tokens = LocalStyleTokens.current
+        return tween(
+            durationMillis = if (millis > 0) millis else tokens.enterMs,
+            easing = PhEasing.Emphasized,
+        )
+    }
+
+    @Composable
+    fun exit(): TweenSpec<Float> {
+        val tokens = LocalStyleTokens.current
+        return tween(durationMillis = tokens.exitMs, easing = PhEasing.Exit)
+    }
 
     /** Stagger step between list items, ms. */
     const val STAGGER_STEP_MS = 45
@@ -108,11 +142,12 @@ fun Modifier.pressScale(
 ): Modifier {
     val source = interactionSource ?: remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
+    val reduceMotion = LocalReduceMotion.current
     val view = androidx.compose.ui.platform.LocalView.current
     LaunchedEffect(pressed) { if (pressed && enabled) Haptics.tick(view) }
     val scale by animateFloatAsState(
-        targetValue = if (pressed && enabled) pressedScale else 1f,
-        animationSpec = Motion.press(),
+        targetValue = if (pressed && enabled && !reduceMotion) pressedScale else 1f,
+        animationSpec = if (reduceMotion) snap() else Motion.press(),
         label = "press_scale",
     )
     return graphicsLayer {
@@ -141,52 +176,98 @@ fun PhCard(
     container: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     borderColor: Color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
+    /** Hero cards get the aurora accent wash + lift; list cards stay quiet. */
+    hero: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val pressed by interactionSource.collectIsPressedAsState()
+    val reduceMotion = LocalReduceMotion.current
+    val tokens = LocalStyleTokens.current
     val view = androidx.compose.ui.platform.LocalView.current
     LaunchedEffect(pressed) { if (pressed && onClick != null) Haptics.tick(view) }
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.975f else 1f,
-        animationSpec = Motion.press(),
+        targetValue = if (pressed && !reduceMotion) 0.975f else 1f,
+        animationSpec = if (reduceMotion) snap() else Motion.press(),
         label = "ph_card_press",
     )
+    // Physical press: the card sinks a couple of dp on touch rather than only
+    // shrinking — the flattened version of the "pressed stone" idea.
+    val pressDepth by animateFloatAsState(
+        targetValue = if (pressed && !reduceMotion) 1f else 0f,
+        animationSpec = if (reduceMotion) snap() else tween(130, easing = PhEasing.Emphasized),
+        label = "ph_card_depth",
+    )
+    val pressLiftPx = with(LocalDensity.current) { 2.dp.toPx() }
     val shape = cornerRadius?.let { RoundedCornerShape(it) } ?: MaterialTheme.shapes.extraLarge
     val border by animateFloatAsState(
         targetValue = if (pressed) 1f else 0f,
-        animationSpec = tween(120),
+        animationSpec = if (reduceMotion) snap() else tween(120, easing = PhEasing.Exit),
         label = "ph_card_border",
     )
     val onSurfaceColor = MaterialTheme.colorScheme.onSurface
+    val accent = MaterialTheme.colorScheme.primary
+    val accentB = MaterialTheme.colorScheme.tertiary
+    val heroAlpha = if (tokens.allowGlass) 0.22f else 0.08f
 
     Surface(
-        modifier = modifier.graphicsLayer {
-            scaleX = scale
-            scaleY = scale
-        },
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                translationY = pressDepth * pressLiftPx
+            },
         shape = shape,
         color = container,
-        shadowElevation = if (pressed) 0.dp else 0.dp,
+        // Only hero cards lift. List cards keep the hairline-border language
+        // (shadows on every row looked dirty in dark themes and cost draws).
+        shadowElevation = if (hero && !reduceMotion && !pressed) 6.dp else 0.dp,
     ) {
         Box(
             Modifier
                 .clip(shape)
+                .drawBehind {
+                    if (hero) {
+                        // Aurora light pooling at the top-left edge; pure gradient,
+                        // no blur, so it is safe for low-end GPUs.
+                        drawRect(
+                            brush = Brush.radialGradient(
+                                colors = listOf(accent.copy(alpha = heroAlpha), Color.Transparent),
+                                center = Offset(size.width * 0.12f, 0f),
+                                radius = size.width * 0.95f,
+                            ),
+                        )
+                    }
+                }
                 .background(
                     // Remembered: PhCard sits in every list item; allocating the
                     // gradient on each recomposition (image loads, state ticks)
                     // added up across a whole screen of cards.
-                    remember(onSurfaceColor) {
-                        Brush.verticalGradient(
-                            0f to onSurfaceColor.copy(alpha = 0.02f),
-                            1f to Color.Transparent,
-                        )
+                    remember(onSurfaceColor, accent, accentB, hero, tokens.allowGlass) {
+                        if (hero) {
+                            Brush.linearGradient(
+                                colors = listOf(
+                                    accent.copy(alpha = if (tokens.allowGlass) 0.15f else 0.05f),
+                                    accentB.copy(alpha = if (tokens.allowGlass) 0.06f else 0.02f),
+                                    Color.Transparent,
+                                ),
+                            )
+                        } else {
+                            Brush.verticalGradient(
+                                0f to onSurfaceColor.copy(alpha = 0.02f),
+                                1f to Color.Transparent,
+                            )
+                        }
                     }
                 )
                 .border(
                     width = 1.dp,
                     brush = Brush.verticalGradient(
                         colors = listOf(
-                            borderColor.copy(alpha = 0.9f + 0.1f * border),
+                            if (hero) {
+                                accent.copy(alpha = 0.38f + 0.35f * border)
+                            } else {
+                                borderColor.copy(alpha = 0.9f + 0.1f * border)
+                            },
                             borderColor.copy(alpha = 0.35f),
                         )
                     ),
@@ -222,14 +303,27 @@ fun StaggeredAppear(
         androidx.compose.foundation.layout.Box(modifier) { content() }
         return
     }
+    val reduceMotion = LocalReduceMotion.current
+    val tokens = LocalStyleTokens.current
     var visible by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) { visible = true }
-    val delay = (index * Motion.STAGGER_STEP_MS).coerceAtMost(Motion.MAX_STAGGER_MS)
+    val delay = (index * tokens.cascadeStepMs).coerceAtMost(Motion.MAX_STAGGER_MS)
+    val risePx = with(LocalDensity.current) { 24.dp.roundToPx() }
+    val sidePx = with(LocalDensity.current) { 8.dp.roundToPx() }
     AnimatedVisibility(
         visible = visible,
         modifier = modifier,
-        enter = fadeIn(tween(220, delayMillis = delay)) +
-            slideInVertically(tween(260, delayMillis = delay, easing = FastOutSlowInEasing)) { it / 6 },
+        enter = if (reduceMotion) {
+            fadeIn(tween(120, delayMillis = delay))
+        } else {
+            fadeIn(tween(tokens.enterMs, delayMillis = delay, easing = PhEasing.Emphasized)) +
+                slideInVertically(
+                    tween(tokens.enterMs, delayMillis = delay, easing = PhEasing.Emphasized),
+                ) { risePx } +
+                slideInHorizontally(
+                    tween(tokens.enterMs, delayMillis = delay, easing = PhEasing.Emphasized),
+                ) { sidePx }
+        },
     ) {
         content()
     }
@@ -251,7 +345,7 @@ fun SkeletonBox(
             initialValue = -1f,
             targetValue = 2f,
             animationSpec = infiniteRepeatable(
-                animation = tween(1100, easing = LinearEasing),
+                animation = tween(1100, easing = PhEasing.Gliding),
                 repeatMode = RepeatMode.Restart,
             ),
             label = "skeleton_shift",
@@ -308,7 +402,7 @@ fun SkeletonList(
         initialValue = -1f,
         targetValue = 2f,
         animationSpec = infiniteRepeatable(
-            animation = tween(1100, easing = LinearEasing),
+            animation = tween(1100, easing = PhEasing.Gliding),
             repeatMode = RepeatMode.Restart,
         ),
         label = "skeleton_list_shift",
@@ -374,11 +468,16 @@ fun EmptyStateV2(
     modifier: Modifier = Modifier,
     action: (@Composable () -> Unit)? = null,
 ) {
+    val reduceMotion = LocalReduceMotion.current
+    val tokens = LocalStyleTokens.current
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { shown = true }
     val scale by animateFloatAsState(
-        targetValue = if (shown) 1f else 0.8f,
-        animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessLow),
+        targetValue = if (reduceMotion || shown) 1f else 0.8f,
+        animationSpec = if (reduceMotion) snap() else spring(
+            dampingRatio = tokens.pressDamping,
+            stiffness = Spring.StiffnessLow,
+        ),
         label = "empty_scale",
     )
     Column(

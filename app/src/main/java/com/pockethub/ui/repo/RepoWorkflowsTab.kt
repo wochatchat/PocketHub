@@ -58,6 +58,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import com.pockethub.ui.components.PulseBadge
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pockethub.data.remote.GitHubApi
@@ -257,8 +258,12 @@ internal fun WorkflowRunRow(
     ) {
         // Conclusion badge (success/failure/running/…) instead of a bare dot
         Box(Modifier.width(30.dp), contentAlignment = Alignment.TopStart) {
-            Text(conclusionBadge(run), color = conclusionColor(run.conclusion),
-                style = MaterialTheme.typography.titleSmall)
+            PulseBadge(
+                text = conclusionBadge(run),
+                color = conclusionColor(run.conclusion),
+                style = MaterialTheme.typography.titleSmall,
+                pulsing = run.status == "in_progress" || run.status == "queued",
+            )
         }
         Spacer(Modifier.width(6.dp))
         Column(Modifier.weight(1f)) {
@@ -680,4 +685,3 @@ internal fun BranchSelectorChip(
         }
     }
 }
-

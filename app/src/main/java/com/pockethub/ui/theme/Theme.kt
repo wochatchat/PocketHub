@@ -175,32 +175,56 @@ private fun baseStyleDef(style: AppStyle): AppStyleDef = when (style) {
     AppStyle.LinearDark -> AppStyleDef(
         style, isDark = true, colors = LinearDarkColors, typography = linearTypography(),
         shapes = linearShapes(),
-        tokens = StyleTokens(1.0f, FontFamily.Monospace, null, Color(0xFF7C8BFF), Color(0xFF7C8BFF)),
+        tokens = StyleTokens(
+            1.0f, FontFamily.Monospace, null, Color(0xFF7C8BFF), Color(0xFF7C8BFF),
+            pressDamping = 0.5f, pressStiffness = 350f, enterMs = 260, exitMs = 200,
+            cascadeStepMs = 45, ambientAlpha = 0.11f, allowGlass = true,
+        ),
     )
     AppStyle.PrimerLight -> AppStyleDef(
         style, isDark = false, colors = PrimerLightColors, typography = linearTypography(),
         shapes = linearShapes(),
-        tokens = StyleTokens(1.0f, FontFamily.Monospace, null, Color(0xFF0969DA), Color(0xFF0969DA)),
+        tokens = StyleTokens(
+            1.0f, FontFamily.Monospace, null, Color(0xFF0969DA), Color(0xFF0969DA),
+            pressDamping = 0.8f, pressStiffness = 500f, enterMs = 220, exitMs = 180,
+            cascadeStepMs = 35, ambientAlpha = 0.06f, allowGlass = true,
+        ),
     )
     AppStyle.Paper -> AppStyleDef(
         style, isDark = false, colors = PaperColors, typography = paperTypography(),
         shapes = paperShapes(),
-        tokens = StyleTokens(0.6f, FontFamily.Monospace, FontFamily.Serif, Color(0xFF8A6D3B), Color(0xFFB05C4A)),
+        tokens = StyleTokens(
+            0.6f, FontFamily.Monospace, FontFamily.Serif, Color(0xFF8A6D3B), Color(0xFFB05C4A),
+            pressDamping = 0.75f, pressStiffness = 520f, enterMs = 240, exitMs = 200,
+            cascadeStepMs = 40, ambientAlpha = 0.05f, allowGlass = false,
+        ),
     )
     AppStyle.Neon -> AppStyleDef(
         style, isDark = true, colors = NeonColors, typography = neonTypography(FontFamily.Monospace),
         shapes = neonShapes(),
-        tokens = StyleTokens(0.0f, FontFamily.Monospace, FontFamily.Monospace, Color(0xFF00E5FF), Color(0xFFFF2FD6)),
+        tokens = StyleTokens(
+            0.0f, FontFamily.Monospace, FontFamily.Monospace, Color(0xFF00E5FF), Color(0xFFFF2FD6),
+            pressDamping = 0.9f, pressStiffness = 650f, enterMs = 180, exitMs = 160,
+            cascadeStepMs = 25, ambientAlpha = 0.13f, allowGlass = true,
+        ),
     )
     AppStyle.Lavender -> AppStyleDef(
         style, isDark = false, colors = LavenderColors, typography = lavenderTypography(),
         shapes = lavenderShapes(),
-        tokens = StyleTokens(2.0f, FontFamily.Monospace, FontFamily.SansSerif, Color(0xFF7B5CE0), Color(0xFFD05CB8)),
+        tokens = StyleTokens(
+            2.0f, FontFamily.Monospace, FontFamily.SansSerif, Color(0xFF7B5CE0), Color(0xFFD05CB8),
+            pressDamping = 0.4f, pressStiffness = 300f, enterMs = 280, exitMs = 220,
+            cascadeStepMs = 50, ambientAlpha = 0.08f, allowGlass = true,
+        ),
     )
     AppStyle.Forest -> AppStyleDef(
         style, isDark = true, colors = ForestColors, typography = forestTypography(),
         shapes = forestShapes(),
-        tokens = StyleTokens(1.4f, FontFamily.Monospace, FontFamily.SansSerif, Color(0xFF8FBC7A), Color(0xFFD8B25C)),
+        tokens = StyleTokens(
+            1.4f, FontFamily.Monospace, FontFamily.SansSerif, Color(0xFF8FBC7A), Color(0xFFD8B25C),
+            pressDamping = 0.65f, pressStiffness = 420f, enterMs = 260, exitMs = 210,
+            cascadeStepMs = 45, ambientAlpha = 0.09f, allowGlass = true,
+        ),
     )
 }
 
@@ -294,6 +318,7 @@ fun PocketHubTheme(
     val effectiveOverride = if (forceDark && systemDark) FORCE_DARK_STYLE else styleOverride
     val style = resolveStyle(effectiveOverride, mode, systemDark)
     val def = styleDef(style)
+    val reduceMotion = rememberReduceMotion()
     val view = androidx.compose.ui.platform.LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
@@ -309,6 +334,7 @@ fun PocketHubTheme(
         LocalSemanticColors provides semanticForDark(def.isDark),
         LocalStyleTokens provides def.tokens,
         LocalAppStyle provides style,
+        LocalReduceMotion provides reduceMotion,
     ) {
         MaterialTheme(
             colorScheme = def.colors,

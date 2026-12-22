@@ -4,7 +4,10 @@ name: Compile Check
 # No version bump, no APK archive, no release — those stay in build.yml (main).
 on:
   push:
-    branches: [fix, 'refactor/**', net, 'feature/**', 'perf/**']
+    # design/** carries UI/visual experiments (e.g. design/v2-motion): every
+    # push gets a full compile + unit-test run on GitHub Actions, never a
+    # local-only verification.
+    branches: [fix, 'refactor/**', net, 'feature/**', 'perf/**', 'design/**']
   pull_request:
   workflow_dispatch:
     inputs:

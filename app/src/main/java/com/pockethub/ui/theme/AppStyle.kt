@@ -44,6 +44,25 @@ data class StyleTokens(
     /** Accent gradient pair for hero surfaces (headers, FABs) — flat color if equal. */
     val accentA: Color,
     val accentB: Color,
+    /**
+     * Interaction "feel" owned by the style. Presses are physical springs, not
+     * fixed-duration tweens: LinearDark is liquid, Paper is stone-heavy,
+     * Lavender is jelly, Neon is a hard terminal click, etc.
+     */
+    val pressDamping: Float = 0.55f,
+    val pressStiffness: Float = 400f,
+    /** Entrance/exit durations for page + card choreography. */
+    val enterMs: Int = 260,
+    val exitMs: Int = 200,
+    /** Stagger step between list items (capped by Motion.MAX_STAGGER_MS). */
+    val cascadeStepMs: Int = 45,
+    /**
+     * Strength of the ambient aurora wash behind the home tabs. Light styles
+     * keep it low; dark styles can afford a little more color.
+     */
+    val ambientAlpha: Float = 0.08f,
+    /** Glass/hero glow master switch (Paper and Primer stay matte). */
+    val allowGlass: Boolean = true,
 )
 
 val LocalStyleTokens = compositionLocalOf {
@@ -53,6 +72,13 @@ val LocalStyleTokens = compositionLocalOf {
         displayFont = null,
         accentA = Color(0xFF7C8BFF),
         accentB = Color(0xFF7C8BFF),
+        pressDamping = 0.55f,
+        pressStiffness = 400f,
+        enterMs = 260,
+        exitMs = 200,
+        cascadeStepMs = 45,
+        ambientAlpha = 0.08f,
+        allowGlass = true,
     )
 }
 

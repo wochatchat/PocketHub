@@ -1,9 +1,10 @@
 package com.pockethub.ui.main
 
-import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -35,6 +36,8 @@ import com.pockethub.ui.repo.RepoDetailScreen
 import com.pockethub.ui.repos.ReposTab
 import com.pockethub.ui.settings.SettingsScreen
 import com.pockethub.ui.theme.AppStyle
+import com.pockethub.ui.theme.LocalReduceMotion
+import com.pockethub.ui.theme.PhEasing
 import com.pockethub.ui.theme.PocketHubTheme
 import com.pockethub.ui.theme.ThemeMode
 import javax.inject.Inject
@@ -144,6 +147,7 @@ fun PocketHubApp(
     val updateVm: UpdateViewModel = hiltViewModel()
     val updateState by updateVm.state.collectAsState()
     val context = androidx.compose.ui.platform.LocalContext.current
+    val reduceMotion = LocalReduceMotion.current
 
     // Run the throttled auto-check once on launch — the ViewModel handles the
     // 24h interval and the "ignored version" gates.
@@ -240,18 +244,48 @@ fun PocketHubApp(
             navController = navController,
             startDestination = if (authState is AuthState.LoggedIn) Routes.HOME else Routes.LOGIN,
                 enterTransition = {
-                    fadeIn(tween(240)) + slideIntoContainer(
-                        AnimatedContentTransitionScope.SlideDirection.Start,
-                        tween(320, easing = androidx.compose.animation.core.FastOutSlowInEasing),
-                    ) { it / 4 }
+                    if (reduceMotion) {
+                        fadeIn(tween(120))
+                    } else {
+                        fadeIn(tween(260, easing = PhEasing.Emphasized)) +
+                            scaleIn(
+                                animationSpec = tween(320, easing = PhEasing.Emphasized),
+                                initialScale = 0.96f,
+                            )
+                    }
                 },
-                exitTransition = { fadeOut(tween(180)) },
-                popEnterTransition = { fadeIn(tween(240)) },
+                exitTransition = {
+                    if (reduceMotion) {
+                        fadeOut(tween(120))
+                    } else {
+                        fadeOut(tween(200, easing = PhEasing.Exit)) +
+                            scaleOut(
+                                animationSpec = tween(240, easing = PhEasing.Exit),
+                                targetScale = 1.02f,
+                            )
+                    }
+                },
+                popEnterTransition = {
+                    if (reduceMotion) {
+                        fadeIn(tween(120))
+                    } else {
+                        fadeIn(tween(240, easing = PhEasing.Emphasized)) +
+                            scaleIn(
+                                animationSpec = tween(300, easing = PhEasing.Emphasized),
+                                initialScale = 0.98f,
+                            )
+                    }
+                },
                 popExitTransition = {
-                    fadeOut(tween(200)) + slideOutOfContainer(
-                        AnimatedContentTransitionScope.SlideDirection.End,
-                        tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing),
-                    ) { it / 4 }
+                    if (reduceMotion) {
+                        fadeOut(tween(120))
+                    } else {
+                        fadeOut(tween(180, easing = PhEasing.Exit)) +
+                            scaleOut(
+                                animationSpec = tween(220, easing = PhEasing.Exit),
+                                targetScale = 0.98f,
+                            )
+                    }
                 },
             ) {
                 composable(Routes.LOGIN) {

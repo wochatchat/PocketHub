@@ -1,0 +1,83 @@
+# PocketHub UI 动效 v2 · 「极光控制台」
+
+> 分支：`design/v2-motion`，基线：`perf/stability-hardening`
+> 方向：设计文档中的 A「极光玻璃」× D「流光控制台」混合——A 负责“色”，D 负责“动”。
+
+## 为什么选这个组合
+
+- **A 的环境光 + 毛玻璃感**：不改信息架构，只在主壳与 hero 卡上增加低透明度的
+  环境光，暗色/亮色主题都能读出层次。
+- **D 的曲线家族**：全 App 动效从单一的 FastOutSlowIn 换成四段贝塞尔 + 按主题区分
+  的弹簧手感，开发工具的气质更明确。
+- **性能优先**：没有启用 `RenderEffect` 实时模糊；环境光与卡片高光都是纯渐变绘制，
+  按压只改 `graphicsLayer` 的 scale / translationY，避免逐帧触发布局。
+
+## 已落地
+
+### 1. 动效地基
+
+- `ui/theme/PhMotion.kt`
+  - `PhEasing`：`Emphasized` / `Exit` / `Overshoot` / `Gliding`
+  - `LocalReduceMotion` + `rememberReduceMotion()`：跟随系统“移除动画”/动画缩放 0；
+    开启后所有主要动效降级为 ≤150ms 淡入或直接静止
+- `StyleTokens` 新增 `pressDamping`、`pressStiffness`、`enterMs`、`exitMs`、
+  `cascadeStepMs`、`ambientAlpha`、`allowGlass`
+  - LinearDark 液态（d=0.5）
+  - Lavender 果冻（d=0.4）
+  - Paper 石子感（d=0.75）
+  - Neon 硬朗终端（d=0.9）
+- 组件统一从 token 读手感，不再写死弹簧参数
+
+### 2. 主壳“环境光”
+
+- `ui/components/AuroraBackdrop.kt`
+  - 两个径向光斑 + 顶部微光，颜色来自主题 token / ColorScheme
+  - 切 Tab 时 620ms 使用 `Gliding` 曲线换色
+  - 探索 / 仓库 / 我的 三个页签各有主导色
+- `HomeScreen`
+  - Scaffold 透明化，环境光位于其下
+  - 顶栏透明，底栏使用 82% 表面色形成轻玻璃
+  - 页面切换改为“控制台扫描”：旧页左移淡出 + 新页右侧缓入 + 0.985→1 缩放
+
+### 3. 卡片手感
+
+- `PhCard`
+  - 按压时 `scale 0.975 + translationY 2dp`，模拟卡片下沉
+  - 描边为上下渐变的“受光边”
+  - `hero=true` 时增加极光径向高光、accent 渐变与抬升阴影
+  - 列表卡默认不加阴影，避免暗色主题下显脏
+- 仓库详情 Overview 信息卡升级为 hero card
+- `StaggeredAppear`：24dp 上浮 + 8dp 侧移 + 淡入，延迟步长按主题变化
+
+### 4. 页面转场
+
+- `AppNavigation` 的 NavHost 转场改为 fade + scale（0.96→1），曲线使用
+  `PhEasing.Emphasized`；返回时对应 `Exit`
+- 系统减弱动效时全部退回 120ms 淡入淡出
+
+### 5. 数据/状态细节
+
+- Actions 列表的运行中/排队徽章使用 `PulseBadge` 呼吸，完成后静止
+- Diff 的增删行增加 7% 语义色底与 3dp 左侧强调条（“纸面批注”感）
+- 骨架屏/空状态等原有动效改用统一曲线与 token
+
+### 6. CI
+
+- `.github/workflows/compile-check.yml` 增加 `design/**` 触发分支
+- 该分支每次 push 都在 GitHub Actions 上执行
+  `:app:assembleRelease` + `:app:testDebugUnitTest`
+- 新增 `PhMotionTest`，覆盖曲线端点、Overshoot 峰值和主题手感差异
+
+## 验收
+
+- [ ] 6 个主题下主壳环境光与 hero 卡无硬编码色
+- [ ] 切 Tab：环境光换色 + 标题切换 + 内容扫描三个层次同步
+- [ ] 卡片按压有下沉感，松手回弹，不改变布局
+- [ ] 系统关闭动画后：页面切换为短淡入，卡片不位移
+- [ ] 中端机滚动长列表无掉帧（无实时 blur / 无逐帧布局）
+
+## 后续可做
+
+- 仓库卡 → 详情 hero 的 SharedTransition（当前以 hero 材质延续视觉，不动导航结构）
+- 主题切换的圆形 ink-drop reveal
+- 星标/构建完成的粒子庆祝（需限制颗粒 ≤12、时长 ≤800ms）

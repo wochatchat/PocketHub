@@ -27,6 +27,10 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -79,11 +83,28 @@ internal fun CommitPatchPreview(patch: String, onLineClick: (Int) -> Unit) {
                         '@' -> semanticColors().running
                         else -> MaterialTheme.colorScheme.onSurfaceVariant
                     }
+                    val lineTint = when (line.type) {
+                        '+' -> color.copy(alpha = 0.07f)
+                        '-' -> color.copy(alpha = 0.07f)
+                        else -> Color.Transparent
+                    }
                     val commentable = (line.type == '+' || line.type == ' ') && line.newNumber != null
                     val displayText = if (line.type == '+' || line.type == '-' || line.type == ' ') "${line.type}${line.content}" else line.content
                     Row(
                         Modifier.fillMaxWidth()
                             .clip(MaterialTheme.shapes.extraSmall)
+                            .background(lineTint)
+                            .drawBehind {
+                                // 3dp physical-edge strip on additions/deletions —
+                                // the diff reads like marked-up paper, not raw text.
+                                if (line.type == '+' || line.type == '-') {
+                                    drawRect(
+                                        color = color.copy(alpha = 0.55f),
+                                        topLeft = Offset.Zero,
+                                        size = Size(3.dp.toPx(), size.height),
+                                    )
+                                }
+                            }
                             .clickable(enabled = commentable) { line.newNumber?.let(onLineClick) }
                             .padding(vertical = 1.dp),
                         verticalAlignment = Alignment.Top,
