@@ -45,12 +45,12 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.ScrollableTabRow
-import androidx.compose.material3.Scaffold
+import com.pockethub.ui.components.SpectrumScaffold as Scaffold
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import com.pockethub.ui.components.SpectrumTopBar as TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import android.content.Intent
@@ -62,6 +62,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -354,7 +357,9 @@ fun RepoDetailScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
             when (tab) {
-                RepoTab.OVERVIEW -> FloatingActionButton(
+                RepoTab.OVERVIEW -> com.pockethub.ui.components.SpectrumFab(
+                    icon = Icons.Outlined.Share,
+                    contentDescription = stringResource(R.string.action_share),
                     onClick = {
                         val url = repoData?.htmlUrl ?: "https://github.com/$owner/$repo"
                         val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
@@ -365,24 +370,22 @@ fun RepoDetailScreen(
                             android.content.Intent.createChooser(intent, context.getString(R.string.action_share)),
                         )
                     },
-                ) {
-                    Icon(Icons.Outlined.Share, contentDescription = stringResource(R.string.action_share))
-                }
-                RepoTab.ISSUES -> FloatingActionButton(
+                )
+                RepoTab.ISSUES -> com.pockethub.ui.components.SpectrumFab(
+                    icon = Icons.Outlined.Add,
+                    contentDescription = stringResource(R.string.action_new_issue),
                     onClick = { onNavigateToCreateIssue(owner, repo) },
-                ) {
-                    Icon(Icons.Outlined.Add, contentDescription = stringResource(R.string.action_new_issue))
-                }
-                RepoTab.RELEASES -> FloatingActionButton(
+                )
+                RepoTab.RELEASES -> com.pockethub.ui.components.SpectrumFab(
+                    icon = Icons.Outlined.Download,
+                    contentDescription = stringResource(R.string.cd_open_download),
                     onClick = { onNavigateToDownloads("done") },
-                ) {
-                    Icon(Icons.Outlined.Download, contentDescription = stringResource(R.string.cd_open_download))
-                }
-                RepoTab.WORKFLOWS -> FloatingActionButton(
+                )
+                RepoTab.WORKFLOWS -> com.pockethub.ui.components.SpectrumFab(
+                    icon = Icons.Outlined.PlayArrow,
+                    contentDescription = stringResource(R.string.action_dispatch_workflow),
                     onClick = { showDispatchDialog = true },
-                ) {
-                    Icon(Icons.Outlined.PlayArrow, contentDescription = stringResource(R.string.action_dispatch_workflow))
-                }
+                )
                 else -> {}
             }
         },
@@ -439,14 +442,21 @@ fun RepoDetailScreen(
                     val frac = (idx - i).coerceIn(0f, 1f)
                     val left = lerp(tabPositions[i].left, tabPositions[next].left, frac)
                     val width = lerp(tabPositions[i].width, tabPositions[next].width, frac)
+                    val stops = com.pockethub.ui.components.spectrumStops()
                     Box(
                         Modifier
                             .fillMaxWidth()
                             .wrapContentSize(Alignment.BottomStart)
                             .offset(x = left)
                             .width(width)
-                            .height(3.dp)
-                            .background(MaterialTheme.colorScheme.primary),
+                            .height(4.dp)
+                            .padding(horizontal = 10.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(stops[0], stops[1], stops[2])
+                                )
+                            ),
                     )
                 },
             ) {

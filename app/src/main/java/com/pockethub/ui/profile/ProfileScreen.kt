@@ -7,7 +7,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -51,21 +53,23 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Scaffold
+import com.pockethub.ui.components.SpectrumScaffold as Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import com.pockethub.ui.components.SpectrumTopBar as TopAppBar
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -247,30 +251,37 @@ private fun QuickAccessCard(
     onHistory: () -> Unit,
     onSettings: () -> Unit,
 ) {
+    val stops = com.pockethub.ui.components.spectrumStops()
+    val entries = listOf(
+        Triple(Icons.Outlined.Download, stringResource(R.string.download_screen_title), onDownloads),
+        Triple(Icons.Outlined.FolderZip, stringResource(R.string.offline_repos), onOfflineRepos),
+        Triple(Icons.Outlined.History, stringResource(R.string.browse_history), onHistory),
+        Triple(Icons.Outlined.Settings, stringResource(R.string.settings), onSettings),
+    )
     Column(Modifier.fillMaxWidth()) {
         com.pockethub.ui.components.SectionHeader(stringResource(R.string.profile_quick_entries))
-        com.pockethub.ui.components.PhCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-            Column {
-                ListItem(
-                    leadingContent = { Icon(Icons.Outlined.Download, contentDescription = null) },
-                    headlineContent = { Text(stringResource(R.string.download_screen_title)) },
-                    modifier = Modifier.clickable(onClick = onDownloads),
-                )
-                ListItem(
-                    leadingContent = { Icon(Icons.Outlined.FolderZip, contentDescription = null) },
-                    headlineContent = { Text(stringResource(R.string.offline_repos)) },
-                    modifier = Modifier.clickable(onClick = onOfflineRepos),
-                )
-                ListItem(
-                    leadingContent = { Icon(Icons.Outlined.History, contentDescription = null) },
-                    headlineContent = { Text(stringResource(R.string.browse_history)) },
-                    modifier = Modifier.clickable(onClick = onHistory),
-                )
-                ListItem(
-                    leadingContent = { Icon(Icons.Outlined.Settings, contentDescription = null) },
-                    headlineContent = { Text(stringResource(R.string.settings)) },
-                    modifier = Modifier.clickable(onClick = onSettings),
-                )
+        com.pockethub.ui.components.PhCard(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            cornerRadius = 26.dp,
+        ) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                entries.chunked(2).forEachIndexed { rowIndex, row ->
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        row.forEachIndexed { colIndex, (icon, label, action) ->
+                            val accent = stops[(rowIndex * 2 + colIndex) % stops.size]
+                            com.pockethub.ui.components.QuickTile(
+                                icon = icon,
+                                label = label,
+                                accent = accent,
+                                modifier = Modifier.weight(1f),
+                                onClick = action,
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -278,65 +289,86 @@ private fun QuickAccessCard(
 
 @Composable
 private fun ProfileHeader(user: User?, activeAccount: AccountEntity?) {
-    Card(
-        modifier = Modifier
+    val stops = com.pockethub.ui.components.spectrumStops()
+    Box(
+        Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
-        elevation = CardDefaults.cardElevation(0.dp),
     ) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
-                            androidx.compose.ui.graphics.Color.Transparent,
-                        )
-                    )
-                )
-                .padding(20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+        com.pockethub.ui.components.PhCard(
+            modifier = Modifier.fillMaxWidth(),
+            cornerRadius = 28.dp,
+            container = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.78f),
         ) {
-            // Round avatar with a neutral surface placeholder so the circle is
-            // visible even before the asynchronous image resolves.
-            PhAsyncImage(
-                model = user?.avatarUrl ?: activeAccount?.avatarUrl,
-                contentDescription = null,
-                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                modifier = Modifier
-                    .size(88.dp)
-                    .align(Alignment.CenterHorizontally)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-            )
-            Spacer(Modifier.height(12.dp))
-            val displayName = user?.name?.takeIf { it.isNotBlank() }
-                ?: activeAccount?.name?.takeIf { it.isNotBlank() }
-            val displayLogin = (user?.login ?: activeAccount?.login)?.takeIf { it.isNotBlank() }
-            if (displayName != null) {
-                Text(displayName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-            }
-            if (displayLogin != null) {
-                Text("@$displayLogin", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            if (displayName == null && displayLogin == null) {
-                // Loading / not-yet-fetched — a single muted placeholder keeps the
-                // layout stable instead of rendering two empty Text rows.
-                Text(stringResource(R.string.profile_loading), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            user?.bio?.takeIf { it.isNotBlank() }?.let { bio ->
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    bio,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                )
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                // Avatar ring: a spectrum halo around the photo.
+                Box(
+                    Modifier
+                        .size(108.dp)
+                        .clip(CircleShape)
+                        .background(
+                            Brush.sweepGradient(
+                                listOf(stops[0], stops[1], stops[2], stops[0])
+                            )
+                        )
+                        .padding(3.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surface),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    PhAsyncImage(
+                        model = user?.avatarUrl ?: activeAccount?.avatarUrl,
+                        contentDescription = null,
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        modifier = Modifier
+                            .size(98.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                    )
+                }
+                Spacer(Modifier.height(16.dp))
+                val displayName = user?.name?.takeIf { it.isNotBlank() }
+                    ?: activeAccount?.name?.takeIf { it.isNotBlank() }
+                val displayLogin = (user?.login ?: activeAccount?.login)?.takeIf { it.isNotBlank() }
+                if (displayName != null) {
+                    Text(
+                        displayName,
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Black,
+                    )
+                }
+                if (displayLogin != null) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        "@$displayLogin",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = stops[1],
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                if (displayName == null && displayLogin == null) {
+                    Text(
+                        stringResource(R.string.profile_loading),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                user?.bio?.takeIf { it.isNotBlank() }?.let { bio ->
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        bio,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    )
+                }
             }
         }
     }
@@ -351,32 +383,76 @@ private fun StatsRow(
     onReposClick: () -> Unit,
     onStarredClick: () -> Unit,
 ) {
-    Row(
+    com.pockethub.ui.components.PhCard(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally),
+        cornerRadius = 26.dp,
+        container = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.72f),
     ) {
-        StatPill(stringResource(R.string.followers), user?.followers ?: 0, onClick = onFollowersClick)
-        StatPill(stringResource(R.string.following), user?.following ?: 0, onClick = onFollowingClick)
-        StatPill(
-            stringResource(R.string.repos),
-            (user?.publicRepos ?: 0) + (user?.totalPrivateRepos ?: 0),
-            onClick = onReposClick,
-        )
-        StatPill(stringResource(R.string.starred), starredTotal, onClick = onStarredClick)
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            StatPill(stringResource(R.string.followers), user?.followers ?: 0, onClick = onFollowersClick)
+            StatDivider()
+            StatPill(stringResource(R.string.following), user?.following ?: 0, onClick = onFollowingClick)
+            StatDivider()
+            StatPill(
+                stringResource(R.string.repos),
+                (user?.publicRepos ?: 0) + (user?.totalPrivateRepos ?: 0),
+                onClick = onReposClick,
+            )
+            StatDivider()
+            StatPill(stringResource(R.string.starred), starredTotal, onClick = onStarredClick)
+        }
     }
 }
 
 @Composable
+private fun StatDivider() {
+    Box(
+        Modifier
+            .width(1.dp)
+            .height(30.dp)
+            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+    )
+}
+
+@Composable
 private fun StatPill(label: String, count: Int, onClick: () -> Unit) {
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (pressed) 0.92f else 1f,
+        animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.45f, stiffness = 500f),
+        label = "stat_scale",
+    )
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
-            .clip(MaterialTheme.shapes.small)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 6.dp, vertical = 2.dp),
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(MaterialTheme.shapes.medium)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick,
+            )
+            .padding(horizontal = 12.dp, vertical = 6.dp),
     ) {
-        Text(count.toString(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        com.pockethub.ui.components.AnimatedCount(
+            value = count,
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -389,11 +465,9 @@ private fun AdditionalInfo(user: User?) {
         user?.email?.takeIf { it.isNotBlank() }?.let { add(Triple(Icons.Outlined.Email, stringResource(R.string.email), it)) }
     }
     if (rows.isEmpty()) return
-    Card(
+    com.pockethub.ui.components.PhCard(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
-        elevation = CardDefaults.cardElevation(0.dp),
+        cornerRadius = 24.dp,
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             rows.forEach { (icon, label, value) ->
@@ -428,13 +502,11 @@ private fun WorkListCard(
     onOpenIssue: (String, String, Int) -> Unit,
     onOpenPR: (String, String, Int) -> Unit,
 ) {
-    Card(
+    com.pockethub.ui.components.PhCard(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
-        elevation = CardDefaults.cardElevation(0.dp),
+        cornerRadius = 26.dp,
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     Icons.Outlined.Inbox,
@@ -455,10 +527,10 @@ private fun WorkListCard(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             ) {
                 com.pockethub.ui.profile.ProfileViewModel.WorkTab.entries.forEach { t ->
-                    FilterChip(
+                    com.pockethub.ui.components.SpectrumChip(
+                        label = workTabLabel(t),
                         selected = tab == t,
                         onClick = { onSwitchTab(t) },
-                        label = { Text(workTabLabel(t), style = MaterialTheme.typography.labelMedium) },
                     )
                 }
             }

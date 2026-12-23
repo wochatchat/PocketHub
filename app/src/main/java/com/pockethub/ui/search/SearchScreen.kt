@@ -27,7 +27,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.TopAppBar
+import com.pockethub.ui.components.SpectrumTopBar as TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -40,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.unit.dp
@@ -120,11 +121,17 @@ fun SearchScreen(
                         vm.query.value = it.text
                     },
                     placeholder = { Text(stringResource(R.string.search_placeholder)) },
-                    modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(focusRequester)
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(50)),
                     singleLine = true,
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
                     colors = TextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surface,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+                        unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
                     ),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { vm.search() }),
@@ -138,17 +145,14 @@ fun SearchScreen(
             },
         )
 
-        // Tab selector
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-            SearchTab.entries.forEachIndexed { idx, current ->
-                SegmentedButton(
-                    selected = tab == current,
-                    onClick = { vm.switchTab(current) },
-                    shape = SegmentedButtonDefaults.itemShape(idx, SearchTab.entries.size),
-                    label = { Text(searchTabLabel(current)) },
-                )
-            }
-        }
+        // Tab selector — gradient pill, spring-animated.
+        com.pockethub.ui.components.SpectrumSegmented(
+            options = SearchTab.entries,
+            selected = tab,
+            onSelect = { vm.switchTab(it) },
+            label = { searchTabLabel(it) },
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        )
 
         // Per-tab filter row.
         when (tab) {

@@ -33,7 +33,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
+import com.pockethub.ui.components.SpectrumScaffold as Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -41,7 +41,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import com.pockethub.ui.components.SpectrumTopBar as TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -51,6 +51,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -115,14 +117,19 @@ fun NotificationsScreen(
         Column(Modifier.fillMaxSize()) {
             // Tab selector + "mark all"
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                SingleChoiceSegmentedButtonRow(Modifier.weight(1f)) {
-                    SegmentedButton(selected = tab == NotifTab.UNREAD, onClick = { vm.switchTab(NotifTab.UNREAD) },
-                        shape = SegmentedButtonDefaults.itemShape(0, 3), label = { Text(stringResource(R.string.tab_unread)) })
-                    SegmentedButton(selected = tab == NotifTab.PARTICIPATING, onClick = { vm.switchTab(NotifTab.PARTICIPATING) },
-                        shape = SegmentedButtonDefaults.itemShape(1, 3), label = { Text(stringResource(R.string.tab_participating)) })
-                    SegmentedButton(selected = tab == NotifTab.ALL, onClick = { vm.switchTab(NotifTab.ALL) },
-                        shape = SegmentedButtonDefaults.itemShape(2, 3), label = { Text(stringResource(R.string.tab_all)) })
-                }
+                com.pockethub.ui.components.SpectrumSegmented(
+                    options = NotifTab.entries,
+                    selected = tab,
+                    onSelect = { vm.switchTab(it) },
+                    label = {
+                        when (it) {
+                            NotifTab.UNREAD -> stringResource(R.string.tab_unread)
+                            NotifTab.PARTICIPATING -> stringResource(R.string.tab_participating)
+                            NotifTab.ALL -> stringResource(R.string.tab_all)
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                )
                 Spacer(Modifier.width(8.dp))
                 TextButton(onClick = { vm.markAllRead() }, enabled = tab == NotifTab.UNREAD && notifications.isNotEmpty()) {
                     Text(stringResource(R.string.action_mark_all_read))
@@ -138,16 +145,10 @@ fun NotificationsScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ReasonFilter.entries.forEach { f ->
-                    AssistChip(
+                    com.pockethub.ui.components.SpectrumChip(
+                        label = stringResource(stringResourceKey(f.labelKey)),
+                        selected = reasonFilter == f,
                         onClick = { vm.switchReasonFilter(f) },
-                        label = { Text(stringResource(stringResourceKey(f.labelKey))) },
-                        colors = if (reasonFilter == f)
-                            AssistChipDefaults.assistChipColors(
-                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                labelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            )
-                        else AssistChipDefaults.assistChipColors(),
-                        border = null,
                     )
                 }
             }
@@ -270,32 +271,44 @@ private fun NotificationItem(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.Top,
         ) {
-        // Unread dot
-        Box(Modifier.width(14.dp)) {
-            if (notif.unread) {
-                Box(
-                    Modifier
-                        .padding(top = 6.dp)
-                        .size(8.dp)
-                        .clip(androidx.compose.foundation.shape.CircleShape)
-                        .background(MaterialTheme.colorScheme.primary)
-                )
-            }
-        }
-        Spacer(Modifier.width(4.dp))
-        // Type icon
+        // Type icon plate — a rounded gradient tile keyed to the subject type.
         val icon = when (notif.subject.type) {
             "PullRequest" -> Icons.Outlined.Merge
             "Release"     -> Icons.Outlined.NewReleases
             "Issue"       -> Icons.Outlined.Email
             else          -> Icons.Outlined.CircleNotifications
         }
-        Icon(
-            icon, contentDescription = notif.subject.type,
-            modifier = Modifier.size(18.dp),
-            tint = if (notif.unread) MaterialTheme.colorScheme.primary
-                   else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        val stops = com.pockethub.ui.components.spectrumStops()
+        val plateColor = when (notif.subject.type) {
+            "PullRequest" -> stops[0]
+            "Release" -> stops[2]
+            "Issue" -> stops[1]
+            else -> MaterialTheme.colorScheme.primary
+        }
+        Box(
+            Modifier
+                .size(38.dp)
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(13.dp))
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            plateColor.copy(alpha = if (notif.unread) 0.95f else 0.55f),
+                            plateColor.copy(alpha = if (notif.unread) 0.62f else 0.32f),
+                        )
+                    )
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                icon, contentDescription = notif.subject.type,
+                modifier = Modifier.size(19.dp),
+                tint = Color.White,
+            )
+        }
+        if (notif.unread) {
+            Spacer(Modifier.width(8.dp))
+            com.pockethub.ui.components.PulseDot(color = plateColor, size = 7.dp)
+        }
         Spacer(Modifier.width(10.dp))
 
         Column(Modifier.weight(1f)) {

@@ -123,3 +123,41 @@ val ForestColors: ColorScheme = darkColorScheme(
     outline = Color(0xFF3E5240), outlineVariant = Color(0xFF223022),
     scrim = Color(0xFF000000),
 )
+
+// ── Spectrum Prism (dark) — deep indigo canvas with aurora accents ──────────
+val PrismDarkColors: ColorScheme = darkColorScheme(
+    primary = Color(0xFF8B7BFF), onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFF2B2462), onPrimaryContainer = Color(0xFFE2DCFF),
+    secondary = Color(0xFF22D3EE), onSecondary = Color(0xFF00262E),
+    secondaryContainer = Color(0xFF0E3A45), onSecondaryContainer = Color(0xFFB8F4FF),
+    tertiary = Color(0xFFFF5FA8), onTertiary = Color(0xFF3A001C),
+    tertiaryContainer = Color(0xFF4A1533), onTertiaryContainer = Color(0xFFFFD4E6),
+    background = Color(0xFF0A0C18), onBackground = Color(0xFFEDEBFF),
+    surface = Color(0xFF101327), onSurface = Color(0xFFEDEBFF),
+    surfaceVariant = Color(0xFF1A1E3A), onSurfaceVariant = Color(0xFFB9B8D8),
+    surfaceTint = Color(0xFF8B7BFF),
+    inverseSurface = Color(0xFFEDEBFF), inverseOnSurface = Color(0xFF0A0C18),
+    error = Color(0xFFFF6B81), onError = Color(0xFF3B0010),
+    errorContainer = Color(0xFF4A1422), onErrorContainer = Color(0xFFFFD0D8),
+    outline = Color(0xFF4C4F7A), outlineVariant = Color(0xFF282C4E),
+    scrim = Color(0xFF000000),
+)
+
+// ── Spectrum Prism (light) — pearl canvas with candy accents ────────────────
+val PrismLightColors: ColorScheme = lightColorScheme(
+    primary = Color(0xFF5B4BE0), onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFE7E1FF), onPrimaryContainer = Color(0xFF2A1C86),
+    secondary = Color(0xFF0097B2), onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFCFF5FC), onSecondaryContainer = Color(0xFF004A58),
+    tertiary = Color(0xFFD93C82), onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFFFDCEB), onTertiaryContainer = Color(0xFF6B1239),
+    background = Color(0xFFF8F7FF), onBackground = Color(0xFF1C1B2E),
+    surface = Color(0xFFFFFFFF), onSurface = Color(0xFF1C1B2E),
+    surfaceVariant = Color(0xFFEFEDFB), onSurfaceVariant = Color(0xFF5E5C7A),
+    surfaceTint = Color(0xFF5B4BE0),
+    inverseSurface = Color(0xFF1C1B2E), inverseOnSurface = Color(0xFFF4F2FF),
+    error = Color(0xFFD9304E), onError = Color(0xFFFFFFFF),
+    errorContainer = Color(0xFFFFDDE2), onErrorContainer = Color(0xFF5C0A19),
+    outline = Color(0xFFA9A6C4), outlineVariant = Color(0xFFDDD9F0),
+    scrim = Color(0xFF1C1B2E),
+)

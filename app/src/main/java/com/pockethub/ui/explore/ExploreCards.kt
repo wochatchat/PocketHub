@@ -37,6 +37,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -246,163 +249,238 @@ internal fun DiscoverItemCard(
     modifier: Modifier = Modifier,
     rank: Int = 0,
 ) {
+    val stops = com.pockethub.ui.components.spectrumStops()
+    val dark = com.pockethub.ui.theme.LocalDarkTheme.current
+    val langColor = parseColorHex(languageColorHex(item.language))
+        ?: MaterialTheme.colorScheme.primary
     com.pockethub.ui.components.PhCard(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp),
+            .padding(horizontal = 16.dp, vertical = 7.dp),
         onClick = onClick,
     ) {
-        Row(Modifier.padding(start = 12.dp)) {
-            // Rank rail — a quiet number anchored to the card's left edge,
-            // giving trending lists the scannability of a chart.
-            if (rank > 0) {
-                Box(
-                    Modifier.width(30.dp).fillMaxHeight().padding(top = 14.dp),
-                    contentAlignment = Alignment.TopStart,
-                ) {
-                    Text(
-                        text = rank.toString(),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.outlineVariant,
-                    )
-                }
-                Spacer(Modifier.width(4.dp))
-            }
-            Column(Modifier.padding(top = 14.dp, end = 16.dp, bottom = 14.dp)) {
-            // Name line — the repo IS the headline: large, loud, single line.
-            // Owner demotes to an eyebrow prefix; the avatar keeps it human.
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                val avatar = item.ownerAvatarUrl
-                if (!avatar.isNullOrBlank()) {
-                    PhAsyncImage(
-                        model = avatar,
-                        contentDescription = item.owner,
-                        modifier = Modifier
-                            .size(18.dp)
+        Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+            // Coloured spine — the language hue glows down the left edge.
+            Box(
+                Modifier
+                    .width(5.dp)
+                    .fillMaxHeight()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(langColor, langColor.copy(alpha = 0.35f))
+                        )
+                    ),
+            )
+            Row(Modifier.weight(1f).padding(start = 12.dp, end = 14.dp, top = 14.dp, bottom = 14.dp)) {
+                // Rank badge — gradient coin for the top three, quiet text after.
+                if (rank > 0) {
+                    Box(
+                        Modifier
+                            .padding(top = 2.dp)
+                            .size(32.dp)
                             .clip(CircleShape)
-                            .clickable { onNavigateToUser(item.owner) },
-                    )
-                    Spacer(Modifier.width(6.dp))
-                }
-                Text(
-                    text = item.owner,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
-                Text(
-                    text = " / ",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.outlineVariant,
-                )
-                Text(
-                    text = item.repo,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-
-            if (!item.description.isNullOrBlank()) {
-                Spacer(Modifier.height(5.dp))
-                Text(
-                    text = item.description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    lineHeight = 17.sp,
-                )
-            }
-
-            // Momentum badge — filled pill, the card's one saturated accent.
-            if (item.starDelta != null) {
-                Spacer(Modifier.height(8.dp))
-                Row {
-                    Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                            .background(
+                                if (rank <= 3) Brush.linearGradient(
+                                    listOf(stops[(rank - 1) % stops.size], stops[rank % stops.size])
+                                ) else Brush.linearGradient(
+                                    listOf(
+                                        MaterialTheme.colorScheme.surfaceVariant,
+                                        MaterialTheme.colorScheme.surfaceVariant,
+                                    )
+                                )
+                            ),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Row(
-                            Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                Icons.AutoMirrored.Outlined.TrendingUp,
-                                null,
-                                modifier = Modifier.size(12.dp),
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                text = stringResource(
-                                    R.string.feed_item_star_delta,
-                                    formatCount(item.starDelta.delta),
-                                    item.starDelta.periodLabel,
-                                ),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                    }
-                }
-            }
-
-            item.communitySignal?.let { sig ->
-                Spacer(Modifier.height(8.dp))
-                CommunitySignalRow(sig)
-            }
-
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (item.language != null) {
-                    LangDot(item.language)
-                    Spacer(Modifier.width(4.dp))
-                    Text(item.language, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.width(12.dp))
-                }
-                if (item.stars > 0) {
-                    Icon(Icons.Outlined.Star, null, modifier = Modifier.size(13.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.width(3.dp))
-                    Text(formatCount(item.stars), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.width(12.dp))
-                }
-                if (item.forks > 0) {
-                    Icon(Icons.Outlined.CallSplit, null, modifier = Modifier.size(13.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.width(3.dp))
-                    Text(formatCount(item.forks), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            if (item.topics.isNotEmpty()) {
-                Spacer(Modifier.height(7.dp))
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    item.topics.take(4).forEach { topic ->
                         Text(
-                            "#$topic",
-                            style = MaterialTheme.typography.labelSmall,
+                            text = rank.toString(),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Black,
+                            color = if (rank <= 3) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                }
+                Column(Modifier.weight(1f)) {
+                    // Name line — the repo IS the headline: large, loud, single line.
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        val avatar = item.ownerAvatarUrl
+                        if (!avatar.isNullOrBlank()) {
+                            PhAsyncImage(
+                                model = avatar,
+                                contentDescription = item.owner,
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .clip(CircleShape)
+                                    .border(1.dp, langColor.copy(alpha = 0.5f), CircleShape)
+                                    .clickable { onNavigateToUser(item.owner) },
+                            )
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Text(
+                            text = item.owner,
+                            style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                        Text(
+                            text = " / ",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.outline,
+                        )
+                        Text(
+                            text = item.repo,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    if (item.topics.size > 4) {
+
+                    if (!item.description.isNullOrBlank()) {
+                        Spacer(Modifier.height(6.dp))
                         Text(
-                            "+${item.topics.size - 4}",
-                            style = MaterialTheme.typography.labelSmall,
+                            text = item.description,
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            lineHeight = 18.sp,
                         )
+                    }
+
+                    // Momentum badge — filled gradient pill, the card's one saturated accent.
+                    if (item.starDelta != null) {
+                        Spacer(Modifier.height(10.dp))
+                        Row {
+                            Surface(
+                                shape = CircleShape,
+                                color = Color.Transparent,
+                            ) {
+                                Row(
+                                    Modifier
+                                        .background(
+                                            Brush.horizontalGradient(
+                                                listOf(
+                                                    langColor.copy(alpha = 0.9f),
+                                                    langColor.copy(alpha = 0.55f),
+                                                )
+                                            ),
+                                            CircleShape,
+                                        )
+                                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(
+                                        Icons.AutoMirrored.Outlined.TrendingUp,
+                                        null,
+                                        modifier = Modifier.size(13.dp),
+                                        tint = Color.White,
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        text = stringResource(
+                                            R.string.feed_item_star_delta,
+                                            formatCount(item.starDelta.delta),
+                                            item.starDelta.periodLabel,
+                                        ),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    item.communitySignal?.let { sig ->
+                        Spacer(Modifier.height(8.dp))
+                        CommunitySignalRow(sig)
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (item.language != null) {
+                            Box(
+                                Modifier
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(langColor)
+                                    .shadow(6.dp, CircleShape, clip = false, ambientColor = langColor, spotColor = langColor),
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                item.language,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            Spacer(Modifier.width(12.dp))
+                        }
+                        if (item.stars > 0) {
+                            StatPill(icon = Icons.Outlined.Star, text = formatCount(item.stars), tint = stops[0])
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        if (item.forks > 0) {
+                            StatPill(icon = Icons.Outlined.CallSplit, text = formatCount(item.forks), tint = stops[1])
+                        }
+                    }
+                    if (item.topics.isNotEmpty()) {
+                        Spacer(Modifier.height(8.dp))
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            item.topics.take(4).forEach { topic ->
+                                Text(
+                                    "#$topic",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                                        .padding(horizontal = 7.dp, vertical = 2.dp),
+                                )
+                            }
+                            if (item.topics.size > 4) {
+                                Text(
+                                    "+${item.topics.size - 4}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
                     }
                 }
             }
-            }
         }
+    }
+}
+
+@Composable
+private fun StatPill(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    text: String,
+    tint: Color,
+) {
+    Row(
+        Modifier
+            .clip(CircleShape)
+            .background(tint.copy(alpha = 0.12f))
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, modifier = Modifier.size(12.dp), tint = tint)
+        Spacer(Modifier.width(3.dp))
+        Text(
+            text,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontWeight = FontWeight.Medium,
+        )
     }
 }
 

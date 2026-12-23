@@ -2,6 +2,16 @@ package com.pockethub.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.foundation.Canvas
+import com.pockethub.ui.theme.LocalDarkTheme
+import com.pockethub.ui.theme.LocalReduceMotion
+import com.pockethub.ui.theme.LocalStyleTokens
+import com.pockethub.ui.theme.PhEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -59,6 +69,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -77,11 +88,11 @@ private val LocalSkeletonShift = staticCompositionLocalOf<androidx.compose.runti
 
 object Motion {
     /** Interactive press / toggle springs — snappy with a slight bounce. */
-    fun press() = spring<Float>(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow)
-    fun settle() = spring<Float>(dampingRatio = 0.9f, stiffness = Spring.StiffnessMedium)
+    fun press() = spring<Float>(dampingRatio = 0.52f, stiffness = 520f)
+    fun settle() = spring<Float>(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium)
 
     /** Screen / element entrance tweens. */
-    fun enter(millis: Int = 260) = tween<Float>(millis, easing = FastOutSlowInEasing)
+    fun enter(millis: Int = 420) = tween<Float>(millis, easing = PhEasing.Emphasized)
 
     /** Stagger step between list items, ms. */
     const val STAGGER_STEP_MS = 45
@@ -110,9 +121,10 @@ fun Modifier.pressScale(
     val pressed by source.collectIsPressedAsState()
     val view = androidx.compose.ui.platform.LocalView.current
     LaunchedEffect(pressed) { if (pressed && enabled) Haptics.tick(view) }
+    val tokens = LocalStyleTokens.current
     val scale by animateFloatAsState(
         targetValue = if (pressed && enabled) pressedScale else 1f,
-        animationSpec = Motion.press(),
+        animationSpec = spring(dampingRatio = tokens.pressDamping, stiffness = tokens.pressStiffness),
         label = "press_scale",
     )
     return graphicsLayer {
@@ -146,62 +158,65 @@ fun PhCard(
     val pressed by interactionSource.collectIsPressedAsState()
     val view = androidx.compose.ui.platform.LocalView.current
     LaunchedEffect(pressed) { if (pressed && onClick != null) Haptics.tick(view) }
+    val tokens = LocalStyleTokens.current
+    val dark = LocalDarkTheme.current
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.975f else 1f,
-        animationSpec = Motion.press(),
+        targetValue = if (pressed) 0.965f else 1f,
+        animationSpec = spring(dampingRatio = tokens.pressDamping, stiffness = tokens.pressStiffness),
         label = "ph_card_press",
     )
-    val shape = cornerRadius?.let { RoundedCornerShape(it) } ?: MaterialTheme.shapes.extraLarge
-    val border by animateFloatAsState(
-        targetValue = if (pressed) 1f else 0f,
-        animationSpec = tween(120),
-        label = "ph_card_border",
+    val lift by animateDpAsState(
+        targetValue = if (pressed) 2.dp else 8.dp,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 380f),
+        label = "ph_card_lift",
     )
-    val onSurfaceColor = MaterialTheme.colorScheme.onSurface
+    val shape = cornerRadius?.let { RoundedCornerShape(it) } ?: MaterialTheme.shapes.extraLarge
+    val stops = listOf(tokens.accentA, tokens.accentB, tokens.accentC)
+    val base = container
 
-    Surface(
-        modifier = modifier.graphicsLayer {
-            scaleX = scale
-            scaleY = scale
-        },
-        shape = shape,
-        color = container,
-        shadowElevation = if (pressed) 0.dp else 0.dp,
+    Box(
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .shadow(
+                elevation = lift,
+                shape = shape,
+                clip = false,
+                ambientColor = stops[0].copy(alpha = if (dark) 0.35f else 0.18f),
+                spotColor = stops[1].copy(alpha = if (dark) 0.30f else 0.16f),
+            )
+            .clip(shape)
+            .background(base)
+            .background(
+                // A whisper of the active spectrum in the top corner — every
+                // card picks up the current theme's light.
+                Brush.linearGradient(
+                    0f to stops[0].copy(alpha = if (dark) 0.16f else 0.10f),
+                    0.42f to Color.Transparent,
+                    1f to stops[2].copy(alpha = if (dark) 0.06f else 0.05f),
+                )
+            )
+            .border(
+                width = 1.dp,
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = if (dark) 0.18f else 0.85f),
+                        borderColor.copy(alpha = 0.45f),
+                    )
+                ),
+                shape = shape,
+            )
+            .let { m ->
+                if (onClick != null) m.clickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    onClick = onClick,
+                ) else m
+            },
     ) {
-        Box(
-            Modifier
-                .clip(shape)
-                .background(
-                    // Remembered: PhCard sits in every list item; allocating the
-                    // gradient on each recomposition (image loads, state ticks)
-                    // added up across a whole screen of cards.
-                    remember(onSurfaceColor) {
-                        Brush.verticalGradient(
-                            0f to onSurfaceColor.copy(alpha = 0.02f),
-                            1f to Color.Transparent,
-                        )
-                    }
-                )
-                .border(
-                    width = 1.dp,
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            borderColor.copy(alpha = 0.9f + 0.1f * border),
-                            borderColor.copy(alpha = 0.35f),
-                        )
-                    ),
-                    shape = shape,
-                )
-                .let { m ->
-                    if (onClick != null) m.clickable(
-                        interactionSource = interactionSource,
-                        indication = null,
-                        onClick = onClick,
-                    ) else m
-                },
-        ) {
-            content()
-        }
+        content()
     }
 }
 
@@ -217,22 +232,31 @@ fun StaggeredAppear(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    // Late items (fling / scrolled-down) skip the entrance entirely.
     if (index >= Motion.STAGGER_MAX_ITEMS) {
         androidx.compose.foundation.layout.Box(modifier) { content() }
         return
     }
+    val reduced = LocalReduceMotion.current
     var visible by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) { visible = true }
-    val delay = (index * Motion.STAGGER_STEP_MS).coerceAtMost(Motion.MAX_STAGGER_MS)
-    AnimatedVisibility(
-        visible = visible,
-        modifier = modifier,
-        enter = fadeIn(tween(220, delayMillis = delay)) +
-            slideInVertically(tween(260, delayMillis = delay, easing = FastOutSlowInEasing)) { it / 6 },
-    ) {
-        content()
-    }
+    val delay = if (reduced) 0 else (index * Motion.STAGGER_STEP_MS).coerceAtMost(Motion.MAX_STAGGER_MS)
+    val progress by animateFloatAsState(
+        targetValue = if (visible) 1f else 0f,
+        animationSpec = tween(
+            durationMillis = if (reduced) 120 else 480,
+            delayMillis = delay,
+            easing = PhEasing.Emphasized,
+        ),
+        label = "stagger_progress",
+    )
+    androidx.compose.foundation.layout.Box(
+        modifier.graphicsLayer {
+            alpha = progress
+            translationY = (1f - progress) * 42f
+            scaleX = 0.94f + 0.06f * progress
+            scaleY = 0.94f + 0.06f * progress
+        },
+    ) { content() }
 }
 
 // ── Skeleton loading ─────────────────────────────────────────────────────────
@@ -258,15 +282,16 @@ fun SkeletonBox(
         )
     } else null
     val shift = sharedShift?.value ?: fallbackTransition!!.value
-    val base = MaterialTheme.colorScheme.surfaceVariant
-    val highlight = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
+    val tokens = LocalStyleTokens.current
+    val base = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+    val highlight = tokens.accentB.copy(alpha = 0.18f)
     val shapeOrDefault = shape ?: RoundedCornerShape(cornerRadius)
     Box(
         modifier
             .clip(shapeOrDefault)
             .background(
                 Brush.linearGradient(
-                    colors = listOf(base, highlight, base),
+                    colors = listOf(base, highlight, base, tokens.accentA.copy(alpha = 0.12f), base),
                     start = androidx.compose.ui.geometry.Offset(shift * 600f, 0f),
                     end = androidx.compose.ui.geometry.Offset((shift + 1f) * 600f, 250f),
                 )
@@ -386,29 +411,41 @@ fun EmptyStateV2(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
     ) {
+        val stops = spectrumStops()
+        val reduced = LocalReduceMotion.current
+        val transition = rememberInfiniteTransition(label = "empty_float")
+        val float by transition.animateFloat(
+            initialValue = -4f,
+            targetValue = 4f,
+            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                animation = tween(2600, easing = PhEasing.Glide),
+                repeatMode = androidx.compose.animation.core.RepeatMode.Reverse,
+            ),
+            label = "empty_float",
+        )
         Box(
             Modifier.graphicsLayer {
                 scaleX = scale
                 scaleY = scale
                 alpha = scale
+                translationY = if (reduced) 0f else float
             }
-                .size(84.dp)
+                .size(96.dp)
+                .shadow(18.dp, CircleShape, clip = false, ambientColor = stops[0], spotColor = stops[1])
                 .clip(CircleShape)
-                .background(
-                    Brush.linearGradient(
-                        listOf(
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                            MaterialTheme.colorScheme.tertiary.copy(alpha = 0.10f),
-                        )
-                    )
-                ),
+                .background(Brush.linearGradient(stops)),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                icon, contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(36.dp),
-            )
+            Box(
+                Modifier.size(72.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    icon, contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(34.dp),
+                )
+            }
         }
         Text(
             title,

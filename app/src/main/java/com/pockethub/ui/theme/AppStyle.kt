@@ -3,6 +3,8 @@ package com.pockethub.ui.theme
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 
 /**
  * PocketHub style variants — each one is a complete visual identity (palette + typography
@@ -21,10 +23,14 @@ enum class AppStyle(val key: String) {
     /** Lavender dream — soft violet pastels, rounded, friendly. */
     Lavender("lavender"),
     /** Forest — deep green botanical, earthy accent. */
-    Forest("forest");
+    Forest("forest"),
+    /** Spectrum Prism — vibrant aurora glass, layered depth (new default). */
+    PrismDark("prism_dark"),
+    /** Spectrum Prism light — pearl canvas with candy accents. */
+    PrismLight("prism_light");
 
     companion object {
-        fun fromKey(key: String?): AppStyle = entries.firstOrNull { it.key == key } ?: LinearDark
+        fun fromKey(key: String?): AppStyle = entries.firstOrNull { it.key == key } ?: PrismDark
     }
 }
 
@@ -44,6 +50,13 @@ data class StyleTokens(
     /** Accent gradient pair for hero surfaces (headers, FABs) — flat color if equal. */
     val accentA: Color,
     val accentB: Color,
+    /** Third stop for tri-colour spectrum gradients. */
+    val accentC: Color = accentB,
+    /** Per-style spring used by pressable surfaces. */
+    val pressDamping: Float = 0.58f,
+    val pressStiffness: Float = 520f,
+    /** Ambient shadow elevation for cards. */
+    val cardElevation: Dp = 12.dp,
 )
 
 val LocalStyleTokens = compositionLocalOf {
@@ -51,10 +64,14 @@ val LocalStyleTokens = compositionLocalOf {
         cornerScale = 1.0f,
         monoFont = FontFamily.Monospace,
         displayFont = null,
-        accentA = Color(0xFF7C8BFF),
-        accentB = Color(0xFF7C8BFF),
+        accentA = Color(0xFF7C5CFF),
+        accentB = Color(0xFF22D3EE),
+        accentC = Color(0xFFFF4D9D),
+        pressDamping = 0.6f,
+        pressStiffness = 520f,
+        cardElevation = 14.dp,
     )
 }
 
 /** Currently-active style, for places that need to branch beyond tokens. */
-val LocalAppStyle = compositionLocalOf { AppStyle.LinearDark }
+val LocalAppStyle = compositionLocalOf { AppStyle.PrismDark }

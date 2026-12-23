@@ -27,6 +27,7 @@ import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -133,7 +134,8 @@ fun LoginScreen(
         }
     }
 
-    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        com.pockethub.ui.components.SpectrumBackdrop()
         // Entrance: whole card fades and settles upward with a spring.
         var shown by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
         androidx.compose.runtime.LaunchedEffect(Unit) { shown = true }
@@ -155,36 +157,41 @@ fun LoginScreen(
             horizontalAlignment = Alignment.Start,
         ) {
             Spacer(Modifier.height(48.dp))
-            // Logo plate — centered header on a left-aligned body.
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .size(84.dp)
-                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp))
-                    .background(colorResource(R.color.ic_launcher_background)),
-                contentAlignment = Alignment.Center,
+            // Spectrum brand mark — floating gradient tile with a soft glow.
+            com.pockethub.ui.components.SpectrumMark(
+                size = 92.dp,
+                modifier = Modifier.align(Alignment.CenterHorizontally),
             ) {
                 Image(
                     painter = painterResource(R.drawable.ic_launcher_foreground),
                     contentDescription = stringResource(R.string.app_name),
-                    modifier = Modifier.size(84.dp),
+                    modifier = Modifier.size(76.dp),
                 )
             }
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(24.dp))
             Text(
                 stringResource(R.string.app_name),
                 style = MaterialTheme.typography.displayLarge,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Black,
                 modifier = Modifier.align(Alignment.CenterHorizontally),
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(10.dp))
             Text(
                 stringResource(R.string.login_subtitle),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.align(Alignment.CenterHorizontally),
             )
-            Spacer(Modifier.height(40.dp))
+            Spacer(Modifier.height(36.dp))
+            // Glass card groups the sign-in controls over the aurora backdrop.
+            com.pockethub.ui.components.PhCard(
+                modifier = Modifier.fillMaxWidth(),
+                container = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.72f),
+            ) {
+                Column(
+                    Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
 
             // Token input
             OutlinedTextField(
@@ -232,17 +239,15 @@ fun LoginScreen(
             Spacer(Modifier.height(12.dp))
 
             // Sign in with token
-            Button(
+            com.pockethub.ui.components.SpectrumButton(
+                text = stringResource(R.string.login_with_token),
                 onClick = { vm.signInWithToken(token.trim()) },
                 modifier = Modifier.fillMaxWidth(),
                 enabled = token.isNotBlank() && !ui.isLoading,
-            ) {
-                if (ui.isLoading) {
-                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
-                } else {
-                    Text(stringResource(R.string.login_with_token))
-                }
-            }
+                leading = if (ui.isLoading) {
+                    { CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White) }
+                } else null,
+            )
 
             Spacer(Modifier.height(16.dp))
 
@@ -316,6 +321,8 @@ fun LoginScreen(
                 )
             }
 
+                }
+            }
             // Error message
             if (ui.error != null) {
                 Spacer(Modifier.height(16.dp))

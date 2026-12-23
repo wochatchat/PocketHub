@@ -18,6 +18,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import android.provider.Settings
+import androidx.compose.ui.platform.LocalContext
 
 /**
  * Back-compat theme-mode choice (System/Dark/Light). With multi-style support this now maps
@@ -132,6 +134,25 @@ private fun forestTypography() = Typography(
     labelSmall = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Medium, lineHeight = 15.sp, letterSpacing = 0.8.sp),
 )
 
+/** Spectrum: confident geometric voice — larger titles, tight display tracking. */
+private fun spectrumTypography() = Typography(
+    displayLarge = TextStyle(fontSize = 32.sp, fontWeight = FontWeight.Black, lineHeight = 38.sp, letterSpacing = (-0.8).sp),
+    displayMedium = TextStyle(fontSize = 27.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 33.sp, letterSpacing = (-0.5).sp),
+    displaySmall = TextStyle(fontSize = 23.sp, fontWeight = FontWeight.Bold, lineHeight = 29.sp, letterSpacing = (-0.3).sp),
+    headlineLarge = TextStyle(fontSize = 24.sp, fontWeight = FontWeight.Bold, lineHeight = 30.sp, letterSpacing = (-0.3).sp),
+    headlineMedium = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, lineHeight = 26.sp, letterSpacing = (-0.2).sp),
+    headlineSmall = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.SemiBold, lineHeight = 23.sp),
+    titleLarge = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, lineHeight = 24.sp, letterSpacing = (-0.1).sp),
+    titleMedium = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, lineHeight = 21.sp, letterSpacing = 0.1.sp),
+    titleSmall = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, lineHeight = 18.sp, letterSpacing = 0.1.sp),
+    bodyLarge = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Normal, lineHeight = 23.sp, letterSpacing = 0.1.sp),
+    bodyMedium = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Normal, lineHeight = 21.sp, letterSpacing = 0.1.sp),
+    bodySmall = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Normal, lineHeight = 17.sp, letterSpacing = 0.1.sp),
+    labelLarge = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, lineHeight = 18.sp, letterSpacing = 0.3.sp),
+    labelMedium = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, lineHeight = 16.sp, letterSpacing = 0.3.sp),
+    labelSmall = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Medium, lineHeight = 15.sp, letterSpacing = 0.4.sp),
+)
+
 // ── Shape systems ────────────────────────────────────────────────────────────
 
 private fun linearShapes() = Shapes(
@@ -158,6 +179,11 @@ private fun forestShapes() = Shapes(
     extraSmall = RoundedCornerShape(8.dp), small = RoundedCornerShape(12.dp),
     medium = RoundedCornerShape(16.dp), large = RoundedCornerShape(20.dp),
     extraLarge = RoundedCornerShape(28.dp),
+)
+private fun spectrumShapes() = Shapes(
+    extraSmall = RoundedCornerShape(10.dp), small = RoundedCornerShape(14.dp),
+    medium = RoundedCornerShape(18.dp), large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(30.dp),
 )
 
 // ── Style registry ───────────────────────────────────────────────────────────
@@ -202,14 +228,32 @@ private fun baseStyleDef(style: AppStyle): AppStyleDef = when (style) {
         shapes = forestShapes(),
         tokens = StyleTokens(1.4f, FontFamily.Monospace, FontFamily.SansSerif, Color(0xFF8FBC7A), Color(0xFFD8B25C)),
     )
+    AppStyle.PrismDark -> AppStyleDef(
+        style, isDark = true, colors = PrismDarkColors, typography = spectrumTypography(),
+        shapes = spectrumShapes(),
+        tokens = StyleTokens(
+            cornerScale = 1.35f, monoFont = FontFamily.Monospace, displayFont = null,
+            accentA = Color(0xFF8B7BFF), accentB = Color(0xFF22D3EE), accentC = Color(0xFFFF5FA8),
+            pressDamping = 0.52f, pressStiffness = 480f, cardElevation = 16.dp,
+        ),
+    )
+    AppStyle.PrismLight -> AppStyleDef(
+        style, isDark = false, colors = PrismLightColors, typography = spectrumTypography(),
+        shapes = spectrumShapes(),
+        tokens = StyleTokens(
+            cornerScale = 1.35f, monoFont = FontFamily.Monospace, displayFont = null,
+            accentA = Color(0xFF5B4BE0), accentB = Color(0xFF00B8D4), accentC = Color(0xFFF0468F),
+            pressDamping = 0.48f, pressStiffness = 440f, cardElevation = 10.dp,
+        ),
+    )
 }
 
 /** Resolve the active style: explicit override wins, else map from legacy [mode]. */
 private fun resolveStyle(styleOverride: AppStyle?, mode: ThemeMode, systemDark: Boolean): AppStyle =
     styleOverride ?: when (mode) {
-        ThemeMode.Dark -> AppStyle.LinearDark
-        ThemeMode.Light -> AppStyle.PrimerLight
-        ThemeMode.System -> if (systemDark) AppStyle.LinearDark else AppStyle.PrimerLight
+        ThemeMode.Dark -> AppStyle.PrismDark
+        ThemeMode.Light -> AppStyle.PrismLight
+        ThemeMode.System -> if (systemDark) AppStyle.PrismDark else AppStyle.PrismLight
     }
 
 /**
@@ -218,7 +262,7 @@ private fun resolveStyle(styleOverride: AppStyle?, mode: ThemeMode, systemDark: 
  * is the user's chosen baseline and is restored as soon as the system leaves
  * night mode.
  */
-private val FORCE_DARK_STYLE = AppStyle.LinearDark
+private val FORCE_DARK_STYLE = AppStyle.PrismDark
 
 /** Resolved app appearance, including explicit overrides and the follow-system setting. */
 val LocalDarkTheme = compositionLocalOf { true }
@@ -295,6 +339,18 @@ fun PocketHubTheme(
     val style = resolveStyle(effectiveOverride, mode, systemDark)
     val def = styleDef(style)
     val view = androidx.compose.ui.platform.LocalView.current
+    val context = LocalContext.current
+    // Honour the system "Remove animations" switch: all decorative motion
+    // collapses to a quick fade instead of being ignored.
+    val reduceMotion = androidx.compose.runtime.remember(context) {
+        runCatching {
+            Settings.Global.getFloat(
+                context.contentResolver,
+                Settings.Global.TRANSITION_ANIMATION_SCALE,
+                1f,
+            ) == 0f
+        }.getOrDefault(false)
+    }
     if (!view.isInEditMode) {
         SideEffect {
             val window = (view.context as? android.app.Activity)?.window
@@ -309,6 +365,7 @@ fun PocketHubTheme(
         LocalSemanticColors provides semanticForDark(def.isDark),
         LocalStyleTokens provides def.tokens,
         LocalAppStyle provides style,
+        LocalReduceMotion provides reduceMotion,
     ) {
         MaterialTheme(
             colorScheme = def.colors,

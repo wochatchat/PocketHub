@@ -142,38 +142,36 @@ fun ExploreScreen(
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            // Section switcher (Trending / Featured / Following)
+            // Section switcher (Trending / Featured / Following) — a gradient
+            // pill that springs between the three sections.
             item {
                 Spacer(Modifier.height(8.dp))
-                SingleChoiceSegmentedButtonRow(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                ) {
-                    val sections = listOf(
-                        ExploreSection.TRENDING to stringResource(R.string.section_trending),
-                        ExploreSection.FEATURED to stringResource(R.string.section_featured),
-                        ExploreSection.FOLLOWING to stringResource(R.string.section_following),
-                    )
-                    sections.forEachIndexed { idx, (value, label) ->
-                        SegmentedButton(
-                            selected = section == value,
-                            onClick = { vm.switchSection(value) },
-                            shape = SegmentedButtonDefaults.itemShape(idx, sections.size),
-                            label = {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    val icon = when (value) {
-                                        ExploreSection.TRENDING  -> Icons.AutoMirrored.Outlined.TrendingUp
-                                        ExploreSection.FEATURED  -> Icons.Outlined.PushPin
-                                        ExploreSection.FOLLOWING -> Icons.Outlined.RssFeed
-                                    }
-                                    Icon(icon, null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(label, style = MaterialTheme.typography.labelLarge)
-                                }
-                            },
-                        )
-                    }
-                }
-                Spacer(Modifier.height(4.dp))
+                val sections = listOf(
+                    ExploreSection.TRENDING,
+                    ExploreSection.FEATURED,
+                    ExploreSection.FOLLOWING,
+                )
+                com.pockethub.ui.components.SpectrumSegmented(
+                    options = sections,
+                    selected = section,
+                    onSelect = { vm.switchSection(it) },
+                    label = {
+                        when (it) {
+                            ExploreSection.TRENDING -> stringResource(R.string.section_trending)
+                            ExploreSection.FEATURED -> stringResource(R.string.section_featured)
+                            ExploreSection.FOLLOWING -> stringResource(R.string.section_following)
+                        }
+                    },
+                    icons = {
+                        when (it) {
+                            ExploreSection.TRENDING -> Icons.AutoMirrored.Outlined.TrendingUp
+                            ExploreSection.FEATURED -> Icons.Outlined.PushPin
+                            ExploreSection.FOLLOWING -> Icons.Outlined.RssFeed
+                        }
+                    },
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+                Spacer(Modifier.height(8.dp))
             }
 
             // Pinned repos — compact horizontal scroller; cards stay small so the
@@ -267,14 +265,10 @@ fun ExploreScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 items(KOMI_DISCOVER_PLATFORMS, key = { it }) { platform ->
-                                    FilterChip(
+                                    com.pockethub.ui.components.SpectrumChip(
+                                        label = komiPlatformLabel(platform),
                                         selected = komiPlatform == platform,
                                         onClick = { vm.setKomiFilters(komiCategory, platform) },
-                                        label = { Text(komiPlatformLabel(platform), style = MaterialTheme.typography.labelMedium) },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        ),
                                     )
                                 }
                             }
@@ -288,14 +282,10 @@ fun ExploreScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 items(KOMI_CATEGORIES, key = { it }) { category ->
-                                    FilterChip(
+                                    com.pockethub.ui.components.SpectrumChip(
+                                        label = komiCategoryLabel(category),
                                         selected = komiCategory == category,
                                         onClick = { vm.setKomiFilters(category, komiPlatform) },
-                                        label = { Text(komiCategoryLabel(category), style = MaterialTheme.typography.labelMedium) },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        ),
                                     )
                                 }
                             }
@@ -307,14 +297,10 @@ fun ExploreScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 items(KOMI_PLATFORMS, key = { it }) { platform ->
-                                    FilterChip(
+                                    com.pockethub.ui.components.SpectrumChip(
+                                        label = komiPlatformLabel(platform),
                                         selected = komiPlatform == platform,
                                         onClick = { vm.setKomiFilters(komiCategory, platform) },
-                                        label = { Text(komiPlatformLabel(platform), style = MaterialTheme.typography.labelMedium) },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                            selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        ),
                                     )
                                 }
                             }
@@ -328,14 +314,10 @@ fun ExploreScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 items(LANGUAGES, key = { it }) { lang ->
-                                    FilterChip(
+                                    com.pockethub.ui.components.SpectrumChip(
+                                        label = if (lang == "All") stringResource(R.string.trending_language_all) else lang,
                                         selected = selectedLang == lang,
                                         onClick = { vm.setTrendingFilters(lang, selectedRange) },
-                                        label = { Text(if (lang == "All") stringResource(R.string.trending_language_all) else lang, style = MaterialTheme.typography.labelMedium) },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        ),
                                     )
                                 }
                             }
@@ -347,15 +329,11 @@ fun ExploreScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 items(TIME_RANGES, key = { it }) { range ->
-                                    FilterChip(
+                                    com.pockethub.ui.components.SpectrumChip(
+                                        label = rangeLabel(range),
                                         selected = selectedRange == range,
                                         onClick = { vm.setTrendingFilters(selectedLang, range) },
-                                        label = { Text(rangeLabel(range), style = MaterialTheme.typography.labelMedium) },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                            selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        ),
-                                )
+                                    )
                             }
                         }
                         Spacer(Modifier.height(4.dp))

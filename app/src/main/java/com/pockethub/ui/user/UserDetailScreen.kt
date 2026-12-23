@@ -55,13 +55,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Scaffold
+import com.pockethub.ui.components.SpectrumScaffold as Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import com.pockethub.ui.components.SpectrumTopBar as TopAppBar
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -216,17 +216,17 @@ fun UserDetailScreen(
             // Repos / Activity segmented switch
             item {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                        listOf(R.string.user_repos_chip, R.string.user_activity_chip).forEachIndexed { idx, label ->
-                            SegmentedButton(
-                                selected = sectionTab == idx,
-                                onClick = { sectionTab = idx },
-                                shape = SegmentedButtonDefaults.itemShape(idx, 2),
-                            ) {
-                                Text(stringResource(label), style = MaterialTheme.typography.labelMedium)
-                            }
-                        }
-                    }
+                    com.pockethub.ui.components.SpectrumSegmented(
+                        options = listOf(0, 1),
+                        selected = sectionTab,
+                        onSelect = { sectionTab = it },
+                        label = {
+                            stringResource(
+                                if (it == 0) R.string.user_repos_chip else R.string.user_activity_chip
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                     Spacer(Modifier.height(8.dp))
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 8.dp)) {
                         Icon(
@@ -354,20 +354,13 @@ internal fun FollowListSheet(
     onUserClick: (String) -> Unit,
 ) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            SegmentedButton(
-                selected = selectedTab == 0,
-                onClick = { onTabChange(0) },
-                shape = SegmentedButtonDefaults.itemShape(0, 2),
-                label = { Text(stringResource(R.string.followers)) },
-            )
-            SegmentedButton(
-                selected = selectedTab == 1,
-                onClick = { onTabChange(1) },
-                shape = SegmentedButtonDefaults.itemShape(1, 2),
-                label = { Text(stringResource(R.string.following)) },
-            )
-        }
+        com.pockethub.ui.components.SpectrumSegmented(
+            options = listOf(0, 1),
+            selected = selectedTab,
+            onSelect = { onTabChange(it) },
+            label = { stringResource(if (it == 0) R.string.followers else R.string.following) },
+            modifier = Modifier.fillMaxWidth(),
+        )
         Spacer(Modifier.height(12.dp))
 
         val list = if (selectedTab == 0) followers else following

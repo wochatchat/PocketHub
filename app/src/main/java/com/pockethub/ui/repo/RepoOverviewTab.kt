@@ -42,6 +42,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -69,71 +71,136 @@ internal fun StatsRow(
     val starInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val forkInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val starHapticView = androidx.compose.ui.platform.LocalView.current
-    // Watch the starred flip so the haptic lands on COMMIT, not on raw touch-down.
     val starPress by starInteraction.collectIsPressedAsState()
     var wasStarPress by remember { androidx.compose.runtime.mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(starPress) {
         if (wasStarPress && !starPress) com.pockethub.ui.components.Haptics.confirm(starHapticView)
         wasStarPress = starPress
     }
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    val stops = com.pockethub.ui.components.spectrumStops()
+    val starScale by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (isStarred) 1.15f else 1f,
+        animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.35f, stiffness = 380f),
+        label = "star_pop",
+    )
+    var burstTrigger by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    var wasStarred by remember { androidx.compose.runtime.mutableStateOf(isStarred) }
+    androidx.compose.runtime.LaunchedEffect(isStarred) {
+        if (isStarred && !wasStarred) burstTrigger++
+        wasStarred = isStarred
+    }
+    Box(Modifier.fillMaxWidth()) {
+    com.pockethub.ui.components.PhCard(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+        cornerRadius = 26.dp,
+        container = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.74f),
     ) {
-        PhAsyncImage(
-            model = data.owner.avatarUrl,
-            contentDescription = null,
-            modifier = Modifier.size(28.dp).clip(CircleShape).then(userClickModifier),
-        )
-        Spacer(Modifier.width(8.dp))
-        Text(
-            stringResource(R.string.stats_by, data.owner.login),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = userClickModifier,
-        )
-        Spacer(Modifier.weight(1f))
-        // Star chip — tappable to toggle star. Filled star when starred.
         Row(
-            modifier = Modifier
-                .clip(MaterialTheme.shapes.small)
-                .pressScale(interactionSource = starInteraction)
-                .clickable(interactionSource = starInteraction, indication = null, onClick = onToggleStar)
-                .padding(horizontal = 10.dp, vertical = 6.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                if (isStarred) Icons.Filled.Star else Icons.Outlined.StarBorder,
-                contentDescription = if (isStarred) stringResource(R.string.cd_unstar) else stringResource(R.string.cd_star),
-                modifier = Modifier.size(20.dp),
-                tint = if (isStarred) semanticColors().warning else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.width(4.dp))
-            Text(data.stars.toString(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Box(
+                Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(
+                        Brush.sweepGradient(listOf(stops[0], stops[1], stops[2], stops[0]))
+                    )
+                    .padding(2.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surface),
+                contentAlignment = Alignment.Center,
+            ) {
+                PhAsyncImage(
+                    model = data.owner.avatarUrl,
+                    contentDescription = null,
+                    modifier = Modifier.size(34.dp).clip(CircleShape).then(userClickModifier),
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    data.owner.login,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = userClickModifier,
+                )
+                Text(
+                    stringResource(R.string.stats_by, data.owner.login),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            // Star chip — gradient pill; fills when starred.
+            Row(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(
+                        if (isStarred) Brush.horizontalGradient(listOf(stops[0], stops[2]))
+                        else Brush.horizontalGradient(
+                            listOf(
+                                MaterialTheme.colorScheme.surfaceContainerHigh,
+                                MaterialTheme.colorScheme.surfaceContainerHigh,
+                            )
+                        )
+                    )
+                    .pressScale(interactionSource = starInteraction)
+                    .clickable(interactionSource = starInteraction, indication = null, onClick = onToggleStar)
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    if (isStarred) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                    contentDescription = if (isStarred) stringResource(R.string.cd_unstar) else stringResource(R.string.cd_star),
+                    modifier = Modifier
+                        .size(18.dp)
+                        .graphicsLayer {
+                            scaleX = starScale
+                            scaleY = starScale
+                        },
+                    tint = if (isStarred) Color.White else semanticColors().warning,
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    data.stars.toString(),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isStarred) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            // Fork chip.
+            Row(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .pressScale(interactionSource = forkInteraction)
+                    .clickable(interactionSource = forkInteraction, indication = null, onClick = onFork, enabled = !isForking)
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    Icons.Outlined.CallSplit,
+                    contentDescription = stringResource(R.string.action_fork),
+                    modifier = Modifier.size(18.dp),
+                    tint = if (isForking) semanticColors().running else stops[1],
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    "${data.forks}",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
-        Spacer(Modifier.width(10.dp))
-        // Fork chip — tappable to fork. Shows loading state while forking.
-        Row(
-            modifier = Modifier
-                .clip(MaterialTheme.shapes.small)
-                .pressScale(interactionSource = forkInteraction)
-                .clickable(interactionSource = forkInteraction, indication = null, onClick = onFork, enabled = !isForking)
-                .padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                Icons.Outlined.CallSplit,
-                contentDescription = stringResource(R.string.action_fork),
-                modifier = Modifier.size(20.dp),
-                tint = if (isForking) semanticColors().running else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.width(4.dp))
-            Text(
-                "${data.forks} ${stringResource(R.string.stat_forks)}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+    }
+    com.pockethub.ui.components.CelebrationBurst(
+        trigger = burstTrigger,
+        modifier = Modifier.matchParentSize(),
+        colors = stops,
+    )
     }
 }
 

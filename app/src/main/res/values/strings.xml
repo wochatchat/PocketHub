@@ -675,4 +675,6 @@
     <string name="time_days_ago">%1$dd ago</string>
     <string name="time_months_ago">%1$dmo ago</string>
     <string name="image_open_viewer">View</string>
+    <string name="style_prism_dark">Spectrum Prism</string>
+    <string name="style_prism_light">Spectrum Pearl</string>
 </resources>

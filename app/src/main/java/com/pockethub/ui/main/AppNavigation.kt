@@ -4,6 +4,8 @@ import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -22,6 +24,7 @@ import androidx.compose.ui.Modifier
 import android.net.Uri
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -157,6 +160,17 @@ fun PocketHubApp(
     }
 
     PocketHubTheme(mode = themeMode, styleOverride = appStyle, forceDark = forceDark) {
+        val revealColor = MaterialTheme.colorScheme.background
+        val revealDensity = LocalDensity.current
+        val revealConfig = androidx.compose.ui.platform.LocalConfiguration.current
+        com.pockethub.ui.theme.InkReveal(
+            trigger = appStyle,
+            color = revealColor,
+            origin = androidx.compose.ui.geometry.Offset(
+                with(revealDensity) { revealConfig.screenWidthDp.dp.toPx() * 0.78f },
+                with(revealDensity) { 96.dp.toPx() },
+            ),
+        ) {
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.background,
@@ -239,19 +253,40 @@ fun PocketHubApp(
         NavHost(
             navController = navController,
             startDestination = if (authState is AuthState.LoggedIn) Routes.HOME else Routes.LOGIN,
+                // Spectrum route motion: incoming pages settle in with a
+                // long-decelerating bezier and a small scale lift, outgoing
+                // pages accelerate away. Back navigation reverses the flow.
                 enterTransition = {
-                    fadeIn(tween(240)) + slideIntoContainer(
-                        AnimatedContentTransitionScope.SlideDirection.Start,
-                        tween(320, easing = androidx.compose.animation.core.FastOutSlowInEasing),
-                    ) { it / 4 }
+                    (fadeIn(tween(280, easing = com.pockethub.ui.theme.PhEasing.Emphasized)) +
+                        slideIntoContainer(
+                            AnimatedContentTransitionScope.SlideDirection.Start,
+                            tween(460, easing = com.pockethub.ui.theme.PhEasing.Emphasized),
+                        ) { it / 3 } +
+                        scaleIn(
+                            initialScale = 0.94f,
+                            animationSpec = tween(460, easing = com.pockethub.ui.theme.PhEasing.Emphasized),
+                        ))
                 },
-                exitTransition = { fadeOut(tween(180)) },
-                popEnterTransition = { fadeIn(tween(240)) },
+                exitTransition = {
+                    fadeOut(tween(200, easing = com.pockethub.ui.theme.PhEasing.Exit)) +
+                        scaleOut(
+                            targetScale = 0.97f,
+                            animationSpec = tween(200, easing = com.pockethub.ui.theme.PhEasing.Exit),
+                        )
+                },
+                popEnterTransition = {
+                    fadeIn(tween(300, easing = com.pockethub.ui.theme.PhEasing.Emphasized)) +
+                        scaleIn(
+                            initialScale = 0.96f,
+                            animationSpec = tween(380, easing = com.pockethub.ui.theme.PhEasing.Emphasized),
+                        )
+                },
                 popExitTransition = {
-                    fadeOut(tween(200)) + slideOutOfContainer(
-                        AnimatedContentTransitionScope.SlideDirection.End,
-                        tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing),
-                    ) { it / 4 }
+                    fadeOut(tween(220, easing = com.pockethub.ui.theme.PhEasing.Exit)) +
+                        slideOutOfContainer(
+                            AnimatedContentTransitionScope.SlideDirection.End,
+                            tween(380, easing = com.pockethub.ui.theme.PhEasing.Exit),
+                        ) { it / 3 }
                 },
             ) {
                 composable(Routes.LOGIN) {
@@ -676,4 +711,6 @@ fun PocketHubApp(
             }
         }
     }
+    }
+
 }

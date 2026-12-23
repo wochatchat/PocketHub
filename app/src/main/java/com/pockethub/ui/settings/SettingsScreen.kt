@@ -54,12 +54,12 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Scaffold
+import com.pockethub.ui.components.SpectrumScaffold as Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import com.pockethub.ui.components.SpectrumTopBar as TopAppBar
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -363,10 +363,14 @@ fun SettingsScreen(
         // enum entries themselves keeps any already-persisted preference
         // (Lavender / Forest) working — those users still see their baseline.
         val visibleStyles = listOf(
+            AppStyle.PrismDark,
+            AppStyle.PrismLight,
             AppStyle.LinearDark,
             AppStyle.PrimerLight,
             AppStyle.Paper,
             AppStyle.Neon,
+            AppStyle.Lavender,
+            AppStyle.Forest,
         )
         ModalBottomSheet(onDismissRequest = { showStyleSheet = false }, sheetState = rememberModalBottomSheetState()) {
             Column(Modifier.padding(bottom = 24.dp)) {
@@ -375,7 +379,7 @@ fun SettingsScreen(
                     // Null appStyle resolves to LinearDark under the default
                     // (Dark) theme mode — show that as selected so first-run
                     // users land on a highlighted row.
-                    val isSelected = appStyle == style || (appStyle == null && style == AppStyle.LinearDark)
+                    val isSelected = appStyle == style || (appStyle == null && style == AppStyle.PrismDark)
                     StyleOption(style, isSelected, followSystemTheme) {
                         vm.setAppStyle(style)
                         // Keep themeMode consistent: dark styles → Dark, light styles → Light,
@@ -722,6 +726,8 @@ private fun styleLabel(style: AppStyle?): String = when (style) {
     AppStyle.Neon -> stringResource(R.string.style_neon)
     AppStyle.Lavender -> stringResource(R.string.style_lavender)
     AppStyle.Forest -> stringResource(R.string.style_forest)
+    AppStyle.PrismDark -> stringResource(R.string.style_prism_dark)
+    AppStyle.PrismLight -> stringResource(R.string.style_prism_light)
 }
 
 /** Visual style picker row — shows the style's palette as swatches plus a shape hint. */

@@ -101,30 +101,32 @@ fun ReposScreen(
         modifier = modifier,
     ) {
     Column(Modifier.fillMaxSize()) {
-        // Tab selector
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-            SegmentedButton(selected = tab == ReposTab.MINE, onClick = {
-                vm.switchTab(ReposTab.MINE)
-                onTabChanged(ReposTab.MINE)
-            }, shape = SegmentedButtonDefaults.itemShape(0, 2), label = { Text(stringResource(R.string.tab_my_repos)) })
-            SegmentedButton(selected = tab == ReposTab.STARRED, onClick = {
-                vm.switchTab(ReposTab.STARRED)
-                onTabChanged(ReposTab.STARRED)
-            }, shape = SegmentedButtonDefaults.itemShape(1, 2), label = { Text(stringResource(R.string.tab_starred)) })
-        }
+        // Tab selector — gradient pill that springs between My repos / Starred.
+        com.pockethub.ui.components.SpectrumSegmented(
+            options = listOf(ReposTab.MINE, ReposTab.STARRED),
+            selected = tab,
+            onSelect = { target ->
+                vm.switchTab(target)
+                onTabChanged(target)
+            },
+            label = {
+                when (it) {
+                    ReposTab.MINE -> stringResource(R.string.tab_my_repos)
+                    ReposTab.STARRED -> stringResource(R.string.tab_starred)
+                }
+            },
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        )
 
         // Filter chips — only meaningful for "My Repos" (the starred endpoint doesn't
         // support type/visibility filters).
         if (tab == ReposTab.MINE) {
             LazyRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(FILTERS.size, key = { FILTERS[it] }) { idx ->
-                    FilterChip(
+                    com.pockethub.ui.components.SpectrumChip(
+                        label = repoFilterLabel(FILTERS[idx]),
                         selected = filter == FILTERS[idx],
                         onClick = { vm.setFilter(FILTERS[idx]) },
-                        label = { Text(repoFilterLabel(FILTERS[idx]), style = MaterialTheme.typography.labelSmall) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        ),
                     )
                 }
             }
