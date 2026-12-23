@@ -55,10 +55,11 @@ object GoogleTranslate {
      */
     suspend fun translate(text: String, targetLang: String): String {
         if (text.isBlank()) return text
-        return withContext(Dispatchers.IO) {
+        val protected = protectMarkdown(text)
+        val translated = withContext(Dispatchers.IO) {
             try {
                 withTimeout(OVERALL_TIMEOUT_MS) {
-                    val chunks = splitIntoChunks(text)
+                    val chunks = splitIntoChunks(protected.text)
                     if (chunks.size == 1) {
                         translateChunk(chunks[0], targetLang)
                     } else {
@@ -76,6 +77,57 @@ object GoogleTranslate {
                 throw IOException("Translation timed out — check your network and retry")
             }
         }
+        return protected.restore(translated)
+    }
+
+    internal data class ProtectedMarkdown(val text: String, private val tokens: List<Pair<String, String>>) {
+        fun restore(translated: String): String = tokens.fold(translated) { value, (token, original) ->
+            value.replace(token, original, ignoreCase = true)
+        }
+    }
+
+    /**
+     * Keep Markdown structure byte-for-byte stable while letting prose translate:
+     * fenced code blocks, table separator rows, link/image destinations, inline
+     * code and HTML tags become opaque tokens. Heading text, list items and
+     * table cell contents are left visible to the translator.
+     */
+    internal fun protectMarkdown(markdown: String): ProtectedMarkdown {
+        val patterns = listOf(
+            // 1. Fenced code blocks (``` or ~~~): the whole block, fences included.
+            Regex("(?m)^ {0,3}(`{3,}|~{3,})[^\\n]*\\n(?:.*\\n)*?^ {0,3}\\1[`~]*[ \\t]*$"),
+            // 2. Table separator rows: | --- | :---: |.
+            Regex("(?m)^ {0,3}\\|?[ \\t]*:?-{3,}:?[ \\t]*(\\|[ \\t]*:?-{3,}:?[ \\t]*)+\\|?[ \\t]*$"),
+            // 3. Link / image destinations "(url "title")" and autolinks, so the
+            //    link label itself still translates.
+            Regex("\\]\\([^)\\n]*\\)|<https?://[^>\\s]+>"),
+            // 4. Inline code spans and HTML tags (both inline and block).
+            Regex("`+[^`\\n]*`+|</?[a-zA-Z][^<>]*>"),
+        )
+        // Earlier patterns win overlaps (a fence swallows the inline code it
+        // contains); ranges are sorted so output order matches the source.
+        val ranges = mutableListOf<IntRange>()
+        for (pattern in patterns) {
+            for (match in pattern.findAll(markdown)) {
+                if (ranges.none { it.first <= match.range.last && match.range.first <= it.last }) {
+                    ranges += match.range
+                }
+            }
+        }
+        ranges.sortBy { it.first }
+
+        val protected = mutableListOf<Pair<String, String>>()
+        val output = StringBuilder()
+        var cursor = 0
+        for (range in ranges) {
+            output.append(markdown, cursor, range.first)
+            val token = "ZXQKEEP${protected.size}QXZ"
+            protected += token to markdown.substring(range.first, range.last + 1)
+            output.append(token)
+            cursor = range.last + 1
+        }
+        output.append(markdown, cursor, markdown.length)
+        return ProtectedMarkdown(output.toString(), protected)
     }
 
     /**

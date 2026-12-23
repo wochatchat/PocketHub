@@ -232,7 +232,10 @@ fun CodeTab(
                 }
                 if (state.entries.isEmpty()) {
                     item { Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-                        Text(stringResource(R.string.directory_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            stringResource(if (state.repositoryEmpty) R.string.repository_empty else R.string.directory_empty),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     } }
                 }
             }

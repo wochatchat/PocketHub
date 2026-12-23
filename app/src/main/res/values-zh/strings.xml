@@ -321,6 +321,7 @@
     <string name="cd_back_to_directory">返回目录</string>
     <string name="error_load_files">文件加载失败</string>
     <string name="directory_empty">目录为空</string>
+    <string name="repository_empty">仓库为空 — 推送第一个提交后这里会显示文件。</string>
     <string name="binary_preview_unavailable">无法预览二进制文件</string>
     <string name="breadcrumb_root">根目录</string>
 

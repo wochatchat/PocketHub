@@ -60,6 +60,8 @@ class CodeBrowserViewModel internal constructor(
         val currentPath: String = "",
         val pathStack: List<String> = listOf(""),   // includes "" as root
         val entries: List<GitHubApi.ContentEntry> = emptyList(),
+        /** True when GitHub reported the repository itself has no commits (409). */
+        val repositoryEmpty: Boolean = false,
         val isLoading: Boolean = false,
         val viewingFile: GitHubApi.ContentEntry? = null,
         val fileContent: String? = null,            // decoded text (binary files stay null)
@@ -163,6 +165,7 @@ class CodeBrowserViewModel internal constructor(
                 _state.update {
                     it.copy(
                         entries = sorted,
+                        repositoryEmpty = false,
                         currentPath = path,
                         pathStack = newStack,
                         isLoading = false,
@@ -184,6 +187,7 @@ class CodeBrowserViewModel internal constructor(
                     _state.update {
                         it.copy(
                             entries = emptyList(),
+                            repositoryEmpty = path.isEmpty(),
                             currentPath = path,
                             pathStack = buildPathStack(path),
                             isLoading = false,

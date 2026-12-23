@@ -385,6 +385,7 @@
     <string name="cd_back_to_directory">Back to directory</string>
     <string name="error_load_files">Couldn\'t load files</string>
     <string name="directory_empty">This directory is empty</string>
+    <string name="repository_empty">This repository is empty — push your first commit to see files here.</string>
     <string name="binary_preview_unavailable">Binary file preview not available</string>
     <string name="breadcrumb_root">root</string>
 

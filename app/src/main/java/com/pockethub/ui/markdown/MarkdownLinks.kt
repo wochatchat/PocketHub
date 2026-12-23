@@ -156,14 +156,28 @@ fun interface ImageResolver {
 
 private val PARENT_PATH_REGEX = Regex("(?:\\.\\./)+")
 
+// github.com/<owner>/<repo>/blob/<ref>/<path>?raw=true → raw CDN. Coil cannot
+// decode the HTML page GitHub serves for a blob URL; the file itself does load.
+private val GITHUB_BLOB_URL_REGEX = Regex(
+    "^https://github\\.com/([^/]+)/([^/]+)/(?:blob|raw)/([^/]+)/(.+?)(?:\\?raw=true)?$",
+)
+
+internal fun String.toRawGithubUrl(): String? {
+    val match = GITHUB_BLOB_URL_REGEX.matchEntire(this) ?: return null
+    val (owner, repo, ref, path) = match.destructured
+    return "https://raw.githubusercontent.com/$owner/$repo/$ref/$path"
+}
+
 @Composable
 internal fun rememberImageResolver(repoContext: String?, defaultBranch: String?): ImageResolver =
     remember(repoContext, defaultBranch) {
         ImageResolver { src ->
             val raw = src.trim()
             if (raw.isEmpty()) return@ImageResolver raw
-            if (raw.startsWith("http://") || raw.startsWith("https://")) return@ImageResolver raw
-            if (raw.startsWith("//")) return@ImageResolver "https:$raw"
+            if (raw.startsWith("http://") || raw.startsWith("https://")) {
+                return@ImageResolver raw.toRawGithubUrl() ?: raw
+            }
+            if (raw.startsWith("//")) return@ImageResolver "https:$raw".let { it.toRawGithubUrl() ?: it }
             if (raw.startsWith("data:")) return@ImageResolver raw
             if (repoContext.isNullOrBlank()) return@ImageResolver raw
             val parts = repoContext.split("/")

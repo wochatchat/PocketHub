@@ -252,7 +252,9 @@ private fun cleanSegment(markdown: String): String {
             // of blowing every image up to phone-screen width.
             .replace(
                 Regex(
-                    "<\\s*img\\s+[^>]*?src\\s*=\\s*[\"']([^\"']+)[\"'][^>]*?(?:alt\\s*=\\s*[\"']([^\"']*)[\"'])?[^>]*?/?>",
+                    // Attributes may appear in any order and span lines (README
+                    // badges are often formatted one attribute per line).
+                    "<\\s*img\\b(?:[^>\"']|\"[^\"]*\"|'[^']*')*?src\\s*=\\s*[\"']([^\"']+)[\"'](?:[^>\"']|\"[^\"]*\"|'[^']*')*?/?>",
                     RegexOption.IGNORE_CASE,
                 )
             ) { m ->
@@ -539,7 +541,9 @@ private fun convertCellInlineHtml(fragment: String): String {
         // img with size hints → markdown alt-hint form (same as cleanSegment)
         .replace(
             Regex(
-                "<\\s*img\\s+[^>]*?src\\s*=\\s*[\"']([^\"']+)[\"'][^>]*?(?:alt\\s*=\\s*[\"']([^\"']*)[\"'])?[^>]*?/?>",
+                // Attributes may appear in any order and span lines (README
+                // badges are often formatted one attribute per line).
+                "<\\s*img\\b(?:[^>\"']|\"[^\"]*\"|'[^']*')*?src\\s*=\\s*[\"']([^\"']+)[\"'](?:[^>\"']|\"[^\"]*\"|'[^']*')*?/?>",
                 RegexOption.IGNORE_CASE,
             )
         ) { m ->

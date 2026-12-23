@@ -92,8 +92,12 @@ object NetworkModule {
         dns: okhttp3.Dns,
     ): OkHttpClient {
         val builder = OkHttpClient.Builder()
+            // Redirects stay manual: workflow logs rely on a 302 to a signed
+            // blob URL. Same-origin GET/HEAD 301/302/307/308 (e.g. a renamed
+            // repository) are followed by ApiRedirectInterceptor below.
             .followRedirects(false)
             .followSslRedirects(false)
+            .addInterceptor(ApiRedirectInterceptor())
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
             .writeTimeout(15, TimeUnit.SECONDS)
