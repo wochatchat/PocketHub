@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -208,6 +209,7 @@ fun <T> SpectrumSegmented(
     modifier: Modifier = Modifier,
     icons: (@Composable (T) -> ImageVector?)? = null,
     itemHeight: Dp = 44.dp,
+    compact: Boolean = false,
 ) {
     if (options.isEmpty()) return
     val selectedIndex = options.indexOf(selected).coerceAtLeast(0)
@@ -264,16 +266,18 @@ fun <T> SpectrumSegmented(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val icon = icons?.invoke(option)
-                    if (icon != null) {
+                    if (icon != null && !compact) {
                         Icon(icon, null, tint = tint, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                     }
                     Text(
                         label(option),
-                        style = MaterialTheme.typography.labelLarge,
+                        style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
                         color = tint,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                         maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 4.dp),
                     )
                 }
             }
@@ -302,8 +306,8 @@ fun SpectrumTopBar(
         modifier = modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .height(62.dp)
-            .padding(horizontal = 8.dp),
+            .heightIn(min = 62.dp)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (navigationIcon != null) {
@@ -412,16 +416,21 @@ fun spectrumGlassModifier(shape: androidx.compose.ui.graphics.Shape, dark: Boole
 /** Branded splash/header mark: a rounded gradient tile with the PocketHub glyph. */
 @Composable
 fun SpectrumMark(size: Dp = 56.dp, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val stops = spectrumStops()
+    val shape = RoundedCornerShape(size * 0.32f)
     Box(
         modifier
             .size(size)
-            .clip(RoundedCornerShape(size * 0.32f))
+            .shadow(
+                elevation = 18.dp,
+                shape = shape,
+                clip = false,
+                ambientColor = stops[0].copy(alpha = 0.55f),
+                spotColor = stops[1].copy(alpha = 0.45f),
+            )
+            .clip(shape)
             .background(spectrumGradient())
-            .border(
-                1.dp,
-                Color.White.copy(alpha = 0.35f),
-                RoundedCornerShape(size * 0.32f),
-            ),
+            .border(1.dp, Color.White.copy(alpha = 0.35f), shape),
         contentAlignment = Alignment.Center,
     ) { content() }
 }
@@ -439,13 +448,25 @@ fun SpectrumScaffold(
     snackbarHost: @Composable () -> Unit = {},
     floatingActionButton: @Composable () -> Unit = {},
     containerColor: Color = Color.Transparent,
+    paintBackdrop: Boolean = true,
     contentWindowInsets: androidx.compose.foundation.layout.WindowInsets = androidx.compose.foundation.layout.WindowInsets.navigationBars,
     content: @Composable (androidx.compose.foundation.layout.PaddingValues) -> Unit,
 ) {
-    Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        if (containerColor == Color.Transparent) {
+    // When embedded in a parent shell that already paints the aurora
+    // (paintBackdrop=false) the scaffold must stay transparent, otherwise its
+    // opaque background would cover the parent's backdrop.
+    Box(
+        modifier.fillMaxSize().background(
+            when {
+                paintBackdrop -> MaterialTheme.colorScheme.background
+                containerColor == Color.Transparent -> Color.Transparent
+                else -> containerColor
+            }
+        )
+    ) {
+        if (paintBackdrop && containerColor == Color.Transparent) {
             SpectrumBackdrop()
-        } else {
+        } else if (containerColor != Color.Transparent) {
             Box(Modifier.fillMaxSize().background(containerColor))
         }
         androidx.compose.material3.Scaffold(

@@ -1,6 +1,8 @@
 package com.pockethub.ui.repos
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.border
 import com.pockethub.util.formatCount
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -43,73 +45,92 @@ internal fun RepositoryRow(
     onOpenOwner: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val stops = com.pockethub.ui.components.spectrumStops()
+    val langColor = parseColorHex(languageColorHex(repo.language))
+        ?: stops[0]
     PhCard(
-        modifier = modifier
-            .fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         onClick = onOpen,
-        
     ) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-        // Single-line header: avatar + owner — quiet, part of the card's
-        // "eyebrow"; the repo name below is the one loud element.
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.clickable(onClick = onOpenOwner)
-        ) {
-            Surface(
-                modifier = Modifier.size(20.dp),
-                shape = CircleShape,
+        Row(Modifier.fillMaxWidth().padding(14.dp)) {
+            // Repo monogram plate — language-coloured gradient tile.
+            Box(
+                Modifier
+                    .size(46.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(
+                        androidx.compose.ui.graphics.Brush.linearGradient(
+                            listOf(langColor, langColor.copy(alpha = 0.55f))
+                        )
+                    )
+                    .border(
+                        1.dp,
+                        androidx.compose.ui.graphics.Color.White.copy(alpha = 0.3f),
+                        RoundedCornerShape(16.dp),
+                    ),
+                contentAlignment = Alignment.Center,
             ) {
-                PhAsyncImage(
-                    model = repo.owner.avatarUrl,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
+                Text(
+                    repo.name.take(2).uppercase(),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Black,
+                    color = androidx.compose.ui.graphics.Color.White,
                 )
             }
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = repo.owner.login,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-            )
-        }
-
-        Spacer(Modifier.height(4.dp))
-
-        // Repo name + tags
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = repo.name,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            if (repo.private) RepositoryTag(text = "PRIVATE", isPrivate = true)
-            if (repo.fork) RepositoryTag(text = "FORK")
-        }
-
-        // Description
-        repo.description?.takeIf { it.isNotBlank() }?.let { description ->
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = description,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                lineHeight = 18.sp,
-            )
-        }
-
-        Spacer(Modifier.height(10.dp))
-
-        // Meta info
-        RepositoryMeta(repo)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                // Owner eyebrow — tappable, quiet.
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.clickable(onClick = onOpenOwner),
+                ) {
+                    Surface(
+                        modifier = Modifier.size(18.dp),
+                        shape = CircleShape,
+                    ) {
+                        PhAsyncImage(
+                            model = repo.owner.avatarUrl,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        text = repo.owner.login,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                    )
+                }
+                Spacer(Modifier.height(3.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = repo.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Black,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    if (repo.private) RepositoryTag(text = "PRIVATE", isPrivate = true)
+                    if (repo.fork) RepositoryTag(text = "FORK")
+                }
+                repo.description?.takeIf { it.isNotBlank() }?.let { description ->
+                    Spacer(Modifier.height(5.dp))
+                    Text(
+                        text = description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        lineHeight = 18.sp,
+                    )
+                }
+                Spacer(Modifier.height(9.dp))
+                RepositoryMeta(repo, langColor, stops)
+            }
         }
     }
 }
@@ -141,66 +162,77 @@ private fun RepositoryTag(text: String, isPrivate: Boolean = false) {
 }
 
 @Composable
-private fun RepositoryMeta(repo: Repository) {
+private fun RepositoryMeta(repo: Repository, langColor: androidx.compose.ui.graphics.Color, stops: List<androidx.compose.ui.graphics.Color>) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Language with colored dot
         repo.language?.let { language ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                val color = parseColorHex(languageColorHex(language)) ?: MaterialTheme.colorScheme.outline
+            Row(
+                Modifier
+                    .clip(CircleShape)
+                    .background(langColor.copy(alpha = 0.14f))
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Box(
                     Modifier
-                        .size(10.dp)
+                        .size(8.dp)
                         .clip(CircleShape)
-                        .background(color)
+                        .background(langColor)
                 )
                 Spacer(Modifier.width(5.dp))
                 Text(
                     language,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = FontWeight.SemiBold,
                 )
             }
         }
-        
-        // Stars with icon
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier
+                .clip(CircleShape)
+                .background(stops[0].copy(alpha = 0.12f))
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Icon(
                 imageVector = Icons.Outlined.Star,
                 contentDescription = null,
-                modifier = Modifier.size(13.dp),
-                tint = MaterialTheme.colorScheme.tertiary,
+                modifier = Modifier.size(12.dp),
+                tint = stops[0],
             )
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(3.dp))
             Text(
                 formatCount(repo.stars),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontWeight = FontWeight.Medium,
+                fontWeight = FontWeight.SemiBold,
             )
         }
-        
-        // Forks with icon
         if (repo.forks > 0) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier
+                    .clip(CircleShape)
+                    .background(stops[1].copy(alpha = 0.12f))
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Icon(
                     imageVector = Icons.Outlined.CallSplit,
                     contentDescription = null,
-                    modifier = Modifier.size(13.dp),
-                    tint = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.size(12.dp),
+                    tint = stops[1],
                 )
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(3.dp))
                 Text(
                     formatCount(repo.forks),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = FontWeight.SemiBold,
                 )
             }
         }
     }
 }
-

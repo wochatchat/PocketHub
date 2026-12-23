@@ -119,6 +119,7 @@ fun NotificationsScreen(
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 com.pockethub.ui.components.SpectrumSegmented(
                     options = NotifTab.entries,
+                    compact = true,
                     selected = tab,
                     onSelect = { vm.switchTab(it) },
                     label = {
@@ -304,10 +305,13 @@ private fun NotificationItem(
                 modifier = Modifier.size(19.dp),
                 tint = Color.White,
             )
-        }
-        if (notif.unread) {
-            Spacer(Modifier.width(8.dp))
-            com.pockethub.ui.components.PulseDot(color = plateColor, size = 7.dp)
+            if (notif.unread) {
+                com.pockethub.ui.components.PulseDot(
+                    color = Color.White,
+                    size = 7.dp,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(3.dp),
+                )
+            }
         }
         Spacer(Modifier.width(10.dp))
 

@@ -9,6 +9,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -159,6 +161,8 @@ fun ProfileScreen(
                 )
             }
         },
+        paintBackdrop = showTopBar,
+        contentWindowInsets = if (showTopBar) WindowInsets.navigationBars else WindowInsets(0, 0, 0, 0),
     ) { padding ->
         com.pockethub.ui.components.RefreshContainer(
             isRefreshing = isRefreshing,

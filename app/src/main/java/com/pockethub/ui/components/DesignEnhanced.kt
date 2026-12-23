@@ -48,50 +48,13 @@ fun EnhancedCard(
     enablePressEffect: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-
-    val animatedScale by animateFloatAsState(
-        targetValue = if (isPressed && enablePressEffect) 0.975f else 1f,
-        animationSpec = spring(dampingRatio = 0.55f, stiffness = 400f),
-        label = "card_scale"
-    )
-
-    val surfaceColor = MaterialTheme.colorScheme.surface
-    val primaryTint = MaterialTheme.colorScheme.primary.copy(alpha = gradientIntensity * 0.6f)
-    val borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isPressed) 0.9f else 0.55f)
-    val shape = RoundedCornerShape(cornerRadius)
-
-    Surface(
-        modifier = modifier
-            .graphicsLayer {
-                scaleX = animatedScale
-                scaleY = animatedScale
-            },
-        shape = shape,
-        color = surfaceColor,
+    PhCard(
+        modifier = modifier,
+        onClick = onClick,
+        cornerRadius = cornerRadius.coerceAtLeast(20.dp),
+        container = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        Box(
-            modifier = Modifier
-                .clip(shape)
-                .background(
-                    Brush.verticalGradient(
-                        0f to primaryTint.copy(alpha = primaryTint.alpha * 0.35f),
-                        1f to Color.Transparent,
-                    )
-                )
-                .border(1.dp, borderColor, shape)
-                .padding(16.dp)
-                .let { m ->
-                    if (onClick != null) m.clickable(
-                        interactionSource = interactionSource,
-                        indication = null,
-                        onClick = onClick,
-                    ) else m
-                }
-        ) {
-            Column(content = content)
-        }
+        Column(Modifier.padding(16.dp), content = content)
     }
 }
 

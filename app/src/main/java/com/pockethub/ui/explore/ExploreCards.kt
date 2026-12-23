@@ -37,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
@@ -67,12 +68,9 @@ internal fun FeedEventCard(
     val (verb, secondary) = describeFeedEvent(ev)
 
     val base = modifier.fillMaxWidth().padding(horizontal = 16.dp)
-    val mod = if (ownerLogin != null && repoShort != null) {
-        base.clickable { onNavigateToRepo(ownerLogin, repoShort) }
-    } else base
 
     com.pockethub.ui.components.EnhancedCard(
-        modifier = mod,
+        modifier = base,
         onClick = if (ownerLogin != null && repoShort != null) {
             { onNavigateToRepo(ownerLogin, repoShort) }
         } else null,
@@ -137,46 +135,44 @@ internal fun PinnedRepoCard(
 ) {
     val repo = slug.substringAfter('/', slug)
     val owner = slug.substringBefore('/', "")
-    // Two-plus cards per screen width: avatar + repo name over the owner
-    // handle. Sized against the lists' 32dp padding + one 8dp gap.
     val screenW = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
     val cardWidth = ((screenW - 40) / 2.2f).dp
-    Row(
-        modifier = Modifier
-            .width(cardWidth)
-            .clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-            .border(
-                0.5.dp,
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                RoundedCornerShape(14.dp),
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    com.pockethub.ui.components.PhCard(
+        modifier = Modifier.width(cardWidth),
+        onClick = onClick,
+        cornerRadius = 20.dp,
+        container = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.82f),
     ) {
-        PhAsyncImage(
-            model = "https://github.com/$owner.png?size=80",
-            contentDescription = null,
-            modifier = Modifier.size(34.dp).clip(CircleShape),
-        )
-        Spacer(Modifier.width(10.dp))
-        Column {
-            Text(
-                repo,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.onSurface,
+        Row(
+            Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            PhAsyncImage(
+                model = "https://github.com/$owner.png?size=80",
+                contentDescription = null,
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f), CircleShape),
             )
-            Text(
-                owner,
-                style = MaterialTheme.typography.labelSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    repo,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    owner,
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
@@ -259,19 +255,20 @@ internal fun DiscoverItemCard(
             .padding(horizontal = 16.dp, vertical = 7.dp),
         onClick = onClick,
     ) {
-        Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-            // Coloured spine — the language hue glows down the left edge.
-            Box(
-                Modifier
-                    .width(5.dp)
-                    .fillMaxHeight()
-                    .background(
-                        Brush.verticalGradient(
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .drawBehind {
+                    drawRect(
+                        brush = Brush.verticalGradient(
                             listOf(langColor, langColor.copy(alpha = 0.35f))
-                        )
-                    ),
-            )
-            Row(Modifier.weight(1f).padding(start = 12.dp, end = 14.dp, top = 14.dp, bottom = 14.dp)) {
+                        ),
+                        size = androidx.compose.ui.geometry.Size(5.dp.toPx(), size.height),
+                    )
+                }
+                .padding(vertical = 2.dp),
+        ) {
+            Row(Modifier.weight(1f).padding(start = 17.dp, end = 14.dp, top = 14.dp, bottom = 14.dp)) {
                 // Rank badge — gradient coin for the top three, quiet text after.
                 if (rank > 0) {
                     Box(
@@ -334,6 +331,7 @@ internal fun DiscoverItemCard(
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
                         )
                     }
 

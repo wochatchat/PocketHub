@@ -148,6 +148,7 @@ fun SearchScreen(
         // Tab selector — gradient pill, spring-animated.
         com.pockethub.ui.components.SpectrumSegmented(
             options = SearchTab.entries,
+                    compact = true,
             selected = tab,
             onSelect = { vm.switchTab(it) },
             label = { searchTabLabel(it) },

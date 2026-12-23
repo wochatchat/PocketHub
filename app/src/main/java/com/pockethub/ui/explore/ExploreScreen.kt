@@ -155,6 +155,7 @@ fun ExploreScreen(
                     options = sections,
                     selected = section,
                     onSelect = { vm.switchSection(it) },
+                    compact = true,
                     label = {
                         when (it) {
                             ExploreSection.TRENDING -> stringResource(R.string.section_trending)
@@ -334,9 +335,10 @@ fun ExploreScreen(
                                         selected = selectedRange == range,
                                         onClick = { vm.setTrendingFilters(selectedLang, range) },
                                     )
+                                }
                             }
                         }
-                        Spacer(Modifier.height(4.dp))
+                        item { Spacer(Modifier.height(4.dp)) }
                     }
                     }
                     repoItems(trending, isLoading, error, isRefreshing = isLoading, onRetry = { vm.load() }, onNavigateToRepo = onNavigateToRepo, onNavigateToUser = onNavigateToUser)
@@ -464,12 +466,14 @@ private fun androidx.compose.foundation.lazy.LazyListScope.repoItems(
             EmptyState(stringResource(R.string.no_repositories_found), stringResource(R.string.no_discover_items_subtitle), icon = Icons.AutoMirrored.Outlined.Article)
         }
         else -> {
-            items(repos, key = { it.id }) { item ->
+            items(repos.size, key = { repos[it].id }) { index ->
+                val item = repos[index]
                 DiscoverItemCard(
                     item = item,
                     onClick = { onNavigateToRepo(item.owner, item.repo) },
                     onNavigateToUser = onNavigateToUser,
                     modifier = Modifier.animateItem(),
+                    rank = index + 1,
                 )
             }
             item { Spacer(Modifier.height(16.dp)) }

@@ -372,11 +372,16 @@ fun SettingsScreen(
             AppStyle.Lavender,
             AppStyle.Forest,
         )
-        ModalBottomSheet(onDismissRequest = { showStyleSheet = false }, sheetState = rememberModalBottomSheetState()) {
-            Column(Modifier.padding(bottom = 24.dp)) {
+        ModalBottomSheet(onDismissRequest = { showStyleSheet = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(bottom = 24.dp),
+            ) {
                 Text(stringResource(R.string.app_style), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(16.dp))
                 visibleStyles.forEach { style ->
-                    // Null appStyle resolves to LinearDark under the default
+                    // Null appStyle resolves to PrismDark under the default
                     // (Dark) theme mode — show that as selected so first-run
                     // users land on a highlighted row.
                     val isSelected = appStyle == style || (appStyle == null && style == AppStyle.PrismDark)
@@ -770,7 +775,7 @@ private fun StyleOption(style: AppStyle, selected: Boolean, followSystemTheme: B
                     "Aa",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Black,
-                    color = def.colors.onPrimary,
+                    color = def.colors.onSurface,
                 )
             }
             Column(Modifier.weight(1f).padding(start = 14.dp)) {

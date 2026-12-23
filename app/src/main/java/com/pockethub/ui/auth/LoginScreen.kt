@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.background
@@ -153,10 +154,12 @@ fun LoginScreen(
                 }
                 .imePadding()
                 .padding(horizontal = 24.dp)
-                .verticalScroll(rememberScrollState()),
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(bottom = 32.dp),
             horizontalAlignment = Alignment.Start,
         ) {
-            Spacer(Modifier.height(48.dp))
+            Spacer(Modifier.height(36.dp))
             // Spectrum brand mark — floating gradient tile with a soft glow.
             com.pockethub.ui.components.SpectrumMark(
                 size = 92.dp,
@@ -199,6 +202,7 @@ fun LoginScreen(
                 onValueChange = { token = it },
                 label = { Text(stringResource(R.string.login_token_hint)) },
                 modifier = Modifier.fillMaxWidth(),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
                 singleLine = true,
                 visualTransformation = if (showToken) VisualTransformation.None else PasswordVisualTransformation(),
                 trailingIcon = {
@@ -210,7 +214,6 @@ fun LoginScreen(
                     }
                 },
             )
-            Spacer(Modifier.height(8.dp))
             val scopeText = stringResource(R.string.login_description_scopes)
             val tokenLinkText = stringResource(R.string.login_get_token_link_text)
             val tokenLinkUrl = stringResource(R.string.login_get_token_link)
@@ -236,8 +239,6 @@ fun LoginScreen(
                     }
                 },
             )
-            Spacer(Modifier.height(12.dp))
-
             // Sign in with token
             com.pockethub.ui.components.SpectrumButton(
                 text = stringResource(R.string.login_with_token),
@@ -248,8 +249,6 @@ fun LoginScreen(
                     { CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White) }
                 } else null,
             )
-
-            Spacer(Modifier.height(16.dp))
 
             // Divider — hairline lines flanking centered "or"
             Row(
@@ -265,8 +264,6 @@ fun LoginScreen(
                 HorizontalDivider(modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
             }
 
-            Spacer(Modifier.height(16.dp))
-
             // OAuth button
             OutlinedButton(
                 onClick = { vm.startOAuth() },
@@ -276,7 +273,6 @@ fun LoginScreen(
                 Text(stringResource(R.string.login_with_oauth))
             }
 
-            Spacer(Modifier.height(8.dp))
             Text(
                 stringResource(R.string.login_oauth_description),
                 style = MaterialTheme.typography.labelSmall,
@@ -285,12 +281,12 @@ fun LoginScreen(
 
             // Third method — separated by a hairline divider so it reads as its
             // own group rather than a stray label under the OAuth button.
-            Spacer(Modifier.height(28.dp))
+            Spacer(Modifier.height(6.dp))
             HorizontalDivider(
                 modifier = Modifier.fillMaxWidth(),
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
             )
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(4.dp))
             Text(
                 stringResource(R.string.login_selfhost_description),
                 style = MaterialTheme.typography.labelSmall,
@@ -301,8 +297,6 @@ fun LoginScreen(
                 text = stringResource(R.string.login_selfhost_link_text),
                 onClick = { showSelfHostSheet = true },
             )
-            Spacer(Modifier.height(40.dp))
-
             if (showSelfHostSheet) {
                 OAuthClientSheet(
                     initialId = customClientId,
@@ -321,9 +315,7 @@ fun LoginScreen(
                 )
             }
 
-                }
-            }
-            // Error message
+                // Error message
             if (ui.error != null) {
                 Spacer(Modifier.height(16.dp))
                 Surface(
@@ -341,8 +333,10 @@ fun LoginScreen(
                         TextButton(onClick = { vm.clearError() }) { Text(stringResource(R.string.action_dismiss)) }
                     }
                 }
+                }
             }
         }
+    }
     }
 }
 

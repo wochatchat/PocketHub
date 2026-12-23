@@ -56,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -68,8 +69,6 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pockethub.R
 import com.pockethub.ui.components.Haptics
-import com.pockethub.ui.components.SpectrumBackdrop
-import com.pockethub.ui.components.spectrumGradient
 import com.pockethub.ui.components.spectrumStops
 import com.pockethub.ui.explore.ExploreScreen
 import com.pockethub.ui.notifications.NotificationsViewModel
@@ -126,9 +125,6 @@ fun HomeScreen(
     val notifVm: NotificationsViewModel = hiltViewModel()
     val unreadCount by notifVm.unreadCount.collectAsStateWithLifecycle()
     LaunchedEffect(notifVm) { notifVm.loadUnreadCountIfNeeded() }
-
-    val dark = LocalDarkTheme.current
-    val stops = spectrumStops()
 
     // Living aurora behind every tab — the app's signature atmosphere.
     SpectrumScaffold(
@@ -285,32 +281,31 @@ private fun GlassActionButton(
     Box(
         Modifier
             .size(46.dp)
-            .clip(CircleShape)
-            .background(
-                Brush.linearGradient(
-                    listOf(
-                        accent.copy(alpha = if (dark) 0.30f else 0.18f),
-                        accent.copy(alpha = if (dark) 0.10f else 0.06f),
-                    )
-                )
-            )
-            .border(1.dp, Color.White.copy(alpha = if (dark) 0.18f else 0.7f), CircleShape)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            accent.copy(alpha = if (dark) 0.30f else 0.18f),
+                            accent.copy(alpha = if (dark) 0.10f else 0.06f),
+                        )
+                    ),
+                    CircleShape,
+                )
+                .border(1.dp, Color.White.copy(alpha = if (dark) 0.18f else 0.7f), CircleShape),
+        )
+        Icon(icon, contentDescription, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp))
         if (badge != null) {
-            BadgedBox(
-                badge = {
-                    Badge(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.offset(x = 4.dp, y = (-2).dp),
-                    ) { Text(badge) }
-                },
-            ) {
-                Icon(icon, contentDescription, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp))
-            }
-        } else {
-            Icon(icon, contentDescription, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp))
+            Badge(
+                containerColor = MaterialTheme.colorScheme.error,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = 4.dp, y = (-2).dp),
+            ) { Text(badge) }
         }
     }
 }
@@ -338,7 +333,13 @@ private fun SpectrumNavBar(
             Modifier
                 .fillMaxWidth()
                 .height(68.dp)
-                .graphicsLayer { shadowElevation = 22f; this.shape = shape; clip = false }
+                .shadow(
+                    elevation = 22.dp,
+                    shape = shape,
+                    clip = false,
+                    ambientColor = stops[0].copy(alpha = 0.35f),
+                    spotColor = stops[1].copy(alpha = 0.30f),
+                )
                 .clip(shape)
                 .background(
                     if (dark) Color(0xFF171A34).copy(alpha = 0.94f)
