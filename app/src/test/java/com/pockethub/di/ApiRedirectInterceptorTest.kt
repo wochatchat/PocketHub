@@ -28,6 +28,7 @@ class ApiRedirectInterceptorTest {
 
         assertEquals(200, response.code)
         assertEquals("[]", response.body!!.string())
+        assertEquals("/repos/XxHuberrr/Mineradio/contents", server.takeRequest().path)
         assertEquals("/repositories/1257186289/contents", server.takeRequest().path)
     }
 
