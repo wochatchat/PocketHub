@@ -775,7 +775,7 @@ private fun StyleOption(style: AppStyle, selected: Boolean, followSystemTheme: B
                     "Aa",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Black,
-                    color = def.colors.onSurface,
+                    color = androidx.compose.ui.graphics.Color.White,
                 )
             }
             Column(Modifier.weight(1f).padding(start = 14.dp)) {

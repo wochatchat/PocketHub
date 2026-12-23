@@ -443,15 +443,6 @@ private fun UserHeader(
         Column(
             Modifier
                 .padding(20.dp)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
-                            androidx.compose.ui.graphics.Color.Transparent,
-                        )
-                    ),
-                    shape = RoundedCornerShape(20.dp),
-                )
                 .fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {

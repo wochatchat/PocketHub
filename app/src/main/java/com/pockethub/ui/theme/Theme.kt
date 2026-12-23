@@ -3,6 +3,7 @@ package com.pockethub.ui.theme
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -366,6 +367,7 @@ fun PocketHubTheme(
         LocalStyleTokens provides def.tokens,
         LocalAppStyle provides style,
         LocalReduceMotion provides reduceMotion,
+        LocalContentColor provides def.colors.onBackground,
     ) {
         MaterialTheme(
             colorScheme = def.colors,

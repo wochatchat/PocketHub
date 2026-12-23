@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.background
@@ -153,9 +154,10 @@ fun LoginScreen(
                     translationY = (1f - entrance) * 48f
                 }
                 .imePadding()
+                .navigationBarsPadding()
+                .statusBarsPadding()
                 .padding(horizontal = 24.dp)
                 .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
                 .padding(bottom = 32.dp),
             horizontalAlignment = Alignment.Start,
         ) {

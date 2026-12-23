@@ -155,7 +155,6 @@ fun ExploreScreen(
                     options = sections,
                     selected = section,
                     onSelect = { vm.switchSection(it) },
-                    compact = true,
                     label = {
                         when (it) {
                             ExploreSection.TRENDING -> stringResource(R.string.section_trending)

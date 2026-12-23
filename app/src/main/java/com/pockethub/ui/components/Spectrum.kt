@@ -46,6 +46,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarColors
@@ -165,6 +166,7 @@ fun SpectrumButton(
         label = "spectrum_btn_scale",
     )
     val alpha = if (enabled) 1f else 0.45f
+    val stops = spectrumStops()
     Box(
         modifier = modifier
             .graphicsLayer {
@@ -172,8 +174,16 @@ fun SpectrumButton(
                 scaleY = scale
                 this.alpha = alpha
             }
+            .shadow(
+                elevation = if (pressed) 4.dp else 14.dp,
+                shape = RoundedCornerShape(50),
+                clip = false,
+                ambientColor = stops[0].copy(alpha = 0.45f),
+                spotColor = stops[1].copy(alpha = 0.35f),
+            )
             .clip(RoundedCornerShape(50))
             .background(spectrumGradient())
+            .border(1.dp, Color.White.copy(alpha = 0.30f), RoundedCornerShape(50))
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -272,12 +282,12 @@ fun <T> SpectrumSegmented(
                     }
                     Text(
                         label(option),
-                        style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
+                        style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelLarge,
                         color = tint,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                         maxLines = 1,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 4.dp),
+                        modifier = Modifier.padding(horizontal = 2.dp),
                     )
                 }
             }
@@ -298,7 +308,7 @@ fun SpectrumTopBar(
     actions: @Composable RowScope.() -> Unit = {},
     colors: TopAppBarColors? = null,
 ) {
-    val contentColor = colors?.titleContentColor ?: MaterialTheme.colorScheme.onSurface
+    val contentColor = colors?.titleContentColor ?: LocalContentColor.current
     androidx.compose.runtime.CompositionLocalProvider(
         androidx.compose.material3.LocalContentColor provides contentColor,
     ) {
@@ -469,15 +479,23 @@ fun SpectrumScaffold(
         } else if (containerColor != Color.Transparent) {
             Box(Modifier.fillMaxSize().background(containerColor))
         }
-        androidx.compose.material3.Scaffold(
-            containerColor = Color.Transparent,
-            topBar = topBar,
-            bottomBar = bottomBar,
-            snackbarHost = snackbarHost,
-            floatingActionButton = floatingActionButton,
-            contentWindowInsets = contentWindowInsets,
-            content = content,
-        )
+        androidx.compose.runtime.CompositionLocalProvider(
+            LocalContentColor provides if (containerColor == Color.Transparent) {
+                MaterialTheme.colorScheme.onBackground
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            },
+        ) {
+            androidx.compose.material3.Scaffold(
+                containerColor = Color.Transparent,
+                topBar = topBar,
+                bottomBar = bottomBar,
+                snackbarHost = snackbarHost,
+                floatingActionButton = floatingActionButton,
+                contentWindowInsets = contentWindowInsets,
+                content = content,
+            )
+        }
     }
 }
 
@@ -524,7 +542,7 @@ fun SpectrumChip(
                 Haptics.tick(view)
                 onClick()
             }
-            .padding(horizontal = 16.dp, vertical = 9.dp),
+            .padding(horizontal = 14.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -633,6 +651,7 @@ fun QuickTile(
             color = MaterialTheme.colorScheme.onSurface,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
         )
     }
 }
@@ -655,29 +674,28 @@ fun SpectrumProgress(
         ),
         label = "progress_shimmer",
     )
-    Box(
+    BoxWithConstraints(
         modifier
             .height(8.dp)
             .clip(RoundedCornerShape(50))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f)),
     ) {
+        val trackWidth = maxWidth
         if (progress != null) {
             Box(
                 Modifier
                     .fillMaxHeight()
                     .fillMaxWidth(progress.coerceIn(0f, 1f))
                     .clip(RoundedCornerShape(50))
-                    .background(
-                        Brush.horizontalGradient(stops)
-                    ),
+                    .background(Brush.horizontalGradient(stops)),
             )
         } else if (!reduced) {
             Box(
                 Modifier
                     .fillMaxHeight()
-                    .fillMaxWidth(0.4f)
+                    .width(trackWidth * 0.42f)
                     .graphicsLayer {
-                        translationX = size.width * (shimmer.value * 2.5f - 0.4f)
+                        translationX = trackWidth.toPx() * (shimmer.value * 1.42f - 0.42f)
                     }
                     .clip(RoundedCornerShape(50))
                     .background(Brush.horizontalGradient(stops)),
@@ -686,7 +704,7 @@ fun SpectrumProgress(
             Box(
                 Modifier
                     .fillMaxHeight()
-                    .fillMaxWidth(0.4f)
+                    .fillMaxWidth(0.42f)
                     .clip(RoundedCornerShape(50))
                     .background(Brush.horizontalGradient(stops)),
             )
