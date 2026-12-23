@@ -615,3 +615,60 @@ fun QuickTile(
         )
     }
 }
+
+/** Rounded gradient progress bar; pass `progress = null` for indeterminate. */
+@Composable
+fun SpectrumProgress(
+    progress: Float?,
+    modifier: Modifier = Modifier,
+) {
+    val stops = spectrumStops()
+    val reduced = LocalReduceMotion.current
+    val transition = rememberInfiniteTransition(label = "progress")
+    val shimmer = transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "progress_shimmer",
+    )
+    Box(
+        modifier
+            .height(8.dp)
+            .clip(RoundedCornerShape(50))
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f)),
+    ) {
+        if (progress != null) {
+            Box(
+                Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(progress.coerceIn(0f, 1f))
+                    .clip(RoundedCornerShape(50))
+                    .background(
+                        Brush.horizontalGradient(stops)
+                    ),
+            )
+        } else if (!reduced) {
+            Box(
+                Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(0.4f)
+                    .graphicsLayer {
+                        translationX = size.width * (shimmer.value * 2.5f - 0.4f)
+                    }
+                    .clip(RoundedCornerShape(50))
+                    .background(Brush.horizontalGradient(stops)),
+            )
+        } else {
+            Box(
+                Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(0.4f)
+                    .clip(RoundedCornerShape(50))
+                    .background(Brush.horizontalGradient(stops)),
+            )
+        }
+    }
+}

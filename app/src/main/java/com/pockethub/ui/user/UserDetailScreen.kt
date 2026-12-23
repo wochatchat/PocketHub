@@ -435,11 +435,10 @@ private fun UserHeader(
     followInProgress: Boolean = false,
     onToggleFollow: () -> Unit = {},
 ) {
-    Card(
+    com.pockethub.ui.components.PhCard(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(0.dp),
+        cornerRadius = 28.dp,
+        container = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.78f),
     ) {
         Column(
             Modifier
@@ -456,12 +455,29 @@ private fun UserHeader(
                 .fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            PhAsyncImage(
-                model = user?.avatarUrl,
-                contentDescription = null,
-                modifier = Modifier.size(88.dp).clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-            )
+            Box(
+                Modifier
+                    .size(104.dp)
+                    .clip(CircleShape)
+                    .background(
+                        Brush.sweepGradient(
+                            com.pockethub.ui.components.spectrumStops().let {
+                                listOf(it[0], it[1], it[2], it[0])
+                            }
+                        )
+                    )
+                    .padding(3.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surface),
+                contentAlignment = Alignment.Center,
+            ) {
+                PhAsyncImage(
+                    model = user?.avatarUrl,
+                    contentDescription = null,
+                    modifier = Modifier.size(94.dp).clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                )
+            }
             Spacer(Modifier.height(12.dp))
             Text(
                 user?.name ?: user?.login ?: "",
@@ -583,11 +599,9 @@ private fun UserAdditionalInfo(user: User?) {
         user?.email?.takeIf { it.isNotBlank() }?.let { add(Triple(Icons.Outlined.Email, stringResource(R.string.email), it)) }
     }
     if (rows.isEmpty()) return
-    Card(
+    com.pockethub.ui.components.PhCard(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(0.dp),
+        cornerRadius = 24.dp,
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             rows.forEach { (icon, label, value) ->

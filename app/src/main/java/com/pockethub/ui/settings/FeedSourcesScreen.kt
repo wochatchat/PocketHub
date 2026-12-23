@@ -154,17 +154,15 @@ private fun SourceGroup(
                 FeedSourceOption.KOMI_TOP_CHARTS      -> Icons.Outlined.Leaderboard
                 FeedSourceOption.KOMI_DISCOVER        -> Icons.Outlined.Explore
             }
-            Card(
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = if (isCurrent) MaterialTheme.colorScheme.surfaceVariant
-                    else MaterialTheme.colorScheme.surface,
-                ),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+            com.pockethub.ui.components.PhCard(
+                cornerRadius = 20.dp,
+                container = if (isCurrent)
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                else MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 4.dp)
-                    .clickable { onSelect(option) },
+                    .padding(vertical = 4.dp),
+                onClick = { onSelect(option) },
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(12.dp),

@@ -1,6 +1,9 @@
 package com.pockethub.ui.download
 
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -249,9 +252,9 @@ private fun ActiveDownloadItem(
     onRetry: () -> Unit,
     onCancel: () -> Unit,
 ) {
-    Card(
+    com.pockethub.ui.components.PhCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        cornerRadius = 22.dp,
     ) {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -295,12 +298,15 @@ private fun ActiveDownloadItem(
                 Spacer(Modifier.height(10.dp))
                 if (entity.sizeBytes > 0) {
                     @Suppress("DEPRECATION")
-                    LinearProgressIndicator(
+                    com.pockethub.ui.components.SpectrumProgress(
                         progress = entity.progressPct.coerceIn(0, 100) / 100f,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 } else {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    com.pockethub.ui.components.SpectrumProgress(
+                        progress = null,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
                 Spacer(Modifier.height(6.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -334,27 +340,28 @@ private fun DoneDownloadItem(
     onOpen: () -> Unit,
     onRemove: () -> Unit,
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth().clickable { onOpen() },
-        shape = RoundedCornerShape(14.dp),
+    com.pockethub.ui.components.PhCard(
+        modifier = Modifier.fillMaxWidth(),
+        onClick = onOpen,
+        cornerRadius = 22.dp,
     ) {
         Row(
             modifier = Modifier.padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Surface(
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                shape = CircleShape,
-                modifier = Modifier.size(36.dp),
+            Box(
+                Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(com.pockethub.ui.components.spectrumGradient()),
+                contentAlignment = Alignment.Center,
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        Icons.Outlined.InsertDriveFile,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
+                Icon(
+                    Icons.Outlined.InsertDriveFile,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp),
+                )
             }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
