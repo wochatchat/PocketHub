@@ -97,7 +97,7 @@ object GoogleTranslate {
             // 1. Fenced code blocks (``` or ~~~): the whole block, fences included.
             Regex("(?m)^ {0,3}(`{3,}|~{3,})[^\\n]*\\n(?:.*\\n)*?^ {0,3}\\1[`~]*[ \\t]*$"),
             // 2. Table separator rows: | --- | :---: |.
-            Regex("(?m)^ {0,3}\\|?[ \\t]*:?-{3,}:?[ \\t]*(\\|[ \\t]*:?-{3,}:?[ \\t]*)+\\|?[ \\t]*$"),
+            Regex("(?m)^ {0,3}\\|?[ \\t]*:?-{3,}:?[ \\t]*(\\|[ \\t]*:?-{3,}:?[ \\t]*)+\\|?[ \\t]*\\r?$"),
             // 3. Link / image destinations "(url "title")" and autolinks, so the
             //    link label itself still translates.
             Regex("\\]\\([^)\\n]*\\)|<https?://[^>\\s]+>"),

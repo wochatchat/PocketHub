@@ -263,6 +263,9 @@ private fun cleanSegment(markdown: String): String {
                 val altOut = alt + htmlImageSizeHint(m.value)
                 "![${altOut}](${src})"
             }
+            // <img> without a usable src cannot render (GitHub shows nothing) — drop it
+            // instead of leaking the raw tag into the document.
+            .replace(Regex("<\\s*img\\b(?:[^>\"']|\"[^\"]*\"|'[^']*')*?/?>", RegexOption.IGNORE_CASE), "")
             // Strip common HTML block/inline tags (leave text between pairs) — but keep <a href>
             // as markdown so we don't lose navigation context for legacy README HTML.
             .replace(
@@ -551,6 +554,7 @@ private fun convertCellInlineHtml(fragment: String): String {
             val alt = htmlAttribute(m.value, "alt").orEmpty() + htmlImageSizeHint(m.value)
             "![${alt}]($src)"
         }
+        .replace(Regex("<\\s*img\\b(?:[^>\"']|\"[^\"]*\"|'[^']*')*?/?>", RegexOption.IGNORE_CASE), "")
         // anchor — same inner normalization as the global <a> rule (label
         // split, kbd/code unwrap, emphasis → markdown, br → space)
         .replace(

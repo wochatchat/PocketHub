@@ -15,7 +15,7 @@ class ApiRedirectInterceptorTest {
 
     @Before fun setUp() {
         server = MockWebServer().also { it.start() }
-        client = OkHttpClient.Builder().addInterceptor(ApiRedirectInterceptor()).build()
+        client = OkHttpClient.Builder().followRedirects(false).addInterceptor(ApiRedirectInterceptor()).build()
     }
 
     @After fun tearDown() = server.shutdown()
