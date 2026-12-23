@@ -718,9 +718,9 @@ private fun ThemeOption(label: String, selected: Boolean, onClick: () -> Unit) {
 @Composable
 private fun styleLabel(style: AppStyle?): String = when (style) {
     // null = legacy / first-run. resolveStyle maps null + ThemeMode.Dark (the
-    // default) to AppStyle.LinearDark, so the list-row supporting text mirrors
-    // that instead of showing a now-retired "Default" label.
-    null, AppStyle.LinearDark -> stringResource(R.string.style_linear_dark)
+    // default) to AppStyle.PrismDark, so the supporting text mirrors that.
+    null -> stringResource(R.string.style_prism_dark)
+    AppStyle.LinearDark -> stringResource(R.string.style_linear_dark)
     AppStyle.PrimerLight -> stringResource(R.string.style_primer_light)
     AppStyle.Paper -> stringResource(R.string.style_paper)
     AppStyle.Neon -> stringResource(R.string.style_neon)
@@ -734,38 +734,87 @@ private fun styleLabel(style: AppStyle?): String = when (style) {
 @Composable
 private fun StyleOption(style: AppStyle, selected: Boolean, followSystemTheme: Boolean = false, onClick: () -> Unit) {
     val def = com.pockethub.ui.theme.styleDef(style)
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        RadioButton(selected = selected, onClick = onClick)
-        // Palette swatches: background / surfaceVariant / primary / secondary / tertiary
-        Row(Modifier.padding(start = 12.dp)) {
-            val swatches = listOf(
-                def.colors.background, def.colors.surfaceVariant,
-                def.colors.primary, def.colors.secondary, def.colors.tertiary,
-            )
-            swatches.forEachIndexed { i, c ->
-                Box(
-                    Modifier
-                        .padding(start = if (i == 0) 0.dp else 4.dp)
-                        .size(20.dp)
-                        .background(c, def.shapes.small)
-                        .border(1.dp, def.colors.outline.copy(alpha = 0.4f), def.shapes.small)
+    val previewStops = listOf(def.colors.primary, def.colors.secondary, def.colors.tertiary)
+    com.pockethub.ui.components.PhCard(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        onClick = onClick,
+        cornerRadius = 22.dp,
+        container = if (selected) {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // Gradient preview tile — a miniature of the style's light.
+            Box(
+                Modifier
+                    .size(54.dp)
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(17.dp))
+                    .background(
+                        androidx.compose.ui.graphics.Brush.linearGradient(
+                            listOf(def.colors.background, previewStops[0], previewStops[1], previewStops[2])
+                        )
+                    )
+                    .border(
+                        1.dp,
+                        androidx.compose.ui.graphics.Color.White.copy(alpha = 0.35f),
+                        androidx.compose.foundation.shape.RoundedCornerShape(17.dp),
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "Aa",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Black,
+                    color = def.colors.onPrimary,
                 )
             }
-        }
-        Column(Modifier.padding(start = 16.dp)) {
-            Text(styleLabel(style), style = MaterialTheme.typography.bodyLarge)
-            Text(
-                if (def.isDark) stringResource(R.string.theme_dark) else stringResource(R.string.theme_light),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            // Light styles double as the night-mode baseline: with "follow
-            // system" on, the OS dark mode temporarily overrides this style.
-            if (!def.isDark && followSystemTheme) {
+            Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                Text(styleLabel(style), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
                 Text(
-                    stringResource(R.string.follow_system_theme_style_hint),
+                    if (def.isDark) stringResource(R.string.theme_dark) else stringResource(R.string.theme_light),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                // Light styles double as the night-mode baseline: with "follow
+                // system" on, the OS dark mode temporarily overrides this style.
+                if (!def.isDark && followSystemTheme) {
+                    Text(
+                        stringResource(R.string.follow_system_theme_style_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+            if (selected) {
+                Box(
+                    Modifier
+                        .size(28.dp)
+                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(com.pockethub.ui.components.spectrumGradient()),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Outlined.Check,
+                        contentDescription = null,
+                        tint = androidx.compose.ui.graphics.Color.White,
+                        modifier = Modifier.size(17.dp),
+                    )
+                }
+            } else {
+                Box(
+                    Modifier
+                        .size(28.dp)
+                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .border(
+                            1.5.dp,
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+                            androidx.compose.foundation.shape.CircleShape,
+                        ),
                 )
             }
         }
