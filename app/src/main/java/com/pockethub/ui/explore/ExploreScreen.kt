@@ -339,7 +339,6 @@ fun ExploreScreen(
                         }
                         item { Spacer(Modifier.height(4.dp)) }
                     }
-                    }
                     repoItems(trending, isLoading, error, isRefreshing = isLoading, onRetry = { vm.load() }, onNavigateToRepo = onNavigateToRepo, onNavigateToUser = onNavigateToUser)
                 }
 
