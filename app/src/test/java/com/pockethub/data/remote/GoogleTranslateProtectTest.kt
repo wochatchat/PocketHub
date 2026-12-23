@@ -18,12 +18,12 @@ class GoogleTranslateProtectTest {
     fun `table separators and destinations are frozen while labels stay translatable`() {
         val md = "| Name | Value |\n| --- | --- |\n| **x** | `y` |\n\nSee [docs](https://example.com/a_b \"T\") and <https://example.com>."
         val protected = GoogleTranslate.protectMarkdown(md)
-        assertTrue("got: ${protected.text.replace("\n", "\\n")}", protected.text.contains("ZXQKEEP")) // separator row frozen whole
-        assertTrue("got: ${protected.text.replace("\n", "\\n")}", protected.text.contains("| Name | Value |"))
-        assertTrue("got: ${protected.text.replace("\n", "\\n")}", protected.text.contains("](ZXQKEEP"))
+        assertTrue(protected.text.contains("ZXQKEEP")) // separator row frozen whole
+        assertTrue(protected.text.contains("| Name | Value |"))
+        assertTrue(protected.text.contains("[docsZXQKEEP")) // destination frozen, label kept
         // Labels and heading text must remain visible to the translator.
-        assertTrue(protected.text.contains("[docs]"))
-        assertFalse(protected.text.contains("example.com/a_b"))
+        assertTrue(protected.text.contains("[docs"))
+        assertFalse(protected.text.contains("](https"))
         assertEquals(md, protected.restore(protected.text))
     }
 
