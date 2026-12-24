@@ -8,7 +8,7 @@ import kotlinx.serialization.Serializable
  *
  * The motivation: GitHub Search gives us a fully-populated
  * [com.pockethub.data.model.Repository] (license, topics, timestamps),
- * OSS Insight gives us a `total_score` momentum number, and Hacker News /
+ * Trendshift gives us a per-period star gain, and Hacker News /
  * Reddit give us almost no repo stats — only a community post pointing at a
  * GitHub repository. Forcing all of those back into the GitHub [Repository]
  * model loses the community signal and forces us to fake fields we genuinely
@@ -32,7 +32,7 @@ data class DiscoverItem(
     /** Owner's avatar so the card can show the avatar without an extra HTTP call. */
     val ownerAvatarUrl: String? = null,
     /**
-     * Momentum metric provided by GitHub Trending API and OSS Insight, absent
+     * Momentum metric provided by GitHub Trending API and Trendshift, absent
      * for GitHub Search (which only stores absolute totals). When set, the
      * Explore card labels the item with "↑ X stars this week".
      */
@@ -43,6 +43,8 @@ data class DiscoverItem(
      * this null.
      */
     val communitySignal: CommunitySignal? = null,
+    /** Trendshift repository id — set only for Trendshift rows, routes to page A. */
+    val trendshiftId: Int? = null,
 ) {
     val fullName: String get() = "$owner/$repo"
 

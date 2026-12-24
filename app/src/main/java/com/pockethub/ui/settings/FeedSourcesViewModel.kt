@@ -30,7 +30,7 @@ class FeedSourcesViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.Eagerly, FeedSourceConfig(FeedSourceOption.GITHUB_SEARCH.id))
 
     val featuredConfig: StateFlow<FeedSourceConfig> = repo.configFlow(FeedTab.FEATURED)
-        .stateIn(viewModelScope, SharingStarted.Eagerly, FeedSourceConfig(FeedSourceOption.OSS_INSIGHT.id))
+        .stateIn(viewModelScope, SharingStarted.Eagerly, FeedSourceConfig(FeedSourceOption.TRENDSHIFT.id))
 
     val followingConfig: StateFlow<FeedSourceConfig> = repo.configFlow(FeedTab.FOLLOWING)
         .stateIn(viewModelScope, SharingStarted.Eagerly, FeedSourceConfig(FeedSourceOption.GITHUB_EVENTS.id))

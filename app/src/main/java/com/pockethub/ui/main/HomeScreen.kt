@@ -61,6 +61,7 @@ fun HomeScreen(
     onNavigateToSearch: (String) -> Unit,
     onNavigateToSettings: () -> Unit,
     onNavigateToFeedSources: () -> Unit,
+    onNavigateToTrendshiftRepo: (Int) -> Unit,
     onNavigateToRepo: (String, String) -> Unit,
     onNavigateToIssue: (String, String, Int) -> Unit,
     onNavigateToPR: (String, String, Int) -> Unit,
@@ -207,6 +208,7 @@ fun HomeScreen(
                 onNavigateToRepo = onNavigateToRepo,
                 onNavigateToUser = onNavigateToUser,
                 onNavigateToFeedSources = onNavigateToFeedSources,
+                onNavigateToTrendshiftRepo = onNavigateToTrendshiftRepo,
                 refreshTrigger = exploreRefreshTrigger,
             )
             1 -> ReposScreen(

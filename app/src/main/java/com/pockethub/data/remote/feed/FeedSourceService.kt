@@ -84,7 +84,7 @@ class FeedSourceService @Inject constructor(
                 if (!isConfigured(FeedSourceOption.GITHUB_TRENDING_API, cfg.customBaseUrl)) emptyList()
                 else fetchGitHubTrendingApi(cfg, forceFresh)
             }
-            FeedSourceOption.OSS_INSIGHT -> fetchOssInsight(cfg, forceFresh)
+            FeedSourceOption.TRENDSHIFT -> fetchTrendshift(cfg, forceFresh)
             FeedSourceOption.KOMI_TOP_CHARTS -> fetchKomiTopCharts(cfg, forceFresh)
             FeedSourceOption.KOMI_DISCOVER -> fetchKomiDiscoverFeed(cfg, forceFresh)
             // The official GitHub REST search path is the stable zero-config
@@ -99,7 +99,7 @@ class FeedSourceService @Inject constructor(
         val cfg = repo.configFlow(FeedTab.FEATURED).first()
         return when (FeedSourceOption.fromId(cfg.sourceId)) {
             FeedSourceOption.GITHUB_SEARCH -> searchGitHub(cfg, forceFresh)
-            FeedSourceOption.OSS_INSIGHT -> fetchOssInsight(cfg, forceFresh)
+            FeedSourceOption.TRENDSHIFT -> fetchTrendshift(cfg, forceFresh)
             FeedSourceOption.HACKER_NEWS_SHOWHN -> fetchHackerNewsShowHN(forceFresh)
             FeedSourceOption.NPM_REGISTRY -> fetchNpmRegistry(cfg, forceFresh)
             FeedSourceOption.LOBSTERS -> fetchLobsters(cfg, forceFresh)
@@ -363,96 +363,66 @@ class FeedSourceService @Inject constructor(
         )
     }
 
-    // ── OSS Insight — /v1/trends/repos/?period=&language= ──────────────────
+    // ── Trendshift — /recommendations/{period}[?language=] ─────────────────
+    //
+    // Base URL + period + language come from the tab's FeedSourceConfig so the
+    // user's Settings choice is honoured on every request.
 
-    /**
-     * OSS Insight SQL endpoint format (verified against api.ossinsight.io on
-     * 2026-07-22):
-     *
-     * {
-     *   "type": "sql_endpoint",
-     *   "data": {
-     *     "columns": [
-     *       {"col":"repo_id","data_type":"INT","nullable":true},
-     *       {"col":"repo_name","data_type":"VARCHAR"}, // "owner/repo"
-     *       {"col":"primary_language","data_type":"VARCHAR"},
-     *       {"col":"description","data_type":"VARCHAR"},
-     *       {"col":"stars","data_type":"INT"}, // STRING in JSON
-     *       {"col":"forks","data_type":"INT"},
-     *       {"col":"pull_requests","data_type":"INT"},
-     *       {"col":"pushes","data_type":"INT"},
-     *       {"col":"total_score","data_type":"DOUBLE"},
-     *       {"col":"contributor_logins","data_type":"VARCHAR"},
-     *       {"col":"collection_names","data_type":"VARCHAR"}
-     *     ],
-     *     "rows": [ { "repo_id": "...", "repo_name": "owner/repo", ... } ]
-     *   }
-     * }
-     *
-     * We're parsing the rows as raw `JsonObject` and pulling fields by name,
-     * which survives column reordering and avoids hand-authoring a data class
-     * for every column OSS Insight may add later.
-     */
-    private suspend fun fetchOssInsight(cfg: FeedSourceConfig, forceFresh: Boolean): List<DiscoverItem> {
-        val source = FeedSourceOption.OSS_INSIGHT
+    private suspend fun fetchTrendshift(cfg: FeedSourceConfig, forceFresh: Boolean): List<DiscoverItem> {
+        val source = FeedSourceOption.TRENDSHIFT
         val base = baseUrlFor(source, cfg.customBaseUrl)
-        val langParam = if (cfg.trendingLanguage == "All") {
-            ""
-        } else {
-            "&language=" + java.net.URLEncoder.encode(cfg.trendingLanguage, "UTF-8")
+        val period = TrendshiftPeriod.fromId(cfg.trendshiftPeriod)
+        val lang = cfg.trendshiftLanguage.trim().ifBlank { null }
+        val periodLabel = when (period) {
+            TrendshiftPeriod.DAILY   -> "day"
+            TrendshiftPeriod.WEEKLY  -> "week"
+            TrendshiftPeriod.MONTHLY -> "month"
+            TrendshiftPeriod.YEARLY  -> "year"
         }
-        val period = when (cfg.trendingRange) {
-            "Weekly"  -> "past_7_days"
-            "Monthly" -> "past_1_month"
-            else      -> "past_24_hours"
+        val url = buildString {
+            append(base).append("recommendations/").append(period.path)
+            if (lang != null) append("?language=").append(java.net.URLEncoder.encode(lang, "UTF-8"))
         }
-        val periodLabel = when (cfg.trendingRange) {
-            "Weekly"  -> "week"
-            "Monthly" -> "month"
-            else      -> "day"
-        }
-        val url = "${base}trends/repos/?period=$period$langParam"
         return runCatching {
             val body = requestText(url, forceFresh) ?: return@runCatching emptyList<DiscoverItem>()
-            // Top-level: { type, data: { columns, rows: [ {col:val,...} ] } }
-            val env = json.parseToJsonElement(body) as? JsonObject
-                ?: return@runCatching emptyList<DiscoverItem>()
-            val data = env["data"] as? JsonObject
-                ?: return@runCatching emptyList<DiscoverItem>()
-            val rows = data["rows"] as? JsonArray ?: return@runCatching emptyList<DiscoverItem>()
-            rows.mapNotNull { rowElement ->
-                val row = rowElement as? JsonObject ?: return@mapNotNull null
-                row.toDiscover(periodLabel)
-            }
+            parseTrendshiftBody(body, periodLabel)
         }.getOrDefault(emptyList())
     }
 
-    private fun JsonObject.toDiscover(periodLabel: String): DiscoverItem {
-        val repoName = rowStr("repo_name").ifBlank { "unknown/repo" }
-        val owner = repoName.substringBefore('/', "unknown")
-        val repo = repoName.substringAfter('/', "repo")
-        val stars = rowStr("stars").extractInt()
-        val forks = rowStr("forks").extractInt()
-        val totalScore = rowStr("total_score").extractInt()
-        return DiscoverItem(
-            id = DiscoverItem.stableId(owner, repo),
-            source = FeedSourceOption.OSS_INSIGHT,
-            owner = owner,
-            repo = repo,
-            htmlUrl = "https://github.com/$repoName",
-            description = rowStr("description").takeIf { it.isNotBlank() },
-            language = rowStr("primary_language").takeIf { it.isNotBlank() },
-            stars = stars,
-            forks = forks,
-            ownerAvatarUrl = "https://avatars.githubusercontent.com/$owner",
-            // total_score is OSS Insight's momentum proxy for the period; surface
-            // it as the starDelta so the Explore card can print "↑ N in past day".
-            starDelta = if (totalScore > 0) StarDelta(totalScore, periodLabel) else null,
-        )
+    private fun parseTrendshiftBody(body: String, periodLabel: String): List<DiscoverItem> {
+        val rows = runCatching {
+            json.parseToJsonElement(body) as? JsonArray
+        }.getOrNull() ?: return emptyList()
+        return rows.mapNotNull { el ->
+            val row = el as? JsonObject ?: return@mapNotNull null
+            val fullName = row.rowStr("full_name")
+            if (fullName.isBlank()) return@mapNotNull null
+            val owner = fullName.substringBefore('/', "")
+            val repo = fullName.substringAfter('/', fullName)
+            val starsGained = row.rowInt("repository_stars_gained")
+            DiscoverItem(
+                id = DiscoverItem.stableId(owner, repo),
+                source = FeedSourceOption.TRENDSHIFT,
+                owner = owner,
+                repo = repo,
+                htmlUrl = "https://github.com/$fullName",
+                description = row.rowStr("repository_description").takeIf { it.isNotBlank() },
+                stars = row.rowInt("repository_stars"),
+                forks = row.rowInt("repository_forks"),
+                ownerAvatarUrl = "https://avatars.githubusercontent.com/$owner",
+                starDelta = if (starsGained > 0) StarDelta(starsGained, periodLabel) else null,
+                trendshiftId = row.rowInt("repository_id").takeIf { it > 0 },
+            )
+        }
     }
 
     private fun JsonObject.rowStr(key: String): String =
         (this[key] as? JsonPrimitive)?.contentOrNull.orEmpty()
+
+    /** Integer field that may arrive as a JSON number or a quoted digit string. */
+    private fun JsonObject.rowInt(key: String): Int =
+        (this[key] as? JsonPrimitive)?.intOrNull
+            ?: rowStr(key).extractInt()
 
     // ── Komi Store top charts — github-store.org /v1/categories ────────────
     //
@@ -551,7 +521,7 @@ class FeedSourceService @Inject constructor(
                 ownerAvatarUrl = ownerObj?.rowStr("avatarUrl")?.ifBlank { null }
                     ?: "https://avatars.githubusercontent.com/$owner",
                 // dailyStars is the chart's momentum metric — surface it the same
-                // way OSS Insight's score is surfaced on the Explore card.
+                // way Trendshift's star gain is surfaced on the Explore card.
                 starDelta = if (daily > 0) StarDelta(daily, "day") else null,
             )
         }
@@ -821,7 +791,7 @@ class FeedSourceService @Inject constructor(
     }
 }
 
-/** Greedy-parse the first integer-looking sequence out of an OSS-Insight value. */
+/** Greedy-parse the first integer-looking sequence out of a third-party value. */
 private fun String.extractInt(): Int {
     val digits = filter { it.isDigit() }
     return digits.toIntOrNull() ?: 0

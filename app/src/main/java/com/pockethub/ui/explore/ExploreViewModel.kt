@@ -32,6 +32,7 @@ class ExploreViewModel @Inject constructor(
     private val sourceRepo: FeedSourceRepository,
     private val accounts: AccountRepository,
     private val settings: com.pockethub.data.remote.SettingsRepository,
+    private val trendshift: com.pockethub.data.remote.feed.TrendshiftRepository,
 ) : ViewModel() {
 
     /** Pinned repos (owner/repo slugs) shown at the top of the Explore tab. */
@@ -73,7 +74,7 @@ class ExploreViewModel @Inject constructor(
 
     val featuredSourceOption: StateFlow<FeedSourceOption> = sourceRepo.configFlow(FeedTab.FEATURED)
         .map { FeedSourceOption.fromId(it.sourceId) }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, FeedSourceOption.OSS_INSIGHT)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, FeedSourceOption.TRENDSHIFT)
 
     val followingSourceOption: StateFlow<FeedSourceOption> = sourceRepo.configFlow(FeedTab.FOLLOWING)
         .map { FeedSourceOption.fromId(it.sourceId) }
@@ -88,6 +89,26 @@ class ExploreViewModel @Inject constructor(
     val trendingRange: StateFlow<String> = sourceRepo.configFlow(FeedTab.TRENDING)
         .map { it.trendingRange }
         .stateIn(viewModelScope, SharingStarted.Eagerly, "Daily")
+
+    /** Trendshift period + language — persisted on the FEATURED tab config. */
+    private val _trendshiftLanguages = MutableStateFlow<List<String>>(emptyList())
+    val trendshiftLanguages: StateFlow<List<String>> = _trendshiftLanguages.asStateFlow()
+
+    /** Fetch the language list once; the language picker opens lazily. */
+    fun ensureTrendshiftLanguages() {
+        if (_trendshiftLanguages.value.isNotEmpty()) return
+        viewModelScope.launch {
+            trendshift.languages()?.let { _trendshiftLanguages.value = it }
+        }
+    }
+
+    val trendshiftPeriod: StateFlow<String> = sourceRepo.configFlow(FeedTab.FEATURED)
+        .map { it.trendshiftPeriod }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, "daily")
+
+    val trendshiftLanguage: StateFlow<String> = sourceRepo.configFlow(FeedTab.FEATURED)
+        .map { it.trendshiftLanguage }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, "")
 
     /** Komi top charts filters — same pattern as the language/range chips. */
     val komiCategory: StateFlow<String> = sourceRepo.configFlow(FeedTab.TRENDING)
@@ -120,6 +141,14 @@ class ExploreViewModel @Inject constructor(
         viewModelScope.launch {
             sourceRepo.setKomiOptions(FeedTab.TRENDING, category, platform)
             if (_section.value == ExploreSection.TRENDING) load()
+        }
+    }
+
+    /** Called by the Trendshift period / language controls on the Featured tab. */
+    fun setTrendshiftFilters(period: String, language: String) {
+        viewModelScope.launch {
+            sourceRepo.setTrendshiftOptions(FeedTab.FEATURED, period, language)
+            if (_section.value == ExploreSection.FEATURED) load()
         }
     }
 

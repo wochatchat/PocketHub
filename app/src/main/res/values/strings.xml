@@ -189,7 +189,7 @@
     <string name="feed_source_custom_url_hint">Unsaved — tap Apply to commit.</string>
     <string name="source_name_github_search">GitHub Search API</string>
     <string name="source_name_github_trending_api">GitHub Trending API (community)</string>
-    <string name="source_name_oss_insight">OSS Insight</string>
+    <string name="source_name_trendshift">Trendshift</string>
     <string name="source_name_hn_showhn">Hacker News · Show HN</string>
     <string name="source_name_npm_registry">npm Registry</string>
     <string name="source_name_lobsters">Lobsters</string>
@@ -197,7 +197,7 @@
     <string name="source_name_github_events">GitHub Activity Events</string>
     <string name="source_desc_github_search">Official REST search over recent, non-archived repos. Stable and token-cached — recommended as the everyday lookup.</string>
     <string name="source_desc_github_trending_api">Community HTML-scraping proxy matching github.com/trending. No reliable public host — fill a self-hosted URL below to use it.</string>
-    <string name="source_desc_oss_insight">Aggregated by OSS Insight from BigQuery GitHub Archive — surfaces the fastest growing stars this period.</string>
+    <string name="source_desc_trendshift">Ranks open-source projects by stars gained and social buzz on X, Hacker News and Reddit.</string>
     <string name="source_desc_hn_showhn">Recent Show HN stories filtered down to those that link to a github.com repository.</string>
     <string name="source_desc_npm_registry">Public npm package search, resolved to the GitHub repository with monthly download volume.</string>
     <string name="source_desc_lobsters">Public Lobsters technology feed filtered to stories linking to GitHub repositories.</string>
@@ -676,4 +676,20 @@
     <string name="time_days_ago">%1$dd ago</string>
     <string name="time_months_ago">%1$dmo ago</string>
     <string name="image_open_viewer">View</string>
+    <!-- Trendshift -->
+    <string name="ts_period_daily">Daily</string>
+    <string name="ts_period_weekly">Weekly</string>
+    <string name="ts_period_monthly">Monthly</string>
+    <string name="ts_period_yearly">Yearly</string>
+    <string name="ts_language_all">All languages</string>
+    <string name="ts_language_title">Language</string>
+    <string name="ts_language_search_hint">Search languages</string>
+    <string name="ts_momentum_title">Momentum</string>
+    <string name="ts_momentum_summary">+%1$s stars · +%2$s forks · %3$s merged PRs in this period</string>
+    <string name="ts_placements_title">Trendshift Trending</string>
+    <string name="ts_gh_trending_title">GitHub Trending</string>
+    <string name="ts_achievements_title">Achievements</string>
+    <string name="ts_mentions_title">Social mentions</string>
+    <string name="ts_also_like_title">You might also like</string>
+    <string name="ts_visit_github">Visit GitHub</string>
 </resources>

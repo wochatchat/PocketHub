@@ -145,7 +145,7 @@ private fun SourceGroup(
             val icon = when (option) {
                 FeedSourceOption.GITHUB_SEARCH         -> Icons.Outlined.Storage
                 FeedSourceOption.GITHUB_TRENDING_API   -> Icons.Outlined.Public
-                FeedSourceOption.OSS_INSIGHT          -> Icons.Outlined.Public
+                FeedSourceOption.TRENDSHIFT            -> Icons.Outlined.TrendingUp
                 FeedSourceOption.HACKER_NEWS_SHOWHN   -> Icons.Outlined.Public
                 FeedSourceOption.NPM_REGISTRY          -> Icons.Outlined.Storage
                 FeedSourceOption.LOBSTERS              -> Icons.Outlined.Public
@@ -326,7 +326,7 @@ private fun GithubSourceOptions(
 private fun optionDisplayName(option: FeedSourceOption): String = when (option) {
     FeedSourceOption.GITHUB_SEARCH         -> stringResource(R.string.source_name_github_search)
     FeedSourceOption.GITHUB_TRENDING_API   -> stringResource(R.string.source_name_github_trending_api)
-    FeedSourceOption.OSS_INSIGHT          -> stringResource(R.string.source_name_oss_insight)
+    FeedSourceOption.TRENDSHIFT            -> stringResource(R.string.source_name_trendshift)
     FeedSourceOption.HACKER_NEWS_SHOWHN   -> stringResource(R.string.source_name_hn_showhn)
     FeedSourceOption.NPM_REGISTRY          -> stringResource(R.string.source_name_npm_registry)
     FeedSourceOption.LOBSTERS              -> stringResource(R.string.source_name_lobsters)
@@ -340,7 +340,7 @@ private fun optionDisplayName(option: FeedSourceOption): String = when (option) 
 private fun optionDescription(option: FeedSourceOption): String = when (option) {
     FeedSourceOption.GITHUB_SEARCH         -> stringResource(R.string.source_desc_github_search)
     FeedSourceOption.GITHUB_TRENDING_API   -> stringResource(R.string.source_desc_github_trending_api)
-    FeedSourceOption.OSS_INSIGHT          -> stringResource(R.string.source_desc_oss_insight)
+    FeedSourceOption.TRENDSHIFT            -> stringResource(R.string.source_desc_trendshift)
     FeedSourceOption.HACKER_NEWS_SHOWHN   -> stringResource(R.string.source_desc_hn_showhn)
     FeedSourceOption.NPM_REGISTRY          -> stringResource(R.string.source_desc_npm_registry)
     FeedSourceOption.LOBSTERS              -> stringResource(R.string.source_desc_lobsters)
