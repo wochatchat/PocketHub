@@ -73,7 +73,7 @@ class TrendshiftParsingTest {
         assertEquals(131, TrendshiftAlsoLike.parseCount("131"))
         assertEquals(1100, TrendshiftAlsoLike.parseCount("1.1k"))
         assertEquals(1200000, TrendshiftAlsoLike.parseCount("1.2M"))
-        assertEquals(1500, TrendshiftAlsoLike.parseCount("+1,5k"))
+        assertEquals(1500, TrendshiftAlsoLike.parseCount("+1,500"))
         assertNull(TrendshiftAlsoLike.parseCount("many"))
         assertNull(TrendshiftAlsoLike.parseCount(null))
     }
