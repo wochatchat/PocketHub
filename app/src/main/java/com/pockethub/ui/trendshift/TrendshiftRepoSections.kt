@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Box
@@ -126,6 +127,7 @@ internal fun GhTrendingSection(history: List<com.pockethub.data.remote.feed.Tren
 }
 
 /** Achievement badges, as chips. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun AchievementsSection(badges: List<String>) {
     SectionBlock(stringResource(R.string.ts_achievements_title)) {

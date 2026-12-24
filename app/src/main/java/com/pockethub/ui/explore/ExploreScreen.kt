@@ -121,6 +121,9 @@ fun ExploreScreen(
     val featuredSource by vm.featuredSourceOption.collectAsStateWithLifecycle()
     val followingSource by vm.followingSourceOption.collectAsStateWithLifecycle()
     val pinnedRepos by vm.pinnedRepos.collectAsStateWithLifecycle()
+    val tsPeriodId by vm.trendshiftPeriod.collectAsStateWithLifecycle()
+    val tsLang by vm.trendshiftLanguage.collectAsStateWithLifecycle()
+    val tsLanguages by vm.trendshiftLanguages.collectAsStateWithLifecycle()
 
     // Bring up trending data on first composition; later filter changes are driven
     // by the chips via vm.setTrendingFilters(...).
@@ -376,8 +379,6 @@ fun ExploreScreen(
                     // language picker. Other sources (Hacker News, npm) keep
                     // the plain list, no filter surface.
                     if (featuredSource == FeedSourceOption.TRENDSHIFT) {
-                        val tsPeriodId by vm.trendshiftPeriod.collectAsStateWithLifecycle()
-                        val tsLang by vm.trendshiftLanguage.collectAsStateWithLifecycle()
                         item {
                             LazyRow(
                                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
@@ -423,7 +424,7 @@ fun ExploreScreen(
                             if (showLangPicker) {
                                 TrendshiftLanguagePicker(
                                     current = tsLang,
-                                    languages = vm.trendshiftLanguages.collectAsStateWithLifecycle().value,
+                                    languages = tsLanguages,
                                     onPick = { lang ->
                                         showLangPicker = false
                                         val period = tsPeriodId
@@ -596,6 +597,7 @@ private fun trendshiftPeriodLabel(period: com.pockethub.data.remote.feed.Trendsh
 }
 
 /** Bottom sheet with a search box over Trendshift's full language list. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun TrendshiftLanguagePicker(
     current: String,

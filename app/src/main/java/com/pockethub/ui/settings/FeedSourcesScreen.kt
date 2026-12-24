@@ -20,6 +20,7 @@ import androidx.compose.material.icons.outlined.CleaningServices
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Leaderboard
 import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.automirrored.outlined.TrendingUp
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -145,7 +146,7 @@ private fun SourceGroup(
             val icon = when (option) {
                 FeedSourceOption.GITHUB_SEARCH         -> Icons.Outlined.Storage
                 FeedSourceOption.GITHUB_TRENDING_API   -> Icons.Outlined.Public
-                FeedSourceOption.TRENDSHIFT            -> Icons.Outlined.TrendingUp
+                FeedSourceOption.TRENDSHIFT            -> Icons.AutoMirrored.Outlined.TrendingUp
                 FeedSourceOption.HACKER_NEWS_SHOWHN   -> Icons.Outlined.Public
                 FeedSourceOption.NPM_REGISTRY          -> Icons.Outlined.Storage
                 FeedSourceOption.LOBSTERS              -> Icons.Outlined.Public
