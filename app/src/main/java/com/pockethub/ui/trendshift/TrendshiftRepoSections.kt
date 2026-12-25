@@ -34,7 +34,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.BookmarkBorder
-import androidx.compose.material.icons.outlined.CallSplit
+import androidx.compose.material.icons.automirrored.outlined.CallSplit
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.StarBorder
@@ -156,7 +156,7 @@ internal fun RepoStats(detail: TrendshiftRepoDetail) {
             }
         }
         StatUnit(Icons.Outlined.Star, formatCount(detail.stars))
-        StatUnit(Icons.Outlined.CallSplit, formatCount(detail.forks))
+        StatUnit(Icons.AutoMirrored.Outlined.CallSplit, formatCount(detail.forks))
         detail.contributors?.let { n ->
             Text(
                 stringResource(R.string.ts_contributors, n),
