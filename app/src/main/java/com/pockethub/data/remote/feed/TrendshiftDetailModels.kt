@@ -1,7 +1,40 @@
 package com.pockethub.data.remote.feed
 
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.JsonPrimitive
+
+/**
+ * Reads a field that the API may send as a JSON number or as a formatted
+ * string ("2,390") into an Int. A wrong wire type must not fail the whole
+ * payload — unknown / junk text decodes as null.
+ */
+internal object LenientIntSerializer : KSerializer<Int?> {
+    override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("LenientInt", PrimitiveKind.INT)
+
+    override fun deserialize(decoder: Decoder): Int? {
+        val raw = (decoder as? JsonDecoder)?.decodeJsonElement() as? JsonPrimitive
+            ?: return decoder.decodeNullableInlineInt()
+        if (raw.isString) {
+            return raw.content.replace(Regex("[^0-9-]"), "").toIntOrNull()
+        }
+        return raw.content.toIntOrNull()
+    }
+
+    private fun Decoder.decodeNullableInlineInt(): Int? =
+        runCatching { decodeInt() }.getOrNull()
+
+    override fun serialize(encoder: Encoder, value: Int?) {
+        if (value == null) encoder.encodeNull() else encoder.encodeInt(value)
+    }
+}
 
 /** `GET /repositories/{id}` — the payload behind the Trendshift repo page. */
 @Serializable
@@ -15,7 +48,8 @@ data class TrendshiftRepoDetail(
     val license: String? = null,
     val stars: Int = 0,
     val forks: Int = 0,
-    val contributors: Int? = null,
+    /** Null for most repos; a number in practice, but the API doc says string — accept both. */
+    @Serializable(with = LenientIntSerializer::class) val contributors: Int? = null,
     val likes: Int = 0,
     val bookmarks: Int = 0,
     val created_at: String? = null,
@@ -73,10 +107,17 @@ data class TrendshiftGhTrending(
 @Serializable
 data class TrendshiftAchievements(
     val count: Int = 0,
-    val github_trending_first: String? = null,
+    val github_trending_first: TrendshiftGhFirst? = null,
     /** "daily", "daily, weekly and monthly", … — free text, not a count. */
     val trendshift_lists: String? = null,
     val trendshift_badges: List<TrendshiftBadge> = emptyList(),
+)
+
+/** `achievements.github_trending_first`. */
+@Serializable
+data class TrendshiftGhFirst(
+    val rank: Int = 0,
+    val date: String? = null,
 )
 
 /** One medal in `achievements.trendshift_badges`.

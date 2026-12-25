@@ -56,10 +56,20 @@ class TrendshiftParsingTest {
         assertEquals("uumit-ai/dsh-uumit-remote", d.full_name)
         assertEquals(26, d.momentum!!.daily_activities.size)
         assertNull(d.contributors)
+        assertEquals(1, d.achievements!!.github_trending_first!!.rank)
+        assertEquals("Oct 28, 2026", d.achievements!!.github_trending_first!!.date)
         val also = d.also_like.first()
         assertEquals("amantus-ai/vibetunnel", also.full_name)
         assertEquals("4.7k", also.displayStars())
         assertEquals(4700, also.starCount())
+    }
+
+    @Test
+    fun `contributors accepts a formatted string`() = kotlinx.coroutines.runBlocking {
+        server.enqueue(MockResponse().setBody("""{"id":1,"contributors":"2,390"}"""))
+        assertEquals(2390, api.repository(1)!!.contributors)
+        server.enqueue(MockResponse().setBody("""{"id":1,"contributors":"n/a"}"""))
+        assertNull(api.repository(1)!!.contributors)
     }
 
     @Test
@@ -114,7 +124,7 @@ class TrendshiftParsingTest {
                          "monthly_activities":[{"year":2026,"month":12,"stars":1526,"forks":0,"merged_prs":0}],
                          "trendshift_placements":[{"date":"2026-12-24T00:00:00Z","rank":1}]},
              "github_trending_history":[{"trending_language":"JavaScript","trend_date":"2026-12-24","rank":3}],
-             "achievements":{"count":2,"github_trending_first":null,"trendshift_lists":"daily","trendshift_badges":[{"timeframe":"daily","language":"Dart","label":"#1 Dart Repository Of The Day"}]},
+             "achievements":{"count":2,"github_trending_first":{"rank":1,"date":"Oct 28, 2026"},"trendshift_lists":"daily","trendshift_badges":[{"timeframe":"daily","language":"Dart","label":"#1 Dart Repository Of The Day"}]},
              "social_mentions":{"data":[{"id":"2038851","platform":"x","title":"hello","link":"https://x.com/a","url":null,"author_handle":"someone","posted_at":"2026-12-19T10:00:00Z","content":"great repo"}],"next_cursor":null},
              "also_like":[{"repository_id":16700,"full_name":"amantus-ai/vibetunnel","language":"TypeScript","language_color":"#3178c6",
                            "description":"desc","stars":"4.7k","forks":"356","likes":0,"bookmarks":0}]}

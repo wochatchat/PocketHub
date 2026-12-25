@@ -206,8 +206,14 @@ internal fun AchievementsCard(achievements: TrendshiftAchievements) {
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 achievements.trendshift_badges.forEach { badge -> BadgeChip(badge) }
-                achievements.github_trending_first?.let { day ->
-                    BadgeChip(TrendshiftBadge(timeframe = "github", label = stringResource(R.string.ts_badge_github_first, day)))
+                achievements.github_trending_first?.let { first ->
+                    val date = first.date.orEmpty()
+                    val label = if (first.rank > 1) {
+                        stringResource(R.string.ts_badge_github_rank, first.rank, date)
+                    } else {
+                        stringResource(R.string.ts_badge_github_first, date)
+                    }
+                    BadgeChip(TrendshiftBadge(timeframe = "github", label = label))
                 }
             }
         }

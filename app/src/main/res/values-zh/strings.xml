@@ -711,6 +711,7 @@
     <string name="ts_rank_overall">Top 25 总榜</string>
     <string name="ts_rank_in_language">Top 25 · %1$s</string>
     <string name="ts_badge_github_first">%1$s 登顶 GitHub Trending 第一</string>
+    <string name="ts_badge_github_rank">%1$s 登上 GitHub Trending 第 %2$d 名</string>
     <string name="ts_mentions_subtitle">社区都在讨论什么</string>
     <string name="ts_mentions_posts">%1$d 条</string>
     <string name="ts_read_full_on">在 %1$s 上查看全文</string>

@@ -713,6 +713,7 @@
     <string name="ts_rank_overall">Top 25 overall</string>
     <string name="ts_rank_in_language">Top 25 in %1$s</string>
     <string name="ts_badge_github_first">#1 on GitHub Trending on %1$s</string>
+    <string name="ts_badge_github_rank">#%1$d on GitHub Trending on %2$s</string>
     <string name="ts_mentions_subtitle">What the community is saying</string>
     <string name="ts_mentions_posts">%1$d post</string>
     <string name="ts_read_full_on">Read full on %1$s</string>
