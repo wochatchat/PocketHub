@@ -11,28 +11,23 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Text
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,8 +42,6 @@ import androidx.compose.ui.unit.dp
 import com.pockethub.R
 import com.pockethub.data.remote.feed.TrendshiftDates
 import com.pockethub.data.remote.feed.TrendshiftPeriod
-import com.pockethub.ui.components.languageColorHex
-import com.pockethub.ui.components.parseColorHex
 
 /**
  * Toolbar above the Trendshift list. Same capsule FilterChip row as the other
@@ -496,89 +489,3 @@ private fun TrendshiftLanguageButton(language: String, onOpen: () -> Unit) {
     }
 }
 
-object TrendshiftToolbarDefaults {
-    /** The language dropdown order on the site — most common first. */
-    val COMMON_LANGUAGES = listOf(
-        "JavaScript", "TypeScript", "Go", "PHP", "Java", "C#", "Python", "Ruby",
-        "Rust", "C++", "Dart", "Swift", "Kotlin", "Zig",
-    )
-}
-
-/**
- * Language dropdown. The site lists 16 common languages; ours also searches
- * the full `/languages` list (a few hundred) once the user types.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun TrendshiftLanguageSheet(
-    current: String,
-    languages: List<String>,
-    onPick: (String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var query by remember { mutableStateOf("") }
-    val common = TrendshiftToolbarDefaults.COMMON_LANGUAGES
-    val full = remember(languages) { languages.ifEmpty { common } }
-    val shown = remember(query, full) {
-        if (query.isBlank()) common.filter { it in full } + full.filterNot { it in common }.take(20)
-        else full.filter { it.contains(query, ignoreCase = true) }
-    }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 28.dp)) {
-            Text(stringResource(R.string.ts_language_title), style = MaterialTheme.typography.titleSmall)
-            Spacer(Modifier.height(8.dp))
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                leadingIcon = { Icon(Icons.Outlined.Search, null) },
-                placeholder = { Text(stringResource(R.string.ts_language_search_hint)) },
-            )
-            Spacer(Modifier.height(8.dp))
-            LanguageRow(
-                label = stringResource(R.string.ts_language_all),
-                selected = current.isBlank(),
-                swatch = null,
-                onClick = { onPick("") },
-            )
-            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
-                items(shown, key = { it }) { lang ->
-                    LanguageRow(
-                        label = lang,
-                        selected = current == lang,
-                        swatch = parseColorHex(languageColorHex(lang)),
-                        onClick = { onPick(lang) },
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun LanguageRow(label: String, selected: Boolean, swatch: Color?, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (swatch != null) {
-            Box(Modifier.size(10.dp).background(swatch, RoundedCornerShape(50)))
-            Spacer(Modifier.width(8.dp))
-        }
-        Text(
-            label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f),
-        )
-        if (selected) {
-            Icon(
-                Icons.Outlined.Check,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-                tint = MaterialTheme.colorScheme.primary,
-            )
-        }
-    }
-}

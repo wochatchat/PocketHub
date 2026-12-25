@@ -122,7 +122,6 @@ fun ExploreScreen(
     val tsPeriodId by vm.trendshiftPeriod.collectAsStateWithLifecycle()
     val tsLang by vm.trendshiftLanguage.collectAsStateWithLifecycle()
     val tsDate by vm.trendshiftDate.collectAsStateWithLifecycle()
-    val tsLanguages by vm.trendshiftLanguages.collectAsStateWithLifecycle()
 
     // Bring up trending data on first composition; later filter changes are driven
     // by the chips via vm.setTrendingFilters(...).
@@ -387,15 +386,11 @@ fun ExploreScreen(
                                 language = tsLang,
                                 onPickPeriod = { p -> vm.setTrendshiftPeriod(p.id, tsLang) },
                                 onPickDate = { k -> vm.setTrendshiftFilters(tsPeriodId, tsLang, k) },
-                                onOpenLanguages = {
-                                    vm.ensureTrendshiftLanguages()
-                                    showLangSheet = true
-                                },
+                                onOpenLanguages = { showLangSheet = true },
                             )
                             if (showLangSheet) {
                                 TrendshiftLanguageSheet(
                                     current = tsLang,
-                                    languages = tsLanguages,
                                     onPick = { lang ->
                                         showLangSheet = false
                                         vm.setTrendshiftFilters(tsPeriodId, lang, tsDate)
