@@ -712,17 +712,13 @@
     <string name="ts_rank_strips_subtitle">where the repository ranked each day it made the top 25</string>
     <string name="ts_rank_overall">Top 25 overall</string>
     <string name="ts_rank_in_language">Top 25 in %1$s</string>
-    <string name="ts_achievements_title">Achievements</string>
     <string name="ts_badge_github_first">#1 on GitHub Trending on %1$s</string>
-    <string name="ts_mentions_title">Social mentions</string>
     <string name="ts_mentions_subtitle">What the community is saying</string>
     <string name="ts_mentions_posts">%1$d post</string>
     <string name="ts_read_full_on">Read full on %1$s</string>
-    <string name="ts_also_like_title">You might also like</string>
     <string name="ts_also_like_subtitle">Repositories close to %1$s</string>
     <string name="ts_contributors">%1$d contributors</string>
     <string name="ts_likes">%1$d likes</string>
     <string name="ts_bookmarks">%1$d bookmarks</string>
-    <string name="ts_momentum_title">Momentum</string>
     <string name="ts_momentum_subtitle">How fast it is gaining traction</string>
 </resources>

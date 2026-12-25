@@ -682,10 +682,10 @@
     <string name="ts_language_all">全部语言</string>
     <string name="ts_language_title">语言</string>
     <string name="ts_language_search_hint">搜索语言</string>
-    <string name="ts_momentum_title">动量</string>
+    <string name="ts_momentum_title">增长势头</string>
     <string name="ts_achievements_title">成就</string>
-    <string name="ts_mentions_title">社交提及</string>
-    <string name="ts_also_like_title">你可能也喜欢</string>
+    <string name="ts_mentions_title">社区提及</string>
+    <string name="ts_also_like_title">猜你喜欢</string>
     <string name="ts_visit_github">访问 GitHub</string>
     <string name="ts_date_previous">上一个</string>
     <string name="ts_date_next">下一个</string>
@@ -710,17 +710,13 @@
     <string name="ts_rank_strips_subtitle">进入 Top 25 时每天的排名</string>
     <string name="ts_rank_overall">Top 25 总榜</string>
     <string name="ts_rank_in_language">Top 25 · %1$s</string>
-    <string name="ts_achievements_title">成就</string>
     <string name="ts_badge_github_first">%1$s 登顶 GitHub Trending 第一</string>
-    <string name="ts_mentions_title">社区提及</string>
     <string name="ts_mentions_subtitle">社区都在讨论什么</string>
     <string name="ts_mentions_posts">%1$d 条</string>
     <string name="ts_read_full_on">在 %1$s 上查看全文</string>
-    <string name="ts_also_like_title">猜你喜欢</string>
     <string name="ts_also_like_subtitle">与 %1$s 相近的仓库</string>
     <string name="ts_contributors">%1$d 位贡献者</string>
     <string name="ts_likes">%1$d 个赞</string>
     <string name="ts_bookmarks">%1$d 个收藏</string>
-    <string name="ts_momentum_title">增长势头</string>
     <string name="ts_momentum_subtitle">增长速度一览</string>
 </resources>
