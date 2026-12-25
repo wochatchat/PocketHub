@@ -160,4 +160,6 @@ data class FeedSourceConfig(
     val trendshiftPeriod: String = "daily",
     /** Trendshift language filter — blank means all languages. */
     val trendshiftLanguage: String = "",
+    /** Trendshift date window (see TrendshiftDateKey) — blank means "now". */
+    val trendshiftDate: String = "",
 )

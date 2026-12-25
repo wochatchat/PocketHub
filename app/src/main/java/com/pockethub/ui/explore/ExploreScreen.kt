@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,8 +28,6 @@ import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.RssFeed
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -52,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.pockethub.data.remote.feed.DiscoverItem
 import com.pockethub.data.remote.feed.FeedSourceOption
+import com.pockethub.data.remote.feed.TrendshiftPeriod
 import com.pockethub.ui.components.EmptyState
 import com.pockethub.ui.components.ErrorState
 import com.pockethub.ui.components.LoadingFooter
@@ -123,6 +121,7 @@ fun ExploreScreen(
     val pinnedRepos by vm.pinnedRepos.collectAsStateWithLifecycle()
     val tsPeriodId by vm.trendshiftPeriod.collectAsStateWithLifecycle()
     val tsLang by vm.trendshiftLanguage.collectAsStateWithLifecycle()
+    val tsDate by vm.trendshiftDate.collectAsStateWithLifecycle()
     val tsLanguages by vm.trendshiftLanguages.collectAsStateWithLifecycle()
 
     // Bring up trending data on first composition; later filter changes are driven
@@ -375,66 +374,36 @@ fun ExploreScreen(
                 }
 
                 ExploreSection.FEATURED -> {
-                    // Trendshift is the FEATURED default: period chips + a
-                    // language picker. Other sources (Hacker News, npm) keep
-                    // the plain list, no filter surface.
+                    // Trendshift is the FEATURED default: the site's tier tabs,
+                    // a period-aware date window stepper and a language
+                    // dropdown. Other sources (Hacker News, npm) keep the
+                    // plain list, no filter surface.
                     if (featuredSource == FeedSourceOption.TRENDSHIFT) {
-                        item {
-                            LazyRow(
-                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                items(TRENDSHIFT_PERIODS, key = { it.id }) { period ->
-                                    FilterChip(
-                                        selected = tsPeriodId == period.id,
-                                        onClick = { vm.setTrendshiftFilters(period.id, tsLang) },
-                                        label = { Text(trendshiftPeriodLabel(period), style = MaterialTheme.typography.labelMedium) },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        ),
-                                    )
-                                }
-                            }
-                        }
-                        item {
-                            var showLangPicker by remember { mutableStateOf(false) }
-                            LazyRow(
-                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                item {
-                                    FilterChip(
-                                        selected = tsLang.isNotBlank(),
-                                        onClick = { showLangPicker = true },
-                                        label = {
-                                            Text(
-                                                if (tsLang.isBlank()) stringResource(R.string.ts_language_all)
-                                                else tsLang,
-                                                style = MaterialTheme.typography.labelMedium,
-                                            )
-                                        },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                            selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        ),
-                                    )
-                                }
-                            }
-                            if (showLangPicker) {
-                                TrendshiftLanguagePicker(
+                        item(key = "ts_toolbar") {
+                            var showLangSheet by remember { mutableStateOf(false) }
+                            TrendshiftToolbar(
+                                period = TrendshiftPeriod.fromId(tsPeriodId),
+                                dateKey = tsDate,
+                                language = tsLang,
+                                onPickPeriod = { p -> vm.setTrendshiftPeriod(p.id, tsLang) },
+                                onPickDate = { k -> vm.setTrendshiftFilters(tsPeriodId, tsLang, k) },
+                                onOpenLanguages = {
+                                    vm.ensureTrendshiftLanguages()
+                                    showLangSheet = true
+                                },
+                            )
+                            if (showLangSheet) {
+                                TrendshiftLanguageSheet(
                                     current = tsLang,
                                     languages = tsLanguages,
                                     onPick = { lang ->
-                                        showLangPicker = false
-                                        val period = tsPeriodId
-                                        vm.setTrendshiftFilters(period, lang)
+                                        showLangSheet = false
+                                        vm.setTrendshiftFilters(tsPeriodId, lang, tsDate)
                                     },
-                                    onDismiss = { showLangPicker = false },
+                                    onDismiss = { showLangSheet = false },
                                 )
                             }
                         }
-                        item { Spacer(Modifier.height(4.dp)) }
                     }
                     repoItems(featured, isLoading, error, isRefreshing = isLoading, onRetry = { vm.load() }, onNavigateToRepo = onNavigateToRepo, onNavigateToUser = onNavigateToUser, onNavigateToTrendshiftRepo = onNavigateToTrendshiftRepo)
                 }
@@ -578,68 +547,4 @@ private fun androidx.compose.foundation.lazy.LazyListScope.repoItems(
     // indicator at the top is already visible — showing this too was the
     // "two spinners at once" bug.
     if (isLoading && repos.isNotEmpty() && !isRefreshing) { item { LoadingFooter() } }
-}
-
-/** Rank periods offered on the FEATURED tab's Trendshift source. */
-private val TRENDSHIFT_PERIODS = listOf(
-    com.pockethub.data.remote.feed.TrendshiftPeriod.DAILY,
-    com.pockethub.data.remote.feed.TrendshiftPeriod.WEEKLY,
-    com.pockethub.data.remote.feed.TrendshiftPeriod.MONTHLY,
-    com.pockethub.data.remote.feed.TrendshiftPeriod.YEARLY,
-)
-
-@Composable
-private fun trendshiftPeriodLabel(period: com.pockethub.data.remote.feed.TrendshiftPeriod): String = when (period) {
-    com.pockethub.data.remote.feed.TrendshiftPeriod.DAILY   -> stringResource(R.string.ts_period_daily)
-    com.pockethub.data.remote.feed.TrendshiftPeriod.WEEKLY  -> stringResource(R.string.ts_period_weekly)
-    com.pockethub.data.remote.feed.TrendshiftPeriod.MONTHLY -> stringResource(R.string.ts_period_monthly)
-    com.pockethub.data.remote.feed.TrendshiftPeriod.YEARLY  -> stringResource(R.string.ts_period_yearly)
-}
-
-/** Bottom sheet with a search box over Trendshift's full language list. */
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
-@Composable
-private fun TrendshiftLanguagePicker(
-    current: String,
-    languages: List<String>,
-    onPick: (String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var query by remember { mutableStateOf("") }
-    val filtered = remember(languages, query) {
-        if (query.isBlank()) languages
-        else languages.filter { it.contains(query, ignoreCase = true) }
-    }
-    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
-            Text(stringResource(R.string.ts_language_title), style = MaterialTheme.typography.titleSmall)
-            Spacer(Modifier.height(8.dp))
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                placeholder = { Text(stringResource(R.string.ts_language_search_hint)) },
-            )
-            Spacer(Modifier.height(8.dp))
-            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
-                item {
-                    Text(
-                        stringResource(R.string.ts_language_all),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (current.isBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.fillMaxWidth().clickable { onPick("") }.padding(vertical = 12.dp),
-                    )
-                }
-                items(filtered, key = { it }) { lang ->
-                    Text(
-                        lang,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (current == lang) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.fillMaxWidth().clickable { onPick(lang) }.padding(vertical = 12.dp),
-                    )
-                }
-            }
-        }
-    }
 }

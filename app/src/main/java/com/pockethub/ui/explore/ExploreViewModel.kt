@@ -10,6 +10,8 @@ import com.pockethub.data.remote.feed.FeedSourceOption
 import com.pockethub.data.remote.feed.FeedSourceRepository
 import com.pockethub.data.remote.feed.FeedSourceService
 import com.pockethub.data.remote.feed.FeedTab
+import com.pockethub.data.remote.feed.TrendshiftDates
+import com.pockethub.data.remote.feed.TrendshiftPeriod
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -110,6 +112,16 @@ class ExploreViewModel @Inject constructor(
         .map { it.trendshiftLanguage }
         .stateIn(viewModelScope, SharingStarted.Eagerly, "")
 
+    /** Persisted date window key for the current period; blank = "now". */
+    val trendshiftDate: StateFlow<String> = sourceRepo.configFlow(FeedTab.FEATURED)
+        .map { cfg ->
+            TrendshiftDates.sanitize(
+                TrendshiftPeriod.fromId(cfg.trendshiftPeriod),
+                cfg.trendshiftDate,
+            )
+        }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, "")
+
     /** Komi top charts filters — same pattern as the language/range chips. */
     val komiCategory: StateFlow<String> = sourceRepo.configFlow(FeedTab.TRENDING)
         .map { it.komiCategory }
@@ -144,12 +156,21 @@ class ExploreViewModel @Inject constructor(
         }
     }
 
-    /** Called by the Trendshift period / language controls on the Featured tab. */
-    fun setTrendshiftFilters(period: String, language: String) {
+    /**
+     * Called by the Trendshift period / date / language controls on the
+     * Featured tab. Switching period drops the old window key (a date means
+     * something else in another period) — see [setTrendshiftPeriod].
+     */
+    fun setTrendshiftFilters(period: String, language: String, dateKey: String = trendshiftDate.value) {
         viewModelScope.launch {
-            sourceRepo.setTrendshiftOptions(FeedTab.FEATURED, period, language)
+            sourceRepo.setTrendshiftOptions(FeedTab.FEATURED, period, language, dateKey)
             if (_section.value == ExploreSection.FEATURED) load()
         }
+    }
+
+    /** Switching tier resets the window to "now", same as the site's tier tabs. */
+    fun setTrendshiftPeriod(period: String, language: String) {
+        setTrendshiftFilters(period, language, "")
     }
 
     /** Standard load (cache-friendly, prefers hits). User-initiated refresh is [refresh]. */

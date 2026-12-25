@@ -52,11 +52,14 @@ data class TrendshiftMonthlyActivity(
     val merged_prs: Int = 0,
 )
 
-/** A day the repo made Trendshift's own top-25 list. */
+/** A day the repo made Trendshift's own top-25 list.
+ *  [language] is "" for the overall list and a language name for the
+ *  per-language list — the site renders those as two separate strips. */
 @Serializable
 data class TrendshiftPlacement(
     val date: String = "",
     val rank: Int = 0,
+    val language: String = "",
 )
 
 /** A day the repo appeared on GitHub Trending. */
@@ -71,8 +74,19 @@ data class TrendshiftGhTrending(
 data class TrendshiftAchievements(
     val count: Int = 0,
     val github_trending_first: String? = null,
-    val trendshift_lists: Int? = null,
-    val trendshift_badges: List<String> = emptyList(),
+    /** "daily", "daily, weekly and monthly", … — free text, not a count. */
+    val trendshift_lists: String? = null,
+    val trendshift_badges: List<TrendshiftBadge> = emptyList(),
+)
+
+/** One medal in `achievements.trendshift_badges`.
+ *  e.g. `{timeframe:"daily", language:"Dart", label:"#1 Dart Repository Of The Day"}` —
+ *  [language] is null for the overall list. */
+@Serializable
+data class TrendshiftBadge(
+    val timeframe: String = "",
+    val language: String? = null,
+    val label: String = "",
 )
 
 /** `social_mentions` on the detail payload and `GET /repositories/{id}/mentions`. */
@@ -84,11 +98,19 @@ data class TrendshiftMentionsPage(
 
 @Serializable
 data class TrendshiftMention(
+    val id: String = "",
     val platform: String = "",
     val title: String? = null,
+    /** The site sends `link`; some payloads (older contract) use `url`. */
+    val link: String? = null,
     val url: String? = null,
-    val score: Int = 0,
-)
+    val author_handle: String? = null,
+    val posted_at: String? = null,
+    val content: String? = null,
+) {
+    /** Tappable destination, whichever field the payload used. */
+    fun targetUrl(): String? = link?.takeIf { it.isNotBlank() } ?: url?.takeIf { it.isNotBlank() }
+}
 
 /**
  * One entry of `also_like`. [stars] and [forks] arrive pre-formatted

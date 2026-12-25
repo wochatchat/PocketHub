@@ -388,6 +388,9 @@ fun PocketHubApp(
                     com.pockethub.ui.trendshift.TrendshiftRepoScreen(
                         onBack = { navController.popBackStack() },
                         onNavigateToRepo = { o, r -> navController.navigate(Routes.repoDetail(o, r)) },
+                        onNavigateToTrendshiftRepo = { id ->
+                            navController.navigate(Routes.trendshiftRepo(id)) { launchSingleTop = true }
+                        },
                     )
                 }
 

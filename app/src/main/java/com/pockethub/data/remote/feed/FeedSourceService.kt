@@ -380,9 +380,13 @@ class FeedSourceService @Inject constructor(
             TrendshiftPeriod.MONTHLY -> "month"
             TrendshiftPeriod.YEARLY  -> "year"
         }
+        val dateKey = TrendshiftDates.sanitize(period, cfg.trendshiftDate)
         val url = buildString {
             append(base).append("recommendations/").append(period.path)
-            if (lang != null) append("?language=").append(java.net.URLEncoder.encode(lang, "UTF-8"))
+            val params = ArrayList<String>(2)
+            if (lang != null) params.add("language=" + java.net.URLEncoder.encode(lang, "UTF-8"))
+            if (dateKey.isNotBlank()) appendTrendshiftDateParams(period, dateKey, params)
+            if (params.isNotEmpty()) append("?").append(params.joinToString("&"))
         }
         return runCatching {
             val body = requestText(url, forceFresh) ?: return@runCatching emptyList<DiscoverItem>()

@@ -89,10 +89,22 @@ class FeedSourceRepository @Inject constructor(
         setConfig(tab, current.copy(komiCategory = category, komiPlatform = platform))
     }
 
-    /** Persist period + language for the Trendshift source. */
-    suspend fun setTrendshiftOptions(tab: FeedTab, period: String, language: String) {
+    /** Persist period + language + date window for the Trendshift source. */
+    suspend fun setTrendshiftOptions(
+        tab: FeedTab,
+        period: String,
+        language: String,
+        dateKey: String = "",
+    ) {
         val current = getConfig(tab)
-        setConfig(tab, current.copy(trendshiftPeriod = period, trendshiftLanguage = language))
+        setConfig(
+            tab,
+            current.copy(
+                trendshiftPeriod = period,
+                trendshiftLanguage = language,
+                trendshiftDate = dateKey,
+            ),
+        )
     }
 
     private fun readConfig(prefs: Preferences, tab: FeedTab): FeedSourceConfig {

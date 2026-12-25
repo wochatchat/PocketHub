@@ -48,12 +48,26 @@ class TrendshiftApi @Inject constructor(
         } catch (_: Exception) { null }
     }
 
-    suspend fun recommendations(period: TrendshiftPeriod, language: String?): List<TrendshiftRankItem>? {
-        val sb = StringBuilder().append("recommendations/").append(period.path)
-        if (!language.isNullOrBlank()) sb.append("?language=").append(java.net.URLEncoder.encode(language, "UTF-8"))
-        val body = get(sb.toString()) ?: return null
+    /**
+     * [dateKey] is the persisted window key (see [TrendshiftDateKey]); blank
+     * asks the server for the current window. The API shape differs per
+     * period: daily takes `date`, weekly `year`+`week`, monthly
+     * `year`+`month`, yearly `year`.
+     */
+    suspend fun recommendations(
+        period: TrendshiftPeriod,
+        language: String?,
+        dateKey: String = "",
+    ): List<TrendshiftRankItem>? {
+        val params = ArrayList<String>(2)
+        appendTrendshiftDateParams(period, dateKey, params)
+        if (!language.isNullOrBlank()) params.add("language=" + enc(language))
+        val q = if (params.isEmpty()) "" else "?" + params.joinToString("&")
+        val body = get("recommendations/" + period.path + q) ?: return null
         return runCatching { json.decodeFromString<List<TrendshiftRankItem>>(body) }.getOrNull()
     }
+
+    private fun enc(v: String): String = java.net.URLEncoder.encode(v, "UTF-8")
 
     suspend fun repository(id: Int): TrendshiftRepoDetail? {
         val body = get("repositories/$id") ?: return null

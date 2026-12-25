@@ -9,6 +9,8 @@ import javax.inject.Singleton
 data class TrendshiftFilters(
     val period: TrendshiftPeriod = TrendshiftPeriod.DAILY,
     val language: String = "",
+    /** Persisted window key, e.g. "2026-12-24" / "2026-W52" / "2026-12" / "2026"; blank = now. */
+    val dateKey: String = "",
 )
 
 /**
@@ -30,12 +32,14 @@ class TrendshiftRepository @Inject constructor(
         TrendshiftFilters(
             period = TrendshiftPeriod.fromId(cfg.trendshiftPeriod),
             language = cfg.trendshiftLanguage.trim(),
+            dateKey = TrendshiftDates.sanitize(
+                TrendshiftPeriod.fromId(cfg.trendshiftPeriod), cfg.trendshiftDate),
         )
     }
 
-    /** Persist period + language. Suspending so callers can await the write. */
-    suspend fun setFilters(period: TrendshiftPeriod, language: String) {
-        sources.setTrendshiftOptions(FeedTab.FEATURED, period.id, language)
+    /** Persist period + language + date window. Suspending so callers can await the write. */
+    suspend fun setFilters(period: TrendshiftPeriod, language: String, dateKey: String = "") {
+        sources.setTrendshiftOptions(FeedTab.FEATURED, period.id, language, dateKey)
     }
 
     private suspend fun resolveBase(): String {
@@ -44,9 +48,13 @@ class TrendshiftRepository @Inject constructor(
     }
 
     /** Recommendations list; null when the call fails. */
-    suspend fun recommendations(period: TrendshiftPeriod, language: String): List<TrendshiftRankItem>? {
+    suspend fun recommendations(
+        period: TrendshiftPeriod,
+        language: String,
+        dateKey: String = "",
+    ): List<TrendshiftRankItem>? {
         api.baseUrl = resolveBase()
-        return api.recommendations(period, language.takeIf { it.isNotBlank() })
+        return api.recommendations(period, language.takeIf { it.isNotBlank() }, dateKey)
     }
 
     suspend fun repository(id: Int): TrendshiftRepoDetail? {

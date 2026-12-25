@@ -114,8 +114,8 @@ class TrendshiftParsingTest {
                          "monthly_activities":[{"year":2026,"month":12,"stars":1526,"forks":0,"merged_prs":0}],
                          "trendshift_placements":[{"date":"2026-12-24T00:00:00Z","rank":1}]},
              "github_trending_history":[{"trending_language":"JavaScript","trend_date":"2026-12-24","rank":3}],
-             "achievements":{"count":1,"github_trending_first":"2026-12-24","trendshift_lists":1,"trendshift_badges":["Top 1"]},
-             "social_mentions":{"data":[{"platform":"x","title":"hello","url":"https://x.com/a","score":5}],"next_cursor":null},
+             "achievements":{"count":2,"github_trending_first":null,"trendshift_lists":"daily","trendshift_badges":[{"timeframe":"daily","language":"Dart","label":"#1 Dart Repository Of The Day"}]},
+             "social_mentions":{"data":[{"id":"2038851","platform":"x","title":"hello","link":"https://x.com/a","url":null,"author_handle":"someone","posted_at":"2026-12-19T10:00:00Z","content":"great repo"}],"next_cursor":null},
              "also_like":[{"repository_id":16700,"full_name":"amantus-ai/vibetunnel","language":"TypeScript","language_color":"#3178c6",
                            "description":"desc","stars":"4.7k","forks":"356","likes":0,"bookmarks":0}]}
         """.trimIndent()
