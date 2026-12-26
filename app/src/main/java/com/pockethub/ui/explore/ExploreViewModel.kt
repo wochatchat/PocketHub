@@ -55,7 +55,19 @@ class ExploreViewModel @Inject constructor(
     val error: StateFlow<String?> = _error
 
     private val _section = MutableStateFlow(ExploreSection.TRENDING)
-    val section: StateFlow<ExploreSection> = _section
+    val section: StateFlow<ExploreSection> = _section.asStateFlow()
+
+    /** Restores the last selected section once; [load] waits on it so the very
+     *  first fetch already targets the right feed instead of trending. */
+    private val sectionRestored = kotlinx.coroutines.CompletableDeferred<Unit>()
+    init {
+        viewModelScope.launch {
+            sourceRepo.exploreSection.first()
+                ?.let { runCatching { ExploreSection.valueOf(it) }.getOrNull() }
+                ?.let { _section.value = it }
+            sectionRestored.complete(Unit)
+        }
+    }
 
     private val _trending = MutableStateFlow<List<DiscoverItem>>(emptyList())
     val trending: StateFlow<List<DiscoverItem>> = _trending
@@ -137,6 +149,7 @@ class ExploreViewModel @Inject constructor(
     fun switchSection(section: ExploreSection) {
         if (_section.value == section) return
         _section.value = section
+        viewModelScope.launch { sourceRepo.setExploreSection(section.name) }
         load()
     }
 
@@ -178,6 +191,7 @@ class ExploreViewModel @Inject constructor(
         loadJob?.cancel()
         val requestId = ++loadRequestId
         loadJob = viewModelScope.launch {
+            sectionRestored.await()
             _isLoading.update { true }
             _error.update { null }
             try {

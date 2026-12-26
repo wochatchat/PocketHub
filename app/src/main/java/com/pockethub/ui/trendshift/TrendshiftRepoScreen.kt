@@ -20,6 +20,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Alignment
@@ -81,13 +82,19 @@ fun TrendshiftRepoScreen(
                 ErrorState(message = state.error ?: "", onRetry = { vm.load() })
             }
 
-            else -> LazyColumn(Modifier.fillMaxSize().padding(padding)) {
+            else -> {
+                // Argument swap on also_like reuse (launchSingleTop) keeps this
+                // composable alive; jump back to the top for the new repo.
+                val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+                LaunchedEffect(detail.id) { if (!listState.isScrollInProgress) listState.scrollToItem(0) }
+                LazyColumn(Modifier.fillMaxSize().padding(padding), state = listState) {
                 repoPage(
                     detail = detail,
                     onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } },
                     onNavigateToRepo = onNavigateToRepo,
                     onOpenAlsoLike = onNavigateToTrendshiftRepo,
                 )
+                }
             }
         }
     }

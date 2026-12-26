@@ -31,6 +31,15 @@ class FeedSourceRepository @Inject constructor(
         val TRENDING  = stringPreferencesKey("trending_config")
         val FEATURED  = stringPreferencesKey("featured_config")
         val FOLLOWING = stringPreferencesKey("following_config")
+        val EXPLORE_SECTION = stringPreferencesKey("explore_section")
+    }
+
+    /** Last selected Explore section (trending / featured / following), so the
+     *  segmented control survives process death and leaving the tab. */
+    val exploreSection: Flow<String?> = context.feedSourceDataStore.data.map { it[Keys.EXPLORE_SECTION] }
+
+    suspend fun setExploreSection(section: String) {
+        context.feedSourceDataStore.edit { it[Keys.EXPLORE_SECTION] = section }
     }
 
     /** Effective config (merging defaults when nothing persisted) for a tab. */
