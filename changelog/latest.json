@@ -1,49 +1,34 @@
 {
-  "version": "0.4.10",
+  "version": "0.4.16",
   "summary": {
-    "zh": "图片浏览器与关注功能大修：捏合缩放、全文档图片滑动浏览、组织账号识别、关注数据匿名回退与权限明确提示；构建产物下载后保持展开。",
-    "en": "Image viewer and follow overhaul: pinch zoom, swipe through every image in a document, organization badges, anonymous fallback for org-restricted follow data, explicit permission hints, and artifacts stay expanded after download."
+    "zh": "精选页数据源由 OSS Insight 换为 Trendshift；大量性能优化与 Markdown 渲染修复，列表滚动、文件浏览和详情页加载更流畅。",
+    "en": "Explore's featured feed now runs on Trendshift instead of OSS Insight; broad performance work and Markdown rendering fixes make scrolling, file browsing and detail pages noticeably faster and cleaner."
   },
   "items": [
     {
-      "type": "ui",
-      "zh": "图片浏览器：任意时刻支持双指捏合缩放（无需先双击），放大后拖到边缘可翻到上/下一张，图片平移有边界；双击与单击行为不变。",
-      "en": "Image viewer: pinch zoom now works from 1x (no double-tap needed), dragging past an edge while zoomed flips to the previous/next image, and panning is clamped to the image bounds."
+      "type": "feat",
+      "zh": "精选页数据源替换为 Trendshift：支持日/周/月/年周期与 16 种语言筛选，点击进入 Trendshift 仓库详情页（排名、星标趋势、贡献者、猜你喜欢）。",
+      "en": "Featured feed now uses Trendshift: daily/weekly/monthly/yearly periods, 16 language filters, and a Trendshift repo page with rank, star trend, contributors and 'you might also like'."
     },
     {
-      "type": "ui",
-      "zh": "图片浏览：issue、PR、评论、发布说明、文件查看里的所有图片自动组成图库，点开任意一张即可左右滑动浏览整篇文档的图片（此前仅 README 支持）。",
-      "en": "Image gallery: all images in issues, PRs, comments, release notes, and file views now form a swipeable gallery — previously only READMEs did."
+      "type": "feat",
+      "zh": "发现页「趋势 / 精选 / 关注」分段选中状态会被记住，重启 app 后保持上次选择。",
+      "en": "Explore remembers your last selected tab (Trending / Featured / Following) across app restarts."
     },
     {
-      "type": "feature",
-      "zh": "组织账号识别：个人主页显示组织徽章，组织页隐藏永远为空的关注中统计；关注者列表与关注操作对组织均有效。",
-      "en": "Organization accounts: a badge on the profile header, the permanently-empty following stat is hidden on org pages, and followers/follow work for orgs."
-    },
-    {
-      "type": "fix",
-      "zh": "关注数据修复：组织限制第三方应用时关注者/关注中列表改用匿名请求回退，不再误显示为空；关注状态检查同样回退。",
-      "en": "Follow data: when an organization restricts OAuth apps, the followers/following lists and the follow-state check now fall back to anonymous requests instead of reading as empty."
-    },
-    {
-      "type": "ui",
-      "zh": "权限提示：关注失败(404)区分凭证缺权限（提示重新登录）与组织限制（提示浏览器操作）；列表加载失败区分权限拒绝与网络问题并给出对应指引。",
-      "en": "Permission hints: follow 404s distinguish a token missing user:follow (re-login hint) from org restrictions (browser hint); list failures distinguish permission denial from network errors with matching guidance."
-    },
-    {
-      "type": "navigation",
-      "zh": "我的页面：关注者/关注中统计按钮改为本页底部弹窗（与个人主页弹窗同款），不再跳转页面。",
-      "en": "Profile tab: the followers/following stat buttons open the same bottom sheet as the user-detail page in place, instead of navigating away."
+      "type": "perf",
+      "zh": "性能优化：列表分页与滚动更稳定，issue / PR / 提交 / Actions / 个人主页等详情页加载与渲染更轻量，文件树索引化加载，Markdown 与源码渲染结果缓存，下载进度节流。",
+      "en": "Performance: hardened pagination and scrolling, lighter loading and rendering for issue / PR / commit / Actions / profile details, indexed file trees, cached Markdown and source rendering, throttled download progress."
     },
     {
       "type": "fix",
-      "zh": "构建产物：下载并解压完成后产物卡片自动展开并保持展开，收起仍可手动操作。",
-      "en": "Artifacts: the artifact card auto-expands and stays expanded once its files are downloaded and extracted; collapsing remains manual."
+      "zh": "Markdown/README 修复：保留文档结构、支持 HTML 链接/表格/SVG 主题配色、代码块与嵌套引用渲染正确、图片主题匹配、社会图标保持行内、翻译后结构不丢失。",
+      "en": "Markdown/README fixes: structure preserved, HTML links / tables / SVG theme palettes render correctly, code blocks and nested quotes are right, images match app theme, social icons stay inline, translation keeps structure."
     },
     {
       "type": "fix",
-      "zh": "文本选择与页签指示器修复：分页滑动时清除选区、浮动复制工具栏跟随位置、选区在翻页间保持。",
-      "en": "Selection and tab indicator fixes: selection clears when swiping pages, the floating copy toolbar tracks its anchor, and pager tabs interpolate continuously."
+      "zh": "其他修复：图片加载超时重试与预览手势统一、文件树离线缓存与改名仓库重定向、构建产物点击区域扩大、搜索框光标稳定。",
+      "en": "Other fixes: image timeout retry and unified preview gestures, offline file tree cache and renamed-repo redirects, larger artifact tap targets, stable search cursor."
     }
   ]
 }
