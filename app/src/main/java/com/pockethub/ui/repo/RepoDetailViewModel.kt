@@ -75,6 +75,10 @@ class RepoDetailViewModel @Inject constructor(
     internal val _issueStateFilter = MutableStateFlow(IssueStateFilter.OPEN)
     val issueStateFilter: StateFlow<IssueStateFilter> = _issueStateFilter
 
+    /** In-tab keyword filter for the Issues tab. Blank = browse the normal list. */
+    internal val _issueSearchQuery = MutableStateFlow("")
+    val issueSearchQuery: StateFlow<String> = _issueSearchQuery
+
     // PR tab keeps its OWN filter — it was sharing the issues filter before,
     // so switching tabs silently changed what the other tab would reload.
     internal val _prStateFilter = MutableStateFlow(PRStateFilter.OPEN)
@@ -138,6 +142,14 @@ class RepoDetailViewModel @Inject constructor(
             }
             loadPulls(owner, repo, force = true)
         } else loadIssues(owner, repo, force = true)
+    }
+
+    /** Issues-tab keyword filter. Runs a repo-scoped /search/issues instead of the browse list. */
+    fun setIssueSearchQuery(owner: String, repo: String, query: String) {
+        val q = query.trim()
+        if (_issueSearchQuery.value == q) return
+        _issueSearchQuery.value = q
+        if (currentTab.value == RepoTab.ISSUES) loadIssues(owner, repo, force = true)
     }
 
     fun setPrStateFilter(owner: String, repo: String, filter: PRStateFilter) {

@@ -92,7 +92,7 @@ private suspend fun RepoDetailViewModel.hydratePullCommentCounts(
 
 internal fun RepoDetailViewModel.loadIssues(owner: String, repo: String, state: String? = null, force: Boolean = false): Job? {
     val effectiveState = state ?: _issueStateFilter.value.apiValue
-    val loadKey = "$owner/$repo:$effectiveState"
+    val loadKey = "$owner/$repo:$effectiveState|${_issueSearchQuery.value}"
     if (!force && loadedIssueState == loadKey) {
         if (issueLoadJob?.isActive == true) return issueLoadJob
         if (issuePage > 0) return null
@@ -116,6 +116,7 @@ internal fun RepoDetailViewModel.loadIssues(owner: String, repo: String, state: 
         requestId = requestId,
         append = false,
         forceFresh = force,
+        searchQuery = _issueSearchQuery.value,
     )
     issueLoadJob = job
     return job
@@ -190,6 +191,7 @@ internal fun RepoDetailViewModel.loadMoreIssues(owner: String, repo: String) {
         page = page,
         requestId = issueRequestId,
         append = true,
+        searchQuery = _issueSearchQuery.value,
     )
     issueLoadJob = job
 }
@@ -295,15 +297,29 @@ internal fun RepoDetailViewModel.fetchIssuesPage(
     requestId: Int,
     append: Boolean,
     forceFresh: Boolean = false,
+    searchQuery: String = "",
 ): Job {
     return viewModelScope.launch {
         if (requestId != issueRequestId) return@launch
         if (append) _isLoadingMoreIssues.update { true } else _isLoadingIssues.update { true }
         try {
-            // forceFresh goes straight to the network (bypassing the 5-min TTL)
-            // so pull-to-refresh always re-fetches instead of serving the same
-            // cached blob — the "spinner spins but nothing changes" bug.
-            val all = cache.getIssues(owner, repo, state = state, page = page, forceFresh = forceFresh)
+            // A non-blank keyword switches this tab from the browse list to a
+            // repo-scoped search. Server-side because client-side filtering
+            // would only see the 30 rows loaded so far.
+            val all = if (searchQuery.isNotBlank()) {
+                api.searchIssues(
+                    query = buildIssueSearchQuery(owner, repo, state, searchQuery),
+                    sort = "updated",
+                    order = "desc",
+                    page = page,
+                    perPage = PR_PAGE_SIZE,
+                ).items
+            } else {
+                // forceFresh goes straight to the network (bypassing the 5-min TTL)
+                // so pull-to-refresh always re-fetches instead of serving the same
+                // cached blob — the "spinner spins but nothing changes" bug.
+                cache.getIssues(owner, repo, state = state, page = page, forceFresh = forceFresh)
+            }
             if (requestId != issueRequestId) return@launch
 
             // PRs used to be seeded here from the /issues response — that
@@ -332,4 +348,18 @@ internal fun RepoDetailViewModel.fetchIssuesPage(
             }
         }
     }
+}
+
+/**
+ * Build the /search/issues q string for the Issues-tab keyword filter.
+ * Scope is pinned to the repo and the active state chip; GitHub's default
+ * "best match" ordering is replaced by updated-desc in the caller.
+ */
+internal fun buildIssueSearchQuery(owner: String, repo: String, state: String, keyword: String): String {
+    val stateQualifier = when (state) {
+        "open" -> " state:open"
+        "closed" -> " state:closed"
+        else -> ""
+    }
+    return "repo:$owner/$repo$stateQualifier $keyword"
 }

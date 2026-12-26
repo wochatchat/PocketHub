@@ -13,6 +13,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -76,10 +77,15 @@ val COMMON_LANGUAGES: List<String> = listOf(
 class SearchViewModel @Inject constructor(
     private val issueReporter: com.pockethub.data.reporting.IssueReporter,
     private val api: GitHubApi,
+    private val historyRepository: com.pockethub.data.remote.HistoryRepository,
 ) : ViewModel() {
 
     var query = MutableStateFlow("")
     var currentTab = MutableStateFlow(SearchTab.REPOS)
+
+    /** Persisted search history, most-recent first. Shown when no search has run yet. */
+    val searchHistory: kotlinx.coroutines.flow.StateFlow<List<String>> =
+        historyRepository.searchHistory.stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** Repos tab sort + order — applied as `sort` & `order` query params. */
     var repoSort = MutableStateFlow(RepoSort.BEST_MATCH)
@@ -139,6 +145,7 @@ class SearchViewModel @Inject constructor(
     fun search() {
         val q = query.value.trim()
         if (q.isBlank()) return
+        viewModelScope.launch { historyRepository.recordSearch(q) }
         val tab = currentTab.value
         val repoSortSnapshot = repoSort.value
         val repoOrderSnapshot = sortOrder.value
@@ -421,5 +428,21 @@ class SearchViewModel @Inject constructor(
         val trimmed = rawQuery.trim()
         val composed = type.qualifier + state.qualifier
         return if (composed.isBlank()) trimmed else "$trimmed$composed"
+    }
+
+    // ── Search history ─────────────────────────────────────────────
+
+    fun removeSearchHistory(query: String) {
+        viewModelScope.launch { historyRepository.removeSearch(query) }
+    }
+
+    fun clearSearchHistory() {
+        viewModelScope.launch { historyRepository.clearSearchHistory() }
+    }
+
+    /** Re-run a past query from the history list. */
+    fun submitSearch(query: String) {
+        query.value = query
+        search()
     }
 }

@@ -440,6 +440,11 @@
     <string name="search_tab_issues">Issues</string>
     <string name="search_results_empty">No results for "%1$s"</string>
     <string name="search_initial_hint">Search repositories, users, code or issues</string>
+    <string name="search_history_title">Recent searches</string>
+    <string name="search_history_hint">Tap to search again · long-press to delete</string>
+    <string name="search_history_clear">Clear history</string>
+    <string name="issue_search_placeholder">Search issues in this repository…</string>
+    <string name="issue_search_empty">No issues match "%1$s"</string>
 
     <!-- Comments -->
     <string name="cd_comment_actions">Comment actions</string>

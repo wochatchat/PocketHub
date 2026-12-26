@@ -11,7 +11,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -94,6 +98,7 @@ fun SearchScreen(
     val isLoadingMore by vm.isLoadingMore.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
     val searchedQuery by vm.searchedQuery.collectAsStateWithLifecycle()
+    val history by vm.searchHistory.collectAsStateWithLifecycle()
 
     val listState = com.pockethub.ui.components.rememberRestorableListState(
         contentReady = repos.isNotEmpty() || users.isNotEmpty() || issues.isNotEmpty(),
@@ -182,10 +187,22 @@ fun SearchScreen(
                     ErrorState(message = error!!, onRetry = { vm.search() })
                 }
                 searchedQuery.isBlank() -> {
-                    EmptyState(
-                        icon = androidx.compose.material.icons.Icons.Outlined.Search,
-                        title = stringResource(R.string.search_initial_hint),
-                    )
+                    if (history.isEmpty()) {
+                        EmptyState(
+                            icon = androidx.compose.material.icons.Icons.Outlined.Search,
+                            title = stringResource(R.string.search_initial_hint),
+                        )
+                    } else {
+                        SearchHistoryList(
+                            history = history,
+                            onSelect = { q ->
+                                queryInput = TextFieldValue(q, selection = TextRange(q.length))
+                                vm.submitSearch(q)
+                            },
+                            onDelete = { q -> vm.removeSearchHistory(q) },
+                            onClear = { vm.clearSearchHistory() },
+                        )
+                    }
                 }
                 !hasResults -> {
                     EmptyState(
@@ -234,3 +251,72 @@ fun SearchScreen(
  * interactive "Custom…" filter — explicitly button-driven, not a search box.
  * The chosen language is appended to the query as the `language:` qualifier.
  */
+
+/**
+ * Recent queries shown in place of the idle hint. A tap re-runs the query;
+ * a long-press removes that one entry (no confirmation — matches the
+ * "long-press to delete" gesture the user asked for).
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun SearchHistoryList(
+    history: List<String>,
+    onSelect: (String) -> Unit,
+    onDelete: (String) -> Unit,
+    onClear: () -> Unit,
+) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 8.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    stringResource(R.string.search_history_title),
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Text(
+                    stringResource(R.string.search_history_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(
+                stringResource(R.string.search_history_clear),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .clickable(onClick = onClear)
+                    .padding(8.dp),
+            )
+        }
+        LazyColumn(Modifier.fillMaxSize()) {
+            items(history, key = { it }) { q ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .combinedClickable(
+                            onClick = { onSelect(q) },
+                            onLongClick = { onDelete(q) },
+                        )
+                        .padding(vertical = 12.dp),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        Icons.Outlined.Search,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    androidx.compose.foundation.layout.Spacer(Modifier.size(12.dp))
+                    Text(
+                        q,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}

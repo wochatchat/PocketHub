@@ -375,6 +375,11 @@
     <string name="search_tab_issues">议题</string>
     <string name="search_results_empty">没有找到“%1$s”相关的结果</string>
     <string name="search_initial_hint">搜索仓库、用户、代码或议题</string>
+    <string name="search_history_title">最近搜索</string>
+    <string name="search_history_hint">点击重新搜索 · 长按删除</string>
+    <string name="search_history_clear">清空历史记录</string>
+    <string name="issue_search_placeholder">搜索本仓库的议题…</string>
+    <string name="issue_search_empty">没有匹配“%1$s”的议题</string>
 
     <!-- 评论 -->
     <string name="cd_comment_actions">评论操作</string>

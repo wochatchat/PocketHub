@@ -150,6 +150,7 @@ fun RepoDetailScreen(
     val translateTarget by vm.translateTarget.collectAsState()
     val translateMessage by vm.translateMessage.collectAsState()
     val issueStateFilter by vm.issueStateFilter.collectAsState()
+    val issueSearchQuery by vm.issueSearchQuery.collectAsState()
     val prStateFilter by vm.prStateFilter.collectAsState()
     val isLoadingPulls by vm.isLoadingPulls.collectAsState()
     val isLoadingMorePulls by vm.isLoadingMorePulls.collectAsState()
@@ -562,6 +563,8 @@ fun RepoDetailScreen(
                     onLoadMore = { vm.loadMoreIssues(owner, repo) },
                     onClick = onNavigateToIssue,
                     onNavigateToUser = onNavigateToUser,
+                    searchQuery = issueSearchQuery,
+                    onSearchQueryChange = { q -> vm.setIssueSearchQuery(owner, repo, q) },
                 )
                 RepoTab.PRS -> PullsTab(
                     pulls,

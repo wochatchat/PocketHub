@@ -53,9 +53,41 @@ class HistoryRepository @Inject constructor(
         context.dataStore.edit { prefs -> prefs[key] = Json.encodeToString(emptyList<HistoryEntry>()) }
     }
 
+    // ── Search history ─────────────────────────────────────────────
+
+    private val searchKey = stringPreferencesKey("search_history")
+
+    /** Search queries the user submitted, most-recent first. */
+    val searchHistory: Flow<List<String>> = context.dataStore.data.map { prefs ->
+        prefs[searchKey]?.let { Json.decodeFromString(it) } ?: emptyList()
+    }
+
+    /** Persist a submitted query. Blank queries are ignored; a repeat moves to the top. */
+    suspend fun recordSearch(query: String) {
+        val q = query.trim()
+        if (q.isEmpty()) return
+        context.dataStore.edit { prefs ->
+            val current = prefs[searchKey]?.let { Json.decodeFromString<List<String>>(it) } ?: emptyList()
+            val updated = listOf(q) + current.filterNot { it.equals(q, ignoreCase = true) }
+            prefs[searchKey] = Json.encodeToString(updated.take(MAX_SEARCH_ENTRIES))
+        }
+    }
+
+    suspend fun removeSearch(query: String) {
+        context.dataStore.edit { prefs ->
+            val current = prefs[searchKey]?.let { Json.decodeFromString<List<String>>(it) } ?: emptyList()
+            prefs[searchKey] = Json.encodeToString(current.filterNot { it == query })
+        }
+    }
+
+    suspend fun clearSearchHistory() {
+        context.dataStore.edit { prefs -> prefs[searchKey] = Json.encodeToString(emptyList<String>()) }
+    }
+
     companion object {
         internal const val FILE_NAME = "pockethub_history"
         private const val MAX_ENTRIES = 50
+        private const val MAX_SEARCH_ENTRIES = 30
     }
 }
 

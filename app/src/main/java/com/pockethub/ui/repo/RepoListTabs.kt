@@ -75,6 +75,40 @@ internal fun IssueStateFilterChips(
     }
 }
 
+/** Compact in-tab keyword filter for the Issues tab. */
+@Composable
+private fun IssueSearchField(value: String, onValueChange: (String) -> Unit) {
+    androidx.compose.material3.OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+        placeholder = { Text(stringResource(R.string.issue_search_placeholder), style = MaterialTheme.typography.bodySmall) },
+        singleLine = true,
+        textStyle = MaterialTheme.typography.bodySmall,
+        leadingIcon = {
+            androidx.compose.material3.Icon(
+                androidx.compose.material.icons.Icons.Outlined.Search,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+        },
+        trailingIcon = {
+            if (value.isNotEmpty()) {
+                androidx.compose.material3.IconButton(onClick = { onValueChange("") }, modifier = Modifier.size(28.dp)) {
+                    androidx.compose.material3.Icon(
+                        androidx.compose.material.icons.Icons.Outlined.Close,
+                        contentDescription = stringResource(R.string.action_clear),
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+        },
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+    )
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun IssuesTab(
@@ -86,7 +120,21 @@ internal fun IssuesTab(
     onLoadMore: () -> Unit,
     onClick: (Int) -> Unit,
     onNavigateToUser: (String) -> Unit = {},
+    searchQuery: String = "",
+    onSearchQueryChange: (String) -> Unit = {},
 ) {
+    // Local editor state so typing stays responsive; the ViewModel request
+    // fires after a short debounce instead of on every keystroke.
+    var searchInput by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(searchQuery) }
+    androidx.compose.runtime.LaunchedEffect(searchInput) {
+        if (searchInput.trim() == searchQuery) return@LaunchedEffect
+        kotlinx.coroutines.delay(350)
+        onSearchQueryChange(searchInput.trim())
+    }
+    androidx.compose.runtime.LaunchedEffect(searchQuery) {
+        if (searchQuery != searchInput.trim()) searchInput = searchQuery
+    }
+
     val listState = com.pockethub.ui.components.rememberRestorableListState(contentReady = issues.isNotEmpty())
     val shouldLoadMore by remember {
         derivedStateOf {
@@ -99,6 +147,7 @@ internal fun IssuesTab(
     }
 
     Column(Modifier.fillMaxSize()) {
+        IssueSearchField(value = searchInput, onValueChange = { searchInput = it })
         IssueStateFilterChips(selected = stateFilter, onSelect = onSelectFilter)
 
         if (isLoading && issues.isEmpty()) {
@@ -107,12 +156,20 @@ internal fun IssuesTab(
         }
         if (issues.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                val emptyText = when (stateFilter) {
-                    IssueStateFilter.OPEN -> stringResource(R.string.no_open_issues)
-                    IssueStateFilter.CLOSED -> stringResource(R.string.no_closed_issues)
-                    IssueStateFilter.ALL -> stringResource(R.string.no_issues)
+                val activeQuery = searchQuery.trim()
+                if (activeQuery.isNotEmpty()) {
+                    Text(
+                        stringResource(R.string.issue_search_empty, activeQuery),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    val emptyText = when (stateFilter) {
+                        IssueStateFilter.OPEN -> stringResource(R.string.no_open_issues)
+                        IssueStateFilter.CLOSED -> stringResource(R.string.no_closed_issues)
+                        IssueStateFilter.ALL -> stringResource(R.string.no_issues)
+                    }
+                    Text(emptyText, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Text(emptyText, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             return@Column
         }
