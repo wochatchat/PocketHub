@@ -45,7 +45,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -67,13 +67,21 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.pockethub.R
 import com.pockethub.data.download.DownloadManager
 import com.pockethub.ui.download.DownloadViewModel
-import com.pockethub.util.humanBytes
 import com.pockethub.ui.theme.semanticColors
+import com.pockethub.util.humanBytes
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private val HIGHLIGHT_YELLOW = Color(0x66FFD54D)
 
@@ -87,8 +95,19 @@ private fun statusColor(status: String?, conclusion: String?): Color = when {
     else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
 }
 
-/** Flat LazyColumn entry: one header per section + one row per line of expanded sections. */
-private data class LogEntry(val sectionIdx: Int, val lineIdx: Int?)
+/** Only section offsets are indexed; expanded log lines stay in lazy item ranges. */
+private data class LogLayout(val sectionOffsets: List<Int>, val entryCount: Int) {
+    fun entryForLine(parsed: ParsedLog, expanded: Set<Int>, line: Int): Int? {
+        val sectionIndex = parsed.sections.indexOfFirst { line in it.startLine until it.endLine }
+        if (sectionIndex < 0) return null
+        val section = parsed.sections[sectionIndex]
+        if (section.number !in expanded) return null
+        return sectionOffsets[sectionIndex] + 1 + line - section.startLine
+    }
+}
+
+private class LogSearchInput(val lines: List<String>, val query: String)
+private data class LogSearchResult(val input: LogSearchInput, val matches: List<Int>)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -101,8 +120,9 @@ fun WorkflowLogScreen(
     vm: WorkflowLogViewModel = hiltViewModel(),
     downloadVm: DownloadViewModel = hiltViewModel(),
 ) {
-    val state by vm.state.collectAsState()
-    val expandedSteps by vm.expandedSteps.collectAsState()
+    val state by vm.state.collectAsStateWithLifecycle()
+    val expandedSteps by vm.expandedSteps.collectAsStateWithLifecycle()
+    val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -117,20 +137,18 @@ fun WorkflowLogScreen(
     val parsed = state.parsed
     val job = state.jobs.firstOrNull { it.id == state.jobId }
 
-    val (entries, lineToEntry) = remember(parsed, expandedSteps) {
-        val list = ArrayList<LogEntry>()
-        val map = HashMap<Int, Int>()
-        parsed?.sections?.forEachIndexed { si, sec ->
-            list.add(LogEntry(si, null))
-            if (sec.number in expandedSteps) {
-                for (l in sec.startLine until sec.endLine) {
-                    map[l] = list.size
-                    list.add(LogEntry(si, l))
-                }
-            }
+    val layout = remember(parsed?.sections, expandedSteps) {
+        val offsets = ArrayList<Int>()
+        var count = 0
+        parsed?.sections?.forEach { section ->
+            offsets.add(count)
+            count += 1
+            if (section.number in expandedSteps) count += section.endLine - section.startLine
         }
-        list to map
+        LogLayout(offsets, count)
     }
+
+    fun entryForLine(line: Int): Int? = parsed?.let { layout.entryForLine(it, expandedSteps, line) }
 
     // First load per job: failure auto-locates — expand the failed step and
     // jump to its first line (the single highest-value triage affordance).
@@ -142,19 +160,19 @@ fun WorkflowLogScreen(
             vm.setExpanded(expandedSteps + sec.number)
             pendingJumpLine = lineIdx
         } else {
-            lineToEntry[lineIdx]?.let { idx -> scope.launch { listState.scrollToItem(idx) } }
+            entryForLine(lineIdx)?.let { idx -> scope.launch { listState.scrollToItem(idx) } }
         }
     }
 
-    LaunchedEffect(lineToEntry) {
+    LaunchedEffect(layout, parsed) {
         pendingJumpLine?.let { line ->
-            lineToEntry[line]?.let { idx -> listState.scrollToItem(idx.coerceIn(0, (entries.size - 1).coerceAtLeast(0))) }
+            entryForLine(line)?.let { idx -> listState.scrollToItem(idx.coerceIn(0, (layout.entryCount - 1).coerceAtLeast(0))) }
             pendingJumpLine = null
             return@LaunchedEffect
         }
-        if (followBottom && entries.isNotEmpty()) {
+        if (followBottom && layout.entryCount > 0) {
             followBottom = false
-            listState.scrollToItem(entries.lastIndex)
+            listState.scrollToItem(layout.entryCount - 1)
         }
     }
 
@@ -170,21 +188,35 @@ fun WorkflowLogScreen(
 
     // Live tail: poll while the job is queued/in-progress; follow the bottom
     // only when the user is already reading the tail (never fight their scroll).
-    LaunchedEffect(job?.id, job?.status) {
+    LaunchedEffect(lifecycleOwner, job?.id, job?.status) {
         val j = job ?: return@LaunchedEffect
         if (j.status == "completed") return@LaunchedEffect
-        while (true) {
-            delay(5_000)
-            followBottom = !listState.canScrollForward
-            vm.refresh()
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                delay(5_000)
+                followBottom = !listState.canScrollForward
+                // A slow download must finish before the next polling interval.
+                vm.refresh().join()
+            }
         }
     }
 
     val displayLines = parsed?.lines ?: emptyList()
-    val matches = remember(displayLines, query) {
-        if (query.length < 2) emptyList()
-        else displayLines.withIndex().filter { it.value.contains(query, ignoreCase = true) }.map { it.index }
+    val searchInput = remember(parsed, query) { LogSearchInput(displayLines, query) }
+    val searchResult by produceState<LogSearchResult?>(null, searchInput) {
+        value = null
+        if (searchInput.query.length < 2) return@produceState
+        delay(150)
+        value = withContext(Dispatchers.Default) {
+            val found = ArrayList<Int>()
+            searchInput.lines.forEachIndexed { index, line ->
+                if (index % 256 == 0) currentCoroutineContext().ensureActive()
+                if (line.contains(searchInput.query, ignoreCase = true)) found.add(index)
+            }
+            LogSearchResult(searchInput, found)
+        }
     }
+    val matches = searchResult?.takeIf { it.input === searchInput }?.matches ?: emptyList()
 
     Scaffold(
         topBar = {
@@ -308,7 +340,7 @@ fun WorkflowLogScreen(
                                 val wasExpanded = sec.number in expandedSteps
                                 vm.toggleStep(sec.number)
                                 if (wasExpanded) {
-                                    lineToEntry[sec.startLine]?.let { idx -> scope.launch { listState.scrollToItem(idx) } }
+                                    entryForLine(sec.startLine)?.let { idx -> scope.launch { listState.scrollToItem(idx) } }
                                 } else {
                                     pendingJumpLine = sec.startLine
                                 }
@@ -411,20 +443,22 @@ fun WorkflowLogScreen(
                     state = listState,
                     modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface),
                 ) {
-                    entries.forEach { entry ->
-                        val sec = parsed.sections[entry.sectionIdx]
-                        if (entry.lineIdx == null) {
-                            item(key = "h-${entry.sectionIdx}") {
-                                SectionHeader(
-                                    sec = sec,
-                                    expanded = sec.number in expandedSteps,
-                                    lineCount = sec.endLine - sec.startLine,
-                                    onToggle = { vm.toggleStep(sec.number) },
-                                )
-                            }
-                        } else {
-                            val lineIdx = entry.lineIdx
-                            item(key = "l-$lineIdx", contentType = "logline") {
+                    parsed.sections.forEachIndexed { sectionIndex, sec ->
+                        item(key = "h-$sectionIndex", contentType = "section") {
+                            SectionHeader(
+                                sec = sec,
+                                expanded = sec.number in expandedSteps,
+                                lineCount = sec.endLine - sec.startLine,
+                                onToggle = { vm.toggleStep(sec.number) },
+                            )
+                        }
+                        if (sec.number in expandedSteps) {
+                            items(
+                                count = sec.endLine - sec.startLine,
+                                key = { "l-${sec.startLine + it}" },
+                                contentType = { "logline" },
+                            ) { offset ->
+                                val lineIdx = sec.startLine + offset
                                 LogLine(
                                     text = parsed.lines[lineIdx],
                                     query = query.takeIf { it.length >= 2 },

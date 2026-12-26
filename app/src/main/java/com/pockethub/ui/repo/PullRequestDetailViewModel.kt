@@ -1,7 +1,6 @@
 package com.pockethub.ui.repo
 
 import androidx.lifecycle.ViewModel
-import com.pockethub.util.userMessage
 import androidx.lifecycle.viewModelScope
 import com.pockethub.data.remote.AccountRepository
 import com.pockethub.data.remote.GitHubApi
@@ -10,6 +9,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -29,26 +31,29 @@ class PullRequestDetailViewModel @Inject constructor(
     internal val accounts: AccountRepository,
 ) : ViewModel() {
 
-    internal val _pr = MutableStateFlow<GitHubApi.PullRequest?>(null)
+    internal val reads = PullRequestDetailLoadState(viewModelScope, api) { action, error ->
+        issueReporter.reportError("PullRequestDetail", action, error)
+    }
+
+    internal val _pr = reads.pr
     val pr: StateFlow<GitHubApi.PullRequest?> = _pr
 
-    internal val _files = MutableStateFlow<List<GitHubApi.PullRequestFile>>(emptyList())
-    val files: StateFlow<List<GitHubApi.PullRequestFile>> = _files
-    internal val _filesError = MutableStateFlow<String?>(null)
-    val filesError: StateFlow<String?> = _filesError.asStateFlow()
+    val files = reads.files.asStateFlow()
+    val filesError = reads.filesError.asStateFlow()
+    val isLoadingFiles = reads.filesLoading.asStateFlow()
 
-    internal val _reviewComments = MutableStateFlow<List<GitHubApi.ReviewComment>>(emptyList())
-    val reviewComments: StateFlow<List<GitHubApi.ReviewComment>> = _reviewComments
-    internal val _reviewCommentsError = MutableStateFlow<String?>(null)
-    val reviewCommentsError: StateFlow<String?> = _reviewCommentsError.asStateFlow()
+    internal val _reviewComments = reads.reviewComments
+    val reviewComments = _reviewComments.asStateFlow()
+    val reviewCommentsError = reads.reviewCommentsError.asStateFlow()
+    val threadsError = reads.threadsError.asStateFlow()
 
     internal val _isSendingLineComment = MutableStateFlow(false)
     val isSendingLineComment: StateFlow<Boolean> = _isSendingLineComment.asStateFlow()
 
-    internal val _reviews = MutableStateFlow<List<GitHubApi.PullRequestReview>>(emptyList())
-    val reviews: StateFlow<List<GitHubApi.PullRequestReview>> = _reviews
-    internal val _reviewsError = MutableStateFlow<String?>(null)
-    val reviewsError: StateFlow<String?> = _reviewsError.asStateFlow()
+    internal val _reviews = reads.reviews
+    val reviews = _reviews.asStateFlow()
+    val reviewsError = reads.reviewsError.asStateFlow()
+    val isLoadingReviews = reads.reviewsLoading.asStateFlow()
 
     /**
      * PR review thread state, keyed by the comment id of the first / root comment of each thread.
@@ -58,7 +63,7 @@ class PullRequestDetailViewModel @Inject constructor(
      * This is an in-memory cache — never persisted. Refreshed on PR refresh or on
      * resolve mutation failure.
      */
-    internal val _threadState = MutableStateFlow<Map<Long, ThreadInfo>>(emptyMap())
+    internal val _threadState = reads.threads
     val threadState: StateFlow<Map<Long, ThreadInfo>> = _threadState
 
     /** Hit-map of comment ids currently mutating (edit / delete / resolve). */
@@ -69,22 +74,16 @@ class PullRequestDetailViewModel @Inject constructor(
     internal val _inlineCommentError = MutableStateFlow<String?>(null)
     val inlineCommentError: StateFlow<String?> = _inlineCommentError
 
-    internal val _comments = MutableStateFlow<List<GitHubApi.IssueComment>>(emptyList())
-    val comments: StateFlow<List<GitHubApi.IssueComment>> = _comments
-    internal val _commentsError = MutableStateFlow<String?>(null)
-    val commentsError: StateFlow<String?> = _commentsError.asStateFlow()
-
-    /** Timeline events for the PR (labeled / assigned / closed / merged / review_requested …). */
-    internal val _events = MutableStateFlow<List<GitHubApi.IssueEvent>>(emptyList())
-    val events: StateFlow<List<GitHubApi.IssueEvent>> = _events
-    internal val _eventsError = MutableStateFlow<String?>(null)
-    val eventsError: StateFlow<String?> = _eventsError.asStateFlow()
-
-    internal val _isLoading = MutableStateFlow(false)
-    val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
-
-    internal val _error = MutableStateFlow<String?>(null)
-    val error: StateFlow<String?> = _error
+    internal val _comments = reads.comments
+    val comments = _comments.asStateFlow()
+    val commentsError = reads.commentsError.asStateFlow()
+    val isLoadingComments = reads.commentsLoading.asStateFlow()
+    val hasMoreComments = reads.hasMoreComments.asStateFlow()
+    val events = reads.events.asStateFlow()
+    val eventsError = reads.eventsError.asStateFlow()
+    val isLoadingEvents = reads.eventsLoading.asStateFlow()
+    val isLoading = reads.loading.asStateFlow()
+    val error = reads.error.asStateFlow()
 
     internal val _isMerging = MutableStateFlow(false)
     val isMerging: StateFlow<Boolean> = _isMerging.asStateFlow()
@@ -131,181 +130,93 @@ class PullRequestDetailViewModel @Inject constructor(
     internal val _currentLogin = MutableStateFlow<String?>(null)
     val currentLogin: StateFlow<String?> = _currentLogin.asStateFlow()
 
-    internal var loadedOwner: String? = null
-    internal var loadedRepo: String? = null
-    internal var loadedNumber: Int? = null
+    internal val loadedOwner get() = reads.key?.owner
+    internal val loadedRepo get() = reads.key?.repo
+    internal val loadedNumber get() = reads.key?.number
+    internal val reactionJobs = mutableMapOf<Long, kotlinx.coroutines.Job>()
+    internal val loadedReactions = mutableSetOf<Long>()
+    internal val reactionPermits = kotlinx.coroutines.sync.Semaphore(4)
+    fun commentReactionState(commentId: Long) = kotlinx.coroutines.flow.combine(
+        _viewerReactions.map { it[commentId].orEmpty() }.distinctUntilChanged(),
+        _busyComments.map { commentId in it }.distinctUntilChanged(),
+    ) { reactions, busy -> reactions to busy }
 
     init {
         viewModelScope.launch { _currentLogin.value = accounts.getActiveLogin().takeIf { it.isNotBlank() } }
     }
 
-    fun loadPullRequest(owner: String, repo: String, number: Int) {
-        if (loadedNumber == number && _pr.value != null) return
-        loadedOwner = owner; loadedRepo = repo; loadedNumber = number
-        viewModelScope.launch {
-            _isLoading.update { true }
-            _error.update { null }
+    val readRevision = reads.revision.asStateFlow()
+
+    fun loadPullRequest(owner: String, repo: String, number: Int, force: Boolean = false) {
+        val previousKey = reads.key
+        val previous = reads.generation
+        reads.load(owner, repo, number, force)
+        if (previous != reads.generation) {
+            reactionJobs.values.toList().forEach { it.cancel() }
+            reactionJobs.clear()
+            loadedReactions.clear()
+            _viewerReactions.value = emptyMap()
+            if (previousKey != reads.key) {
+                _busyComments.value = emptySet()
+                _busyReviewComments.value = emptySet()
+                _commentError.value = null
+                _inlineCommentError.value = null
+            }
+        }
+    }
+
+    fun loadFiles() {
+        reads.loadFiles()
+        reads.loadReviewComments()
+        reads.loadThreads()
+    }
+    fun loadReviews() = reads.loadReviews()
+    fun loadComments() = reads.loadComments()
+    fun loadMoreComments() = reads.loadComments(more = true)
+    fun loadEvents() = reads.loadEvents()
+    fun retryFiles() = reads.loadFiles(force = true)
+    fun retryReviews() = reads.loadReviews(force = true)
+    fun retryReviewComments() {
+        reads.loadReviewComments(force = true)
+        reads.loadThreads(force = true)
+    }
+    fun retryComments() = reads.retryComments()
+    fun retryEvents() = reads.loadEvents(force = true)
+
+    val checkRuns = reads.checkRuns.asStateFlow()
+    val isLoadingCheckRuns = reads.checksLoading.asStateFlow()
+    fun refreshCheckRuns() = reads.loadChecks(force = true)
+
+    fun loadCommentReactions(commentId: Long) {
+        val key = reads.key ?: return
+        val login = _currentLogin.value?.takeIf { it.isNotBlank() } ?: return
+        val comment = _comments.value.firstOrNull { it.id == commentId } ?: return
+        if ((comment.reactions?.totalCount ?: 0) == 0 || commentId in loadedReactions || commentId in reactionJobs) return
+        val generation = reads.generation
+        val job = viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             try {
-                _pr.update { api.getPullRequest(owner, repo, number) }
+                reactionPermits.acquire()
+                try {
+                    val reactions = api.listIssueCommentReactions(key.owner, key.repo, commentId)
+                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                    if (generation == reads.generation && reads.key == key && _comments.value.any { it.id == commentId }) {
+                        val mine = reactions.filter { it.user?.login == login }.associate { it.content to it.id }
+                        _viewerReactions.update { it + (commentId to mine) }
+                        loadedReactions += commentId
+                    }
+                } finally {
+                    reactionPermits.release()
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
-                issueReporter.reportError("PullRequestDetail", "loadPullRequest", e)
-                _error.update { e.userMessage("Failed to load PR") }
+                if (generation == reads.generation) issueReporter.reportError("PullRequestDetail", "loadCommentReactions", e)
             } finally {
-                _isLoading.update { false }
-            }
-            // Load files, reviews, and comments in parallel (independent)
-            viewModelScope.launch {
-                _filesError.update { null }
-                try {
-                    _files.update { api.getPullRequestFiles(owner, repo, number) }
-                } catch (e: Exception) {
-                    issueReporter.reportError("PullRequestDetail", "loadFiles", e)
-                    if (e is kotlinx.coroutines.CancellationException) throw e
-                    _filesError.update { e.userMessage("Failed to load files") }
-                }
-            }
-            viewModelScope.launch {
-                _reviewsError.update { null }
-                try {
-                    _reviews.update { api.getPullRequestReviews(owner, repo, number) }
-                } catch (e: Exception) {
-                    issueReporter.reportError("PullRequestDetail", "loadReviews", e)
-                    if (e is kotlinx.coroutines.CancellationException) throw e
-                    _reviewsError.update { e.userMessage("Failed to load reviews") }
-                }
-            }
-            viewModelScope.launch {
-                _reviewCommentsError.update { null }
-                try {
-                    _reviewComments.update { api.listPullRequestReviewComments(owner, repo, number) }
-                } catch (e: Exception) {
-                    issueReporter.reportError("PullRequestDetail", "loadReviewComments", e)
-                    if (e is kotlinx.coroutines.CancellationException) throw e
-                    _reviewCommentsError.update { e.userMessage("Failed to load review comments") }
-                }
-            }
-            viewModelScope.launch {
-                runCatching { fetchThreadState(owner, repo, number) }
-            }
-            viewModelScope.launch {
-                _commentsError.update { null }
-                try {
-                    val resp = api.getIssueComments(owner, repo, number)
-                    _comments.update { resp.body().orEmpty() }
-                    hydrateReactions(owner, repo)
-                } catch (e: Exception) {
-                    issueReporter.reportError("PullRequestDetail", "loadComments", e)
-                    if (e is kotlinx.coroutines.CancellationException) throw e
-                    _commentsError.update { e.userMessage("Failed to load comments") }
-                }
-            }
-            viewModelScope.launch {
-                _eventsError.update { null }
-                try {
-                    val resp = api.getIssueEvents(owner, repo, number)
-                    _events.update { resp.body().orEmpty() }
-                } catch (e: Exception) {
-                    issueReporter.reportError("PullRequestDetail", "loadEvents", e)
-                    if (e is kotlinx.coroutines.CancellationException) throw e
-                    _eventsError.update { e.userMessage("Failed to load events") }
-                }
-            }
-            // Load CI checks for the PR head SHA so users see whether the PR is
-            // mergeable from a checks perspective (parallel with files/reviews).
-            viewModelScope.launch {
-                val sha = _pr.value?.head?.sha
-                if (!sha.isNullOrBlank()) {
-                    runCatching { api.listCheckRuns(owner, repo, sha) }.onSuccess { resp ->
-                        _checkRuns.update { resp.runs }
-                        _checkSummary.update { summarize(resp.runs) }
-                    }
-                }
+                if (reactionJobs[commentId] === kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]) reactionJobs.remove(commentId)
             }
         }
-    }
-
-    /**
-     * Retry a single section (files / reviews / reviewComments / comments)
-     * after a per-section load failure. Each retry clears the matching error
-     * before the attempt, so the UI banner flips back to its loading state.
-     */
-    fun retryFiles() = reloadSection("files")
-    fun retryReviews() = reloadSection("reviews")
-    fun retryReviewComments() = reloadSection("reviewComments")
-    fun retryComments() = reloadSection("comments")
-
-    internal fun reloadSection(section: String) {
-        val owner = loadedOwner ?: return
-        val repo = loadedRepo ?: return
-        val number = loadedNumber ?: return
-        viewModelScope.launch {
-            when (section) {
-                "files" -> {
-                    _filesError.update { null }
-                    try { _files.update { api.getPullRequestFiles(owner, repo, number) } }
-                    catch (e: Exception) {
-                        if (e is kotlinx.coroutines.CancellationException) throw e
-                        _filesError.update { e.userMessage("Failed to load files") }
-                    }
-                }
-                "reviews" -> {
-                    _reviewsError.update { null }
-                    try { _reviews.update { api.getPullRequestReviews(owner, repo, number) } }
-                    catch (e: Exception) {
-                        if (e is kotlinx.coroutines.CancellationException) throw e
-                        _reviewsError.update { e.userMessage("Failed to load reviews") }
-                    }
-                }
-                "reviewComments" -> {
-                    _reviewCommentsError.update { null }
-                    try { _reviewComments.update { api.listPullRequestReviewComments(owner, repo, number) } }
-                    catch (e: Exception) {
-                        if (e is kotlinx.coroutines.CancellationException) throw e
-                        _reviewCommentsError.update { e.userMessage("Failed to load review comments") }
-                    }
-                }
-                "comments" -> {
-                    _commentsError.update { null }
-                    try {
-                        val resp = api.getIssueComments(owner, repo, number)
-                        _comments.update { resp.body().orEmpty() }
-                        hydrateReactions(owner, repo)
-                    } catch (e: Exception) {
-                        issueReporter.reportError("PullRequestDetail", "reloadSection", e)
-                        if (e is kotlinx.coroutines.CancellationException) throw e
-                        _commentsError.update { e.userMessage("Failed to load comments") }
-                    }
-                }
-            }
-        }
-    }
-
-    internal val _checkRuns = MutableStateFlow<List<GitHubApi.CheckRun>>(emptyList())
-    val checkRuns: StateFlow<List<GitHubApi.CheckRun>> = _checkRuns
-
-    /** Aggregated PR checks status — a single line shown above the files section. */
-    internal val _checkSummary = MutableStateFlow<CheckSummary>(CheckSummary.NONE)
-    val checkSummary: StateFlow<CheckSummary> = _checkSummary
-
-    /** Manually re-fetch check runs. Used when the user pulls to refresh CI status.
-     *  Exposes a loading flag so the refresh button can show inline feedback. */
-    internal val _isLoadingCheckRuns = MutableStateFlow(false)
-    val isLoadingCheckRuns: StateFlow<Boolean> = _isLoadingCheckRuns.asStateFlow()
-
-    fun refreshCheckRuns(owner: String, repo: String) {
-        val sha = _pr.value?.head?.sha ?: return
-        if (_isLoadingCheckRuns.value) return
-        viewModelScope.launch {
-            _isLoadingCheckRuns.value = true
-            try {
-                runCatching { api.listCheckRuns(owner, repo, sha) }.onSuccess { resp ->
-                    _checkRuns.update { resp.runs }
-                    _checkSummary.update { summarize(resp.runs) }
-                }
-            } finally {
-                _isLoadingCheckRuns.value = false
-            }
-        }
+        reactionJobs[commentId] = job
+        job.start()
     }
 
     /** Computes the headline status from a list of check runs. */
@@ -334,13 +245,7 @@ class PullRequestDetailViewModel @Inject constructor(
     fun clearReviewResult() { _reviewResult.update { null } }
     fun clearCommentError() { _commentError.update { null } }
 
-    fun retry(owner: String, repo: String, number: Int) {
-        loadedNumber = null
-        loadPullRequest(owner, repo, number)
-    }
-
-
-
+    fun retry(owner: String, repo: String, number: Int) = loadPullRequest(owner, repo, number, force = true)
 }
 
 /** Meta state for one review thread, used by R3 resolve/unresolve. */

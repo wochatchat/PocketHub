@@ -43,12 +43,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,6 +64,12 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.pockethub.R
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import com.pockethub.data.download.DownloadManager
 import com.pockethub.ui.download.DownloadViewModel
 import com.pockethub.ui.markdown.CodeHighlighter
@@ -85,7 +92,30 @@ fun CodeTab(
     onNavigateToDownloads: (String) -> Unit = {},
     vm: CodeBrowserViewModel = hiltViewModel(),
 ) {
-    val state by vm.state.collectAsState()
+    val state by vm.state.collectAsStateWithLifecycle()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val directoryListState = com.pockethub.ui.components.rememberRestorableListState(
+        contentReady = state.entries.isNotEmpty(),
+    )
+    LaunchedEffect(vm, lifecycle, owner, repo, state.ref, state.currentPath, state.entries, state.isLoading, state.viewingFile) {
+        if (state.owner != owner || state.repo != repo || state.isLoading || state.viewingFile != null || state.entries.isEmpty()) {
+            vm.pauseVisibleCommits()
+            return@LaunchedEffect
+        }
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            try {
+                snapshotFlow {
+                    directoryListState.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? String }
+                }
+                    .distinctUntilChanged()
+                    .collectLatest { paths ->
+                        vm.showVisibleCommits(owner, repo, state.ref, state.currentPath, paths)
+                    }
+            } finally {
+                vm.pauseVisibleCommits()
+            }
+        }
+    }
     var showFullViewer by rememberSaveable { mutableStateOf(false) }
     // How the full viewer was last opened: double-tap wants the file tree
     // hidden on entry, the toolbar fullscreen button keeps it visible.
@@ -188,10 +218,10 @@ fun CodeTab(
             }
 
             else -> LazyColumn(
-                state = com.pockethub.ui.components.rememberRestorableListState(contentReady = state.entries.isNotEmpty()),
+                state = directoryListState,
                 modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
             ) {
-                items(state.entries, key = { it.path + it.sha + it.type }) { entry ->
+                items(state.entries, key = { it.path }) { entry ->
                     ContentRow(
                         entry = entry,
                         lastCommit = state.lastCommits[entry.path],
@@ -202,7 +232,10 @@ fun CodeTab(
                 }
                 if (state.entries.isEmpty()) {
                     item { Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-                        Text(stringResource(R.string.directory_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            stringResource(if (state.repositoryEmpty) R.string.repository_empty else R.string.directory_empty),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     } }
                 }
             }
@@ -477,21 +510,6 @@ private fun FileViewerContent(
 }
 
 /**
- * Files larger than this render without highlighting to keep the UI responsive.
- */
-private const val HIGHLIGHT_MAX_CHARS = 200_000
-
-/** Everything the code body needs, prepared OFF the main thread — splitting,
- *  gutter numbering and regex tokenizing of a large file all cost seconds on
- *  the UI thread and ANR the app (hit hardest by the offline zip viewer,
- *  whose files are not capped by the Contents API's 1MB limit). */
-private class PreparedCode(
-    val lineCount: Int,
-    val gutterText: String,
-    val highlighted: androidx.compose.ui.text.AnnotatedString,
-)
-
-/**
  * Code view with line numbers, syntax highlighting and horizontal scrolling.
  * Line numbers scroll vertically with the code but stay pinned at the start
  * of each line.
@@ -565,15 +583,11 @@ internal fun SyntaxHighlightedCode(
         )
     }
     // Heavy prep runs on a worker thread; composition only renders the result.
-    val prepared by androidx.compose.runtime.produceState<PreparedCode?>(null, code, fileName, palette) {
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-            val truncated = code.take(HIGHLIGHT_MAX_CHARS)
-            val lines = truncated.split("\n")
-            PreparedCode(
-                lineCount = lines.size,
-                gutterText = (1..lines.size).joinToString("\n"),
-                highlighted = CodeHighlighter.highlight(truncated, fileName, palette),
-            )
+    val prepared by androidx.compose.runtime.key(code, fileName, palette) {
+        androidx.compose.runtime.produceState<PreparedCode?>(null) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                sharedCodePreparation.prepare(code, fileName, palette)
+            }
         }
     }
     if (prepared == null) {

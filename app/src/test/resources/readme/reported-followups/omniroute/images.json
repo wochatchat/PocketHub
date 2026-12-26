@@ -1,0 +1,114 @@
+[
+  {
+    "src": "./docs/diagrams/auto-router-strategies.svg",
+    "url": "https://raw.githubusercontent.com/cheaper-inference/OmniRoute/68b36bec98bfa031d391f89472a7f9b1d0182e0d/docs/diagrams/auto-router-strategies.svg",
+    "file": "omniroute/auto-router-strategies.svg",
+    "bytes": 62026,
+    "sha256": "9f2ee07f7b743a6d65e7b79daa7f4f795f6d8fac998bbad655adb84ed0ddef54"
+  },
+  {
+    "src": "./docs/diagrams/cli-terminal.svg",
+    "url": "https://raw.githubusercontent.com/cheaper-inference/OmniRoute/68b36bec98bfa031d391f89472a7f9b1d0182e0d/docs/diagrams/cli-terminal.svg",
+    "file": "omniroute/cli-terminal.svg",
+    "bytes": 27996,
+    "sha256": "762e81a7786cd9c0d2cf03515de3a234d923de3ace2695ad32f0023eeda6f210"
+  },
+  {
+    "src": "./docs/diagrams/comparison-table.svg",
+    "url": "https://raw.githubusercontent.com/cheaper-inference/OmniRoute/68b36bec98bfa031d391f89472a7f9b1d0182e0d/docs/diagrams/comparison-table.svg",
+    "file": "omniroute/comparison-table.svg",
+    "bytes": 61522,
+    "sha256": "c74757e53ceaee644fb5621e0601e545161f0139c17b2294a3b9bddcf184c528"
+  },
+  {
+    "src": "./docs/diagrams/compression-pipeline.svg",
+    "url": "https://raw.githubusercontent.com/cheaper-inference/OmniRoute/68b36bec98bfa031d391f89472a7f9b1d0182e0d/docs/diagrams/compression-pipeline.svg",
+    "file": "omniroute/compression-pipeline.svg",
+    "bytes": 51319,
+    "sha256": "84a951eae19ebace5e87c50f8356604369f0a9fb25e0d9dbbd74969269db3169"
+  },
+  {
+    "src": "./docs/diagrams/free-tier-budget.svg",
+    "url": "https://raw.githubusercontent.com/cheaper-inference/OmniRoute/68b36bec98bfa031d391f89472a7f9b1d0182e0d/docs/diagrams/free-tier-budget.svg",
+    "file": "omniroute/free-tier-budget.svg",
+    "bytes": 75640,
+    "sha256": "2af39db17be704fc6c50a829abaf3c3bc94a2ef5ee9d9ed1c789c53612635c15"
+  },
+  {
+    "src": "./docs/diagrams/privacy-local.svg",
+    "url": "https://raw.githubusercontent.com/cheaper-inference/OmniRoute/68b36bec98bfa031d391f89472a7f9b1d0182e0d/docs/diagrams/privacy-local.svg",
+    "file": "omniroute/privacy-local.svg",
+    "bytes": 67371,
+    "sha256": "6035b5af7b83eb4f30a48e7346bb21d75cc43ef01922f3213900524544ec12c7"
+  },
+  {
+    "src": "./docs/diagrams/promise-pillars.svg",
+    "url": "https://raw.githubusercontent.com/cheaper-inference/OmniRoute/68b36bec98bfa031d391f89472a7f9b1d0182e0d/docs/diagrams/promise-pillars.svg",
+    "file": "omniroute/promise-pillars.svg",
+    "bytes": 65865,
+    "sha256": "fd41d4727c35a3e0a83be3db3aa27979bbbd3796b096caf5c90e3cf9b89b02d5"
+  },
+  {
+    "src": "./docs/diagrams/provider-numbers.svg",
+    "url": "https://raw.githubusercontent.com/cheaper-inference/OmniRoute/68b36bec98bfa031d391f89472a7f9b1d0182e0d/docs/diagrams/provider-numbers.svg",
+    "file": "omniroute/provider-numbers.svg",
+    "bytes": 57741,
+    "sha256": "903d0293656a3c079f3da3ae649b9589c82dcdc8e4bba883451e7712bf8ae06d"
+  },
+  {
+    "src": "./docs/diagrams/quick-start-steps.svg",
+    "url": "https://raw.githubusercontent.com/cheaper-inference/OmniRoute/68b36bec98bfa031d391f89472a7f9b1d0182e0d/docs/diagrams/quick-start-steps.svg",
+    "file": "omniroute/quick-start-steps.svg",
+    "bytes": 50026,
+    "sha256": "ee86d62a5c0f471357db768950f786c34357739bc2297b66f8e1ce891ff51c35"
+  },
+  {
+    "src": "./docs/diagrams/readme-hero.svg",
+    "url": "https://raw.githubusercontent.com/cheaper-inference/OmniRoute/68b36bec98bfa031d391f89472a7f9b1d0182e0d/docs/diagrams/readme-hero.svg",
+    "file": "omniroute/readme-hero.svg",
+    "bytes": 43992,
+    "sha256": "429a574c0f42ee163426e3085875d6465acd6ebc96e926a60489a20ab0af9a4e"
+  },
+  {
+    "src": "./docs/diagrams/readme-lts-rail.svg",
+    "url": "https://raw.githubusercontent.com/cheaper-inference/OmniRoute/68b36bec98bfa031d391f89472a7f9b1d0182e0d/docs/diagrams/readme-lts-rail.svg",
+    "file": "omniroute/readme-lts-rail.svg",
+    "bytes": 40905,
+    "sha256": "f8ef541d035ad6288e92c932a8d7cc2ac4026883d3dd401499e43b18594f35c0"
+  },
+  {
+    "src": "./docs/diagrams/resilience-layers.svg",
+    "url": "https://raw.githubusercontent.com/cheaper-inference/OmniRoute/68b36bec98bfa031d391f89472a7f9b1d0182e0d/docs/diagrams/resilience-layers.svg",
+    "file": "omniroute/resilience-layers.svg",
+    "bytes": 83253,
+    "sha256": "f419b645d5a11bc94e5e1db52aad35a05276cfb0700b179bc428ffcfd8a97cff"
+  },
+  {
+    "src": "./docs/diagrams/strategies-grid.svg",
+    "url": "https://raw.githubusercontent.com/cheaper-inference/OmniRoute/68b36bec98bfa031d391f89472a7f9b1d0182e0d/docs/diagrams/strategies-grid.svg",
+    "file": "omniroute/strategies-grid.svg",
+    "bytes": 96070,
+    "sha256": "a98f87199d2048778eb7e6f6e2fffc378f9e4dc64d393e44c1a9f8275aa680a1"
+  },
+  {
+    "src": "./docs/diagrams/tier-cascade.svg",
+    "url": "https://raw.githubusercontent.com/cheaper-inference/OmniRoute/68b36bec98bfa031d391f89472a7f9b1d0182e0d/docs/diagrams/tier-cascade.svg",
+    "file": "omniroute/tier-cascade.svg",
+    "bytes": 52923,
+    "sha256": "885cbdb107092b9cc1fdac3358d50b99accd890ab95ca613a153103a51905b9f"
+  },
+  {
+    "src": "./docs/diagrams/why-pain-fix.svg",
+    "url": "https://raw.githubusercontent.com/cheaper-inference/OmniRoute/68b36bec98bfa031d391f89472a7f9b1d0182e0d/docs/diagrams/why-pain-fix.svg",
+    "file": "omniroute/why-pain-fix.svg",
+    "bytes": 66061,
+    "sha256": "0d248c8e117de25f6e86d90cd2db6a59bdcb1880a970a3816859064ce77e10b3"
+  },
+  {
+    "src": "./docs/diagrams/works-zero-config.svg",
+    "url": "https://raw.githubusercontent.com/cheaper-inference/OmniRoute/68b36bec98bfa031d391f89472a7f9b1d0182e0d/docs/diagrams/works-zero-config.svg",
+    "file": "omniroute/works-zero-config.svg",
+    "bytes": 49297,
+    "sha256": "4b6df6c2c0e266c7a4074ac075bd99cb60dcfee08960ad42e2440118b9689061"
+  }
+]

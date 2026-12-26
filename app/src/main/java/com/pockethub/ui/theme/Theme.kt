@@ -220,8 +220,8 @@ private fun resolveStyle(styleOverride: AppStyle?, mode: ThemeMode, systemDark: 
  */
 private val FORCE_DARK_STYLE = AppStyle.LinearDark
 
-/** Color used for the status / navigation bars. Default dark — matches Linear dark theme. */
-private val LocalSystemBarsDark = compositionLocalOf { true }
+/** Resolved app appearance, including explicit overrides and the follow-system setting. */
+val LocalDarkTheme = compositionLocalOf { true }
 
 // ── Semantic status colors ───────────────────────────────────────────────────
 
@@ -305,7 +305,7 @@ fun PocketHubTheme(
         }
     }
     CompositionLocalProvider(
-        LocalSystemBarsDark provides def.isDark,
+        LocalDarkTheme provides def.isDark,
         LocalSemanticColors provides semanticForDark(def.isDark),
         LocalStyleTokens provides def.tokens,
         LocalAppStyle provides style,

@@ -127,9 +127,10 @@ fun ActivityCard(
             if (issueNumber != null && (event.type == "IssueCommentEvent" || event.type == "IssuesEvent")) {
                 { onNavigateToIssue?.invoke(owner, repo, issueNumber) }
             } else null
+        val forkTarget = event.payload?.forkee?.fullName?.takeIf { it.isNotBlank() }
         val forkAction: (() -> Unit)? =
-            if (event.type == "ForkEvent" && !event.payload?.forkee?.fullName.isNullOrBlank()) {
-                { onNavigateToRepo(event.payload!!.forkee!!.fullName!!) }
+            if (event.type == "ForkEvent" && forkTarget != null) {
+                { onNavigateToRepo(forkTarget) }
             } else null
         val repoAction: (() -> Unit)? =
             if (repoName.isNotEmpty()) { { onNavigateToRepo(repoName) } } else null

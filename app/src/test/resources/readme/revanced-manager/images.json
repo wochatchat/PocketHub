@@ -1,0 +1,93 @@
+[
+  {
+    "src": "assets/revanced-headline/revanced-headline-vertical-dark.svg",
+    "url": "https://raw.githubusercontent.com/ReVanced/revanced-manager/2a88257b71d35c9f141907ffea67c87e51bbb0db/assets/revanced-headline/revanced-headline-vertical-dark.svg",
+    "file": "headline-dark.svg",
+    "bytes": 11159,
+    "sha256": "21e5c67e2325825bfa792c6a4980aece283bae7d08ffdd2e47f59100203c6776"
+  },
+  {
+    "src": "assets/revanced-headline/revanced-headline-vertical-light.svg",
+    "url": "https://raw.githubusercontent.com/ReVanced/revanced-manager/2a88257b71d35c9f141907ffea67c87e51bbb0db/assets/revanced-headline/revanced-headline-vertical-light.svg",
+    "file": "headline-light.svg",
+    "bytes": 11079,
+    "sha256": "941380fde3ea049f37d623a388d8ce2d3521dff68a54b709691d11d01daf53ad"
+  },
+  {
+    "src": "assets/revanced-logo/revanced-logo.svg",
+    "url": "https://raw.githubusercontent.com/ReVanced/revanced-manager/2a88257b71d35c9f141907ffea67c87e51bbb0db/assets/revanced-logo/revanced-logo.svg",
+    "file": "logo.svg",
+    "bytes": 2843,
+    "sha256": "f2f75dfb6acb4b97c8fb529b4baa434266af3f39b29780feac08dd6a359684c1"
+  },
+  {
+    "src": "https://i.ibb.co/dMMmCrW/Git-Hub-Mark.png",
+    "url": "https://i.ibb.co/dMMmCrW/Git-Hub-Mark.png",
+    "file": "remote-03.png",
+    "bytes": 2330,
+    "sha256": "cd853a21a44d3c6a91c6ecaae68e90830f73c6089204c6f9f922e59c1eebe834"
+  },
+  {
+    "src": "https://i.ibb.co/9wV3HGF/Git-Hub-Mark-Light.png",
+    "url": "https://i.ibb.co/9wV3HGF/Git-Hub-Mark-Light.png",
+    "file": "remote-04.png",
+    "bytes": 2625,
+    "sha256": "22ed95ff774cee8427c86b60288af4077b3b26424c758bec95a34aa8b7a88937"
+  },
+  {
+    "src": "https://user-images.githubusercontent.com/13122796/178032563-d4e084b7-244e-4358-af50-26bde6dd4996.png",
+    "url": "https://user-images.githubusercontent.com/13122796/178032563-d4e084b7-244e-4358-af50-26bde6dd4996.png",
+    "file": "remote-05.png",
+    "bytes": 2125,
+    "sha256": "6bd458cdcf9a3478fc9fd5de4fd88b1602fce2deb498b165263da1362feb25ae"
+  },
+  {
+    "src": "https://user-images.githubusercontent.com/13122796/178032351-9d9d5619-8ef7-470a-9eec-2744ece54553.png",
+    "url": "https://user-images.githubusercontent.com/13122796/178032351-9d9d5619-8ef7-470a-9eec-2744ece54553.png",
+    "file": "remote-06.png",
+    "bytes": 2718,
+    "sha256": "75ce67140cc07acf3f9660b4e8f5f59bd87abb0630d48576becb61cc841ce69e"
+  },
+  {
+    "src": "https://user-images.githubusercontent.com/13122796/178032213-faf25ab8-0bc3-4a94-a730-b524c96df124.png",
+    "url": "https://user-images.githubusercontent.com/13122796/178032213-faf25ab8-0bc3-4a94-a730-b524c96df124.png",
+    "file": "remote-07.png",
+    "bytes": 2411,
+    "sha256": "adcdfd435fa164a616cd95d44c4b864da24aa991185d6251d5bd34663c79477b"
+  },
+  {
+    "src": "https://user-images.githubusercontent.com/93124920/270180600-7c1b38bf-889b-4d68-bd5e-b9d86f91421a.png",
+    "url": "https://user-images.githubusercontent.com/93124920/270180600-7c1b38bf-889b-4d68-bd5e-b9d86f91421a.png",
+    "file": "remote-08.png",
+    "bytes": 22505,
+    "sha256": "5e87d9dba868609320cbd052be84042127925b41d6ba292f26740567f746dce2"
+  },
+  {
+    "src": "https://user-images.githubusercontent.com/93124920/270108715-d80743fa-b330-4809-b1e6-79fbdc60d09c.png",
+    "url": "https://user-images.githubusercontent.com/93124920/270108715-d80743fa-b330-4809-b1e6-79fbdc60d09c.png",
+    "file": "remote-09.png",
+    "bytes": 7712,
+    "sha256": "dc65e68dc75904f35f9c69e2d93b8a7bf68513cd3fb532f68c5a92ba08d490c0"
+  },
+  {
+    "src": "https://user-images.githubusercontent.com/13122796/178032714-c51c7492-0666-44ac-99c2-f003a695ab50.png",
+    "url": "https://user-images.githubusercontent.com/13122796/178032714-c51c7492-0666-44ac-99c2-f003a695ab50.png",
+    "file": "remote-10.png",
+    "bytes": 51200,
+    "sha256": "0bb98a34eb099adc2dea94402c59a8ef53a43a27d74acf964b6b37b6d33f6475"
+  },
+  {
+    "src": "https://img.shields.io/github/actions/workflow/status/ReVanced/revanced-manager/release.yml",
+    "url": "https://img.shields.io/github/actions/workflow/status/ReVanced/revanced-manager/release.yml",
+    "file": "remote-11.svg",
+    "bytes": 1285,
+    "sha256": "fa13f7c3cac1295784ccd11d9e3bb2fdd2cd01bd7b3d48003b4aa78cc50c8782"
+  },
+  {
+    "src": "https://img.shields.io/badge/License-GPL%20v3-yellow.svg",
+    "url": "https://img.shields.io/badge/License-GPL%20v3-yellow.svg",
+    "file": "remote-12.svg",
+    "bytes": 1293,
+    "sha256": "f23f342552e3b11a41cdca5567e392430da6b4d5596a588f4643e5d39964cd4e"
+  }
+]

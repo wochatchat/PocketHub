@@ -37,8 +37,11 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -46,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.pockethub.data.remote.feed.DiscoverItem
 import com.pockethub.data.remote.feed.FeedSourceOption
+import com.pockethub.data.remote.feed.TrendshiftPeriod
 import com.pockethub.ui.components.EmptyState
 import com.pockethub.ui.components.ErrorState
 import com.pockethub.ui.components.LoadingFooter
@@ -91,6 +95,7 @@ fun ExploreScreen(
     onNavigateToRepo: (String, String) -> Unit,
     onNavigateToUser: (String) -> Unit = {},
     onNavigateToFeedSources: () -> Unit = {},
+    onNavigateToTrendshiftRepo: (Int) -> Unit = {},
     /**
      * Incremented by the host (HomeScreen) when the user double-taps the
      * Explore bottom-nav tab. We react with a LaunchedEffect to force-fetch
@@ -99,21 +104,24 @@ fun ExploreScreen(
     refreshTrigger: Int = 0,
     vm: ExploreViewModel = hiltViewModel(),
 ) {
-    val section by vm.section.collectAsState()
-    val isLoading by vm.isLoading.collectAsState()
-    val error by vm.error.collectAsState()
-    val trending by vm.trending.collectAsState()
-    val featured by vm.featured.collectAsState()
-    val feed by vm.feed.collectAsState()
-    val feedAvailable by vm.feedAvailable.collectAsState()
-    val selectedLang by vm.trendingLang.collectAsState()
-    val selectedRange by vm.trendingRange.collectAsState()
-    val komiCategory by vm.komiCategory.collectAsState()
-    val komiPlatform by vm.komiPlatform.collectAsState()
-    val trendingSource by vm.trendingSourceOption.collectAsState()
-    val featuredSource by vm.featuredSourceOption.collectAsState()
-    val followingSource by vm.followingSourceOption.collectAsState()
-    val pinnedRepos by vm.pinnedRepos.collectAsState()
+    val section by vm.section.collectAsStateWithLifecycle()
+    val isLoading by vm.isLoading.collectAsStateWithLifecycle()
+    val error by vm.error.collectAsStateWithLifecycle()
+    val trending by vm.trending.collectAsStateWithLifecycle()
+    val featured by vm.featured.collectAsStateWithLifecycle()
+    val feed by vm.feed.collectAsStateWithLifecycle()
+    val feedAvailable by vm.feedAvailable.collectAsStateWithLifecycle()
+    val selectedLang by vm.trendingLang.collectAsStateWithLifecycle()
+    val selectedRange by vm.trendingRange.collectAsStateWithLifecycle()
+    val komiCategory by vm.komiCategory.collectAsStateWithLifecycle()
+    val komiPlatform by vm.komiPlatform.collectAsStateWithLifecycle()
+    val trendingSource by vm.trendingSourceOption.collectAsStateWithLifecycle()
+    val featuredSource by vm.featuredSourceOption.collectAsStateWithLifecycle()
+    val followingSource by vm.followingSourceOption.collectAsStateWithLifecycle()
+    val pinnedRepos by vm.pinnedRepos.collectAsStateWithLifecycle()
+    val tsPeriodId by vm.trendshiftPeriod.collectAsStateWithLifecycle()
+    val tsLang by vm.trendshiftLanguage.collectAsStateWithLifecycle()
+    val tsDate by vm.trendshiftDate.collectAsStateWithLifecycle()
 
     // Bring up trending data on first composition; later filter changes are driven
     // by the chips via vm.setTrendingFilters(...).
@@ -365,7 +373,34 @@ fun ExploreScreen(
                 }
 
                 ExploreSection.FEATURED -> {
-                    repoItems(featured, isLoading, error, isRefreshing = isLoading, onRetry = { vm.load() }, onNavigateToRepo = onNavigateToRepo, onNavigateToUser = onNavigateToUser)
+                    // Trendshift is the FEATURED default: the site's tier tabs,
+                    // a period-aware date window stepper and a language
+                    // dropdown. Other sources (Hacker News, npm) keep the
+                    // plain list, no filter surface.
+                    if (featuredSource == FeedSourceOption.TRENDSHIFT) {
+                        item(key = "ts_toolbar") {
+                            var showLangSheet by remember { mutableStateOf(false) }
+                            TrendshiftToolbar(
+                                period = TrendshiftPeriod.fromId(tsPeriodId),
+                                dateKey = tsDate,
+                                language = tsLang,
+                                onPickPeriod = { p -> vm.setTrendshiftPeriod(p.id, tsLang) },
+                                onPickDate = { k -> vm.setTrendshiftFilters(tsPeriodId, tsLang, k) },
+                                onOpenLanguages = { showLangSheet = true },
+                            )
+                            if (showLangSheet) {
+                                TrendshiftLanguageSheet(
+                                    current = tsLang,
+                                    onPick = { lang ->
+                                        showLangSheet = false
+                                        vm.setTrendshiftFilters(tsPeriodId, lang, tsDate)
+                                    },
+                                    onDismiss = { showLangSheet = false },
+                                )
+                            }
+                        }
+                    }
+                    repoItems(featured, isLoading, error, isRefreshing = isLoading, onRetry = { vm.load() }, onNavigateToRepo = onNavigateToRepo, onNavigateToUser = onNavigateToUser, onNavigateToTrendshiftRepo = onNavigateToTrendshiftRepo)
                 }
 
                 ExploreSection.FOLLOWING -> {
@@ -453,7 +488,7 @@ fun ExploreScreen(
 private fun sourceDisplayName(source: FeedSourceOption): String = when (source) {
     FeedSourceOption.GITHUB_SEARCH         -> stringResource(R.string.source_name_github_search)
     FeedSourceOption.GITHUB_TRENDING_API   -> stringResource(R.string.source_name_github_trending_api)
-    FeedSourceOption.OSS_INSIGHT          -> stringResource(R.string.source_name_oss_insight)
+    FeedSourceOption.TRENDSHIFT            -> stringResource(R.string.source_name_trendshift)
     FeedSourceOption.HACKER_NEWS_SHOWHN   -> stringResource(R.string.source_name_hn_showhn)
     FeedSourceOption.NPM_REGISTRY          -> stringResource(R.string.source_name_npm_registry)
     FeedSourceOption.LOBSTERS              -> stringResource(R.string.source_name_lobsters)
@@ -474,6 +509,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.repoItems(
     onRetry: () -> Unit,
     onNavigateToRepo: (String, String) -> Unit,
     onNavigateToUser: (String) -> Unit = {},
+    onNavigateToTrendshiftRepo: (Int) -> Unit = {},
 ) {
     when {
         isLoading && repos.isEmpty() -> item {
@@ -489,7 +525,12 @@ private fun androidx.compose.foundation.lazy.LazyListScope.repoItems(
             items(repos, key = { it.id }) { item ->
                 DiscoverItemCard(
                     item = item,
-                    onClick = { onNavigateToRepo(item.owner, item.repo) },
+                    onClick = {
+                        // Trendshift rows carry the Trendshift repository id;
+                        // open page A instead of the GitHub repo directly.
+                        val tsId = item.trendshiftId
+                        if (tsId != null) onNavigateToTrendshiftRepo(tsId) else onNavigateToRepo(item.owner, item.repo)
+                    },
                     onNavigateToUser = onNavigateToUser,
                     modifier = Modifier.animateItem(),
                 )

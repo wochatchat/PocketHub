@@ -30,6 +30,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.navigation.navDeepLink
 import com.pockethub.ui.auth.LoginScreen
+import com.pockethub.ui.notifications.NotificationsViewModel
 import com.pockethub.ui.repo.RepoDetailScreen
 import com.pockethub.ui.repos.ReposTab
 import com.pockethub.ui.settings.SettingsScreen
@@ -65,6 +66,7 @@ object Routes {
     const val OFFLINE_CODE = "offline_code?url={url}&name={name}"
     const val IMAGE_PREVIEW = "image_preview?url={url}&gallery={gallery}&index={index}"
     const val FILE_VIEWER = "repo/{owner}/{repo}/file?path={path}&ref={ref}"
+    const val TRENDSHIFT_REPO = "trendshift/repo/{repoId}"
 
     fun downloads(tab: String = "active") = "downloads?tab=$tab"
     fun offlineCode(url: String, name: String) =
@@ -80,6 +82,7 @@ object Routes {
     fun fileViewer(owner: String, repo: String, path: String, ref: String? = null) =
         "repo/$owner/$repo/file?path=" + java.net.URLEncoder.encode(path, "UTF-8") +
             (ref?.let { "&ref=" + java.net.URLEncoder.encode(it, "UTF-8") } ?: "")
+    fun trendshiftRepo(repoId: Int) = "trendshift/repo/$repoId"
     fun createIssue(owner: String, repo: String) = "create_issue/$owner/$repo"
     fun issueDetail(owner: String, repo: String, number: Int) = "repo/$owner/$repo/issues/$number"
     fun prDetail(owner: String, repo: String, number: Int) = "repo/$owner/$repo/pulls/$number"
@@ -272,6 +275,7 @@ fun PocketHubApp(
                         onNavigateToSearch = { q -> navController.navigate(Routes.search(q)) },
                         onNavigateToSettings = { navController.navigate(Routes.SETTINGS) },
                         onNavigateToFeedSources = { navController.navigate(Routes.FEED_SOURCES) },
+                        onNavigateToTrendshiftRepo = { id -> navController.navigate(Routes.trendshiftRepo(id)) },
                         onNavigateToRepo = { owner, repo -> navController.navigate(Routes.repoDetail(owner, repo)) },
                         onNavigateToIssue = { owner, repo, number -> navController.navigate(Routes.issueDetail(owner, repo, number)) },
                         onNavigateToPR = { owner, repo, number -> navController.navigate(Routes.prDetail(owner, repo, number)) },
@@ -309,8 +313,14 @@ fun PocketHubApp(
                     Routes.NOTIFICATIONS,
                     deepLinks = listOf(navDeepLink { uriPattern = Routes.DEEP_LINK_NOTIFICATIONS }),
                 ) {
+                    // Keep the badge and notification actions on the HOME shell
+                    // in sync with the full notification screen. The home entry
+                    // exists for both normal navigation and signed-in deep links.
+                    val homeEntry = remember(navController) { navController.getBackStackEntry(Routes.HOME) }
+                    val notificationsVm: NotificationsViewModel = hiltViewModel(homeEntry)
                     com.pockethub.ui.notifications.NotificationsScreen(
                         modifier = Modifier.fillMaxSize(),
+                        vm = notificationsVm,
                         onNavigateToRepo = { owner, repo -> navController.navigate(Routes.repoDetail(owner, repo)) },
                         onNavigateToIssue = { o, r, n -> navController.navigate(Routes.issueDetail(o, r, n)) },
                         onNavigateToPR = { o, r, n -> navController.navigate(Routes.prDetail(o, r, n)) },
@@ -368,6 +378,16 @@ fun PocketHubApp(
                 composable(Routes.FEED_SOURCES) {
                     com.pockethub.ui.settings.FeedSourcesScreen(
                         onBack = { navController.popBackStack() },
+                    )
+                }
+
+                composable(
+                    Routes.TRENDSHIFT_REPO,
+                    arguments = listOf(navArgument("repoId") { type = NavType.IntType }),
+                ) {
+                    com.pockethub.ui.trendshift.TrendshiftRepoScreen(
+                        onBack = { navController.popBackStack() },
+                        onNavigateToRepo = { o, r -> navController.navigate(Routes.repoDetail(o, r)) },
                     )
                 }
 

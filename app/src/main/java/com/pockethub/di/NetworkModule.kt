@@ -92,8 +92,12 @@ object NetworkModule {
         dns: okhttp3.Dns,
     ): OkHttpClient {
         val builder = OkHttpClient.Builder()
+            // Redirects stay manual: workflow logs rely on a 302 to a signed
+            // blob URL. Same-origin GET/HEAD 301/302/307/308 (e.g. a renamed
+            // repository) are followed by ApiRedirectInterceptor below.
             .followRedirects(false)
             .followSslRedirects(false)
+            .addInterceptor(ApiRedirectInterceptor())
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
             .writeTimeout(15, TimeUnit.SECONDS)
@@ -137,8 +141,11 @@ object NetworkModule {
     @javax.inject.Named("publicOkHttp")
     fun providePublicOkHttpClient(dns: okhttp3.Dns): OkHttpClient =
         OkHttpClient.Builder()
-            .followRedirects(false)
-            .followSslRedirects(false)
+            // Raw GitHub content and release assets commonly respond with a
+            // redirect. This client has no auth interceptor, so following it
+            // is safe and avoids a second manual request in file viewers.
+            .followRedirects(true)
+            .followSslRedirects(true)
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
             .writeTimeout(15, TimeUnit.SECONDS)
@@ -168,7 +175,11 @@ object NetworkModule {
     // process death) → network. Crossfade smooths cache-miss loads.
     @Provides
     @Singleton
-    fun provideImageLoader(@ApplicationContext context: Context): ImageLoader = ImageLoader.Builder(context)
+    fun provideImageLoader(
+        @ApplicationContext context: Context,
+        @javax.inject.Named("publicOkHttp") publicClient: OkHttpClient,
+    ): ImageLoader = ImageLoader.Builder(context)
+        .okHttpClient(imageHttpClient(publicClient))
         .components {
             add(SvgDecoder.Factory())
             add(GifDecoder.Factory())

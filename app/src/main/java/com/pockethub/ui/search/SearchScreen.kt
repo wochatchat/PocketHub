@@ -30,11 +30,15 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -67,25 +71,29 @@ fun SearchScreen(
     // Auto-focus the search field when the screen opens
     val focusRequester = remember { FocusRequester() }
 
-    // Seed the query from the route argument on first composition.
+    // Own editor state here so selection and IME composition survive updates;
+    // only the text is forwarded to the ViewModel for search requests.
+    var queryInput by rememberSaveable(stateSaver = TextFieldValue.Saver) {
+        val text = vm.query.value.ifBlank { initialQuery }
+        mutableStateOf(TextFieldValue(text, selection = TextRange(text.length)))
+    }
     LaunchedEffect(Unit) {
-        if (initialQuery.isNotBlank() && vm.query.value.isBlank()) {
-            vm.query.value = initialQuery
+        // Seed route text or a saved editor into a newly created ViewModel.
+        if (queryInput.text.isNotBlank() && vm.query.value.isBlank()) {
+            vm.query.value = queryInput.text
             vm.search()
         }
-        // Request focus for the search TextField
         focusRequester.requestFocus()
     }
-    val query by vm.query.collectAsState()
-    val tab by vm.currentTab.collectAsState()
-    val repos by vm.repos.collectAsState()
-    val users by vm.users.collectAsState()
-    val code by vm.code.collectAsState()
-    val issues by vm.issues.collectAsState()
-    val isLoading by vm.isLoading.collectAsState()
-    val isLoadingMore by vm.isLoadingMore.collectAsState()
-    val error by vm.error.collectAsState()
-    val searchedQuery by vm.searchedQuery.collectAsState()
+    val tab by vm.currentTab.collectAsStateWithLifecycle()
+    val repos by vm.repos.collectAsStateWithLifecycle()
+    val users by vm.users.collectAsStateWithLifecycle()
+    val code by vm.code.collectAsStateWithLifecycle()
+    val issues by vm.issues.collectAsStateWithLifecycle()
+    val isLoading by vm.isLoading.collectAsStateWithLifecycle()
+    val isLoadingMore by vm.isLoadingMore.collectAsStateWithLifecycle()
+    val error by vm.error.collectAsStateWithLifecycle()
+    val searchedQuery by vm.searchedQuery.collectAsStateWithLifecycle()
 
     val listState = com.pockethub.ui.components.rememberRestorableListState(
         contentReady = repos.isNotEmpty() || users.isNotEmpty() || issues.isNotEmpty(),
@@ -106,8 +114,11 @@ fun SearchScreen(
         TopAppBar(
             title = {
                 TextField(
-                    value = query,
-                    onValueChange = { vm.query.value = it },
+                    value = queryInput,
+                    onValueChange = {
+                        queryInput = it
+                        vm.query.value = it.text
+                    },
                     placeholder = { Text(stringResource(R.string.search_placeholder)) },
                     modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
                     singleLine = true,

@@ -61,9 +61,10 @@ import com.pockethub.ui.theme.semanticColors
 @Composable
 internal fun CommentInput(
     isSending: Boolean,
+    draftKey: String,
     onSend: (String) -> Unit,
 ) {
-    var text by remember { mutableStateOf("") }
+    var text by rememberSaveable(draftKey) { mutableStateOf("") }
     Row(
         Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -255,7 +256,7 @@ internal fun FileDiffItem(
                 patch = file.patch,
                 filename = file.filename,
                 commitId = commitId,
-                reviewComments = reviewComments.filter { it.path == file.filename },
+                reviewComments = reviewComments,
                 isSendingComment = isSendingLineComment,
                 onPostLineComment = onPostLineComment,
                 onReply = onReply,

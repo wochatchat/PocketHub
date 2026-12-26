@@ -8,6 +8,7 @@ import com.pockethub.data.model.Repository
 import com.pockethub.data.model.User
 import com.pockethub.data.remote.GitHubApi
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -132,25 +133,43 @@ class SearchViewModel @Inject constructor(
     private val pages = mutableMapOf<SearchTab, Int>()
     private val totalCounts = mutableMapOf<SearchTab, Int>()
     private var searchJob: Job? = null
+    private var loadMoreJob: Job? = null
+    private var searchRequestId = 0
 
     fun search() {
         val q = query.value.trim()
         if (q.isBlank()) return
         val tab = currentTab.value
+        val repoSortSnapshot = repoSort.value
+        val repoOrderSnapshot = sortOrder.value
+        val repoLanguageSnapshot = repoLanguage.value
+        val userSortSnapshot = userSort.value
+        val userOrderSnapshot = userOrder.value
+        val codeLanguageSnapshot = codeLanguage.value
+        val codeExtensionSnapshot = codeExtension.value
+        val issueSortSnapshot = issueSort.value
+        val issueOrderSnapshot = issueOrder.value
+        val issueTypeSnapshot = issueType.value
+        val issueStateSnapshot = issueState.value
         searchJob?.cancel()
+        loadMoreJob?.cancel()
+        searchJob = null
+        loadMoreJob = null
+        val requestId = ++searchRequestId
+        _isLoadingMore.value = false
         searchJob = viewModelScope.launch {
             _isLoading.update { true }
             _error.update { null }
             try {
                 when (tab) {
                     SearchTab.REPOS -> {
-                        val composedQuery = composeRepoQuery(q, repoLanguage.value)
                         val r = api.searchRepositories(
-                            query = composedQuery,
+                            query = composeRepoQuery(q, repoLanguageSnapshot),
                             page = 1,
-                            sort = repoSort.value.apiValue,
-                            order = if (repoSort.value.apiValue == null) null else sortOrder.value.apiValue,
+                            sort = repoSortSnapshot.apiValue,
+                            order = if (repoSortSnapshot.apiValue == null) null else repoOrderSnapshot.apiValue,
                         )
+                        if (requestId != searchRequestId) return@launch
                         _repos.update { r.items }
                         totalCounts[tab] = r.total_count
                     }
@@ -158,62 +177,88 @@ class SearchViewModel @Inject constructor(
                         val r = api.searchUsers(
                             query = q,
                             page = 1,
-                            sort = userSort.value.apiValue,
-                            order = if (userSort.value.apiValue == null) null else userOrder.value.apiValue,
+                            sort = userSortSnapshot.apiValue,
+                            order = if (userSortSnapshot.apiValue == null) null else userOrderSnapshot.apiValue,
                         )
+                        if (requestId != searchRequestId) return@launch
                         _users.update { r.items }
                         totalCounts[tab] = r.total_count
                     }
                     SearchTab.CODE -> {
-                        val composedQuery = composeCodeQuery(q, codeLanguage.value, codeExtension.value)
-                        val r = api.searchCode(composedQuery, page = 1)
+                        val r = api.searchCode(
+                            composeCodeQuery(q, codeLanguageSnapshot, codeExtensionSnapshot),
+                            page = 1,
+                        )
+                        if (requestId != searchRequestId) return@launch
                         _code.update { r.items }
                         totalCounts[tab] = r.total_count
                     }
                     SearchTab.ISSUES -> {
-                        val composedQuery = composeIssueQuery(q, issueType.value, issueState.value)
                         val r = api.searchIssues(
-                            query = composedQuery,
+                            query = composeIssueQuery(q, issueTypeSnapshot, issueStateSnapshot),
                             page = 1,
-                            sort = issueSort.value.apiValue,
-                            order = issueOrder.value.apiValue,
+                            sort = issueSortSnapshot.apiValue,
+                            order = issueOrderSnapshot.apiValue,
                         )
+                        if (requestId != searchRequestId) return@launch
                         _issues.update { r.items }
                         totalCounts[tab] = r.total_count
                     }
                 }
+                if (requestId != searchRequestId) return@launch
                 pages[tab] = 1
                 _searchedQuery.update { q }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
+                if (requestId != searchRequestId) return@launch
                 issueReporter.reportError("Search", "search", e)
-                if (e is kotlinx.coroutines.CancellationException) throw e
                 _error.update { e.userMessage("Search failed") }
                 // Keep previous results visible — the error state only shows when there's
                 // nothing to display.
             } finally {
-                _isLoading.update { false }
+                if (requestId == searchRequestId) _isLoading.update { false }
             }
         }
     }
 
     fun loadMore() {
         val q = _searchedQuery.value
-        if (q.isBlank() || _isLoading.value || _isLoadingMore.value || _error.value != null) return
+        if (q.isBlank() || _isLoading.value || _error.value != null) return
+        if (loadMoreJob?.isActive == true) return
+
         val tab = currentTab.value
         val nextPage = (pages[tab] ?: 1) + 1
-        viewModelScope.launch {
-            _isLoadingMore.update { true }
+        val requestId = searchRequestId
+        // Snapshot every filter used by the request. A filter change starts a
+        // new search and invalidates this page instead of letting it append data
+        // from the new query into the old result list.
+        val repoSortSnapshot = repoSort.value
+        val repoOrderSnapshot = sortOrder.value
+        val repoLanguageSnapshot = repoLanguage.value
+        val userSortSnapshot = userSort.value
+        val userOrderSnapshot = userOrder.value
+        val codeLanguageSnapshot = codeLanguage.value
+        val codeExtensionSnapshot = codeExtension.value
+        val issueSortSnapshot = issueSort.value
+        val issueOrderSnapshot = issueOrder.value
+        val issueTypeSnapshot = issueType.value
+        val issueStateSnapshot = issueState.value
+
+        val job = viewModelScope.launch {
+            _isLoadingMore.value = true
             try {
+                if (requestId != searchRequestId || currentTab.value != tab) return@launch
                 when (tab) {
                     SearchTab.REPOS -> {
                         if (_repos.value.size >= (totalCounts[tab] ?: Int.MAX_VALUE)) return@launch
-                        val composedQuery = composeRepoQuery(q, repoLanguage.value)
                         val r = api.searchRepositories(
-                            query = composedQuery,
+                            query = composeRepoQuery(q, repoLanguageSnapshot),
                             page = nextPage,
-                            sort = repoSort.value.apiValue,
-                            order = if (repoSort.value.apiValue == null) null else sortOrder.value.apiValue,
+                            sort = repoSortSnapshot.apiValue,
+                            order = if (repoSortSnapshot.apiValue == null) null else repoOrderSnapshot.apiValue,
                         )
+                        if (requestId != searchRequestId || currentTab.value != tab) return@launch
                         if (r.items.isEmpty()) { totalCounts[tab] = _repos.value.size; return@launch }
                         _repos.update { it + r.items }
                         totalCounts[tab] = r.total_count
@@ -223,48 +268,52 @@ class SearchViewModel @Inject constructor(
                         val r = api.searchUsers(
                             query = q,
                             page = nextPage,
-                            sort = userSort.value.apiValue,
-                            order = if (userSort.value.apiValue == null) null else userOrder.value.apiValue,
+                            sort = userSortSnapshot.apiValue,
+                            order = if (userSortSnapshot.apiValue == null) null else userOrderSnapshot.apiValue,
                         )
+                        if (requestId != searchRequestId || currentTab.value != tab) return@launch
                         if (r.items.isEmpty()) { totalCounts[tab] = _users.value.size; return@launch }
                         _users.update { it + r.items }
                         totalCounts[tab] = r.total_count
                     }
                     SearchTab.CODE -> {
                         if (_code.value.size >= (totalCounts[tab] ?: Int.MAX_VALUE)) return@launch
-                        val composedQuery = composeCodeQuery(q, codeLanguage.value, codeExtension.value)
-                        val r = api.searchCode(composedQuery, page = nextPage)
+                        val r = api.searchCode(
+                            composeCodeQuery(q, codeLanguageSnapshot, codeExtensionSnapshot),
+                            page = nextPage,
+                        )
+                        if (requestId != searchRequestId || currentTab.value != tab) return@launch
                         if (r.items.isEmpty()) { totalCounts[tab] = _code.value.size; return@launch }
                         _code.update { it + r.items }
                         totalCounts[tab] = r.total_count
                     }
                     SearchTab.ISSUES -> {
                         if (_issues.value.size >= (totalCounts[tab] ?: Int.MAX_VALUE)) return@launch
-                        val composedQuery = composeIssueQuery(q, issueType.value, issueState.value)
                         val r = api.searchIssues(
-                            query = composedQuery,
+                            query = composeIssueQuery(q, issueTypeSnapshot, issueStateSnapshot),
                             page = nextPage,
-                            sort = issueSort.value.apiValue,
-                            order = issueOrder.value.apiValue,
+                            sort = issueSortSnapshot.apiValue,
+                            order = issueOrderSnapshot.apiValue,
                         )
+                        if (requestId != searchRequestId || currentTab.value != tab) return@launch
                         if (r.items.isEmpty()) { totalCounts[tab] = _issues.value.size; return@launch }
                         _issues.update { it + r.items }
                         totalCounts[tab] = r.total_count
                     }
                 }
                 pages[tab] = nextPage
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
+                if (requestId != searchRequestId || currentTab.value != tab) return@launch
                 issueReporter.reportError("Search", "loadMore", e)
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                // Restore the previous page counter so the next scroll attempts the
-                // same page again (otherwise we'd silently skip a page on retry).
-                // Don't surface as a hard error overlay — the user already has stale
-                // results visible; we keep the footer spinner off instead.
-                // (Hard failures are surfaced by the initial search(), not loadMore.)
+                // Keep the previous page counter so a later scroll retries the
+                // same page instead of silently skipping it.
             } finally {
-                _isLoadingMore.update { false }
+                if (requestId == searchRequestId) _isLoadingMore.value = false
             }
         }
+        loadMoreJob = job
     }
 
     fun canLoadMore(tab: SearchTab): Boolean {
@@ -280,6 +329,13 @@ class SearchViewModel @Inject constructor(
 
     fun switchTab(tab: SearchTab) {
         if (currentTab.value == tab) return
+        loadMoreJob?.cancel()
+        loadMoreJob = null
+        searchJob?.cancel()
+        searchJob = null
+        searchRequestId++
+        _isLoading.value = false
+        _isLoadingMore.value = false
         currentTab.value = tab
         // Only hit the network if this tab has no results for the current query yet;
         // otherwise keep the previously fetched results (and their error state).

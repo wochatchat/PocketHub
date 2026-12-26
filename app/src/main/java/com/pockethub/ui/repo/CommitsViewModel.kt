@@ -8,6 +8,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -37,45 +38,74 @@ class CommitsViewModel @Inject constructor(
     private var loadJob: Job? = null
     private var loadRequestId = 0
 
+    private var loadInFlight = false
+
     fun loadCommits(owner: String, repo: String, ref: String? = null) {
-        if (loadedOwner == owner && loadedRepo == repo && loadedRef == ref && _commits.value.isNotEmpty()) return
-        loadedOwner = owner; loadedRepo = repo; loadedRef = ref
+        val sameTarget = loadedOwner == owner && loadedRepo == repo && loadedRef == ref
+        if (sameTarget && (loadInFlight || _commits.value.isNotEmpty())) return
+        loadedOwner = owner
+        loadedRepo = repo
+        loadedRef = ref
         currentPage = 1
         canLoadMore = true
-        fetchCommits(owner, repo, append = false, ref = ref)
+        fetchCommits(owner, repo, page = 1, append = false, ref = ref)
     }
 
     fun loadMore(owner: String, repo: String) {
-        if (!canLoadMore || _isLoading.value) return
-        currentPage++
-        fetchCommits(owner, repo, append = true, ref = loadedRef)
+        if (!canLoadMore || loadInFlight) return
+        val page = currentPage + 1
+        fetchCommits(owner, repo, page = page, append = true, ref = loadedRef)
     }
 
     fun refresh(owner: String, repo: String, ref: String? = null) {
+        loadedOwner = owner
+        loadedRepo = repo
+        loadedRef = ref
         currentPage = 1
         canLoadMore = true
-        fetchCommits(owner, repo, append = false, ref = ref)
+        fetchCommits(owner, repo, page = 1, append = false, ref = ref)
     }
 
-    private fun fetchCommits(owner: String, repo: String, append: Boolean, ref: String? = null) {
+    private fun fetchCommits(
+        owner: String,
+        repo: String,
+        page: Int,
+        append: Boolean,
+        ref: String? = null,
+    ) {
         if (!append) loadJob?.cancel()
         val requestId = ++loadRequestId
-        loadJob = viewModelScope.launch {
+        loadInFlight = true
+        val job = viewModelScope.launch {
             _isLoading.update { true }
             _error.update { null }
             try {
-                val result = api.getCommits(owner, repo, page = currentPage, perPage = 30, sha = ref)
+                val result = api.getCommits(owner, repo, page = page, perPage = 30, sha = ref)
                 if (requestId != loadRequestId) return@launch
-                _commits.update { if (append) it + result else result }
+                _commits.update { current ->
+                    if (!append) {
+                        result
+                    } else {
+                        val existingShas = current.asSequence().map { it.sha }.toHashSet()
+                        current + result.filter { existingShas.add(it.sha) }
+                    }
+                }
+                currentPage = page
                 canLoadMore = result.size >= 30
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                issueReporter.reportError("Commits", "fetchCommits", e)
                 if (requestId != loadRequestId) return@launch
+                issueReporter.reportError("Commits", "fetchCommits", e)
                 _error.update { e.userMessage("Failed to load commits") }
                 if (!append) _commits.update { emptyList() }
             } finally {
-                if (requestId == loadRequestId) _isLoading.update { false }
+                if (requestId == loadRequestId) {
+                    loadInFlight = false
+                    _isLoading.update { false }
+                }
             }
         }
+        loadJob = job
     }
 }

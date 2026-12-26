@@ -7,6 +7,12 @@ import java.util.zip.ZipInputStream
 import javax.inject.Inject
 import javax.inject.Singleton
 import com.pockethub.util.humanBytes
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /**
  * Extracts a downloaded workflow-artifact zip into a directory, with the
@@ -25,6 +31,20 @@ import com.pockethub.util.humanBytes
  */
 @Singleton
 class ArtifactExtractor @Inject constructor() {
+    private val extractionMutex = Mutex()
+
+    /** Serialize restore/extract across screens, keeping every filesystem access on IO. */
+    suspend fun restoreOrExtract(zipFile: File, destDir: File): List<ExtractedFile> = withContext(Dispatchers.IO) {
+        extractionMutex.withLock {
+            val context = currentCoroutineContext()
+            context.ensureActive()
+            if (!zipFile.isFile) throw IOException("Downloaded artifact file is missing")
+            listExtracted(destDir, zipFile) { context.ensureActive() } ?: run {
+                if (destDir.exists() && !destDir.deleteRecursively()) throw IOException("Cannot clear extraction dir")
+                extract(zipFile, destDir) { context.ensureActive() }
+            }
+        }
+    }
 
     data class ExtractedFile(
         val name: String,        // path relative to the extraction root
@@ -38,26 +58,45 @@ class ArtifactExtractor @Inject constructor() {
      * pass a fresh dir (or clear it) to avoid stale files being reported.
      * @throws IOException on guard violations or corrupt zip.
      */
-    fun extract(zipFile: File, destDir: File): List<ExtractedFile> {
+    fun extract(zipFile: File, destDir: File, checkActive: () -> Unit = {}): List<ExtractedFile> {
+        checkActive()
         if (!destDir.exists() && !destDir.mkdirs()) {
             throw IOException("Cannot create extraction dir: ${destDir.absolutePath}")
         }
+        val marker = completionMarker(destDir)
+        if (marker.exists() && !marker.delete()) throw IOException("Cannot clear extraction marker")
         // Try UTF-8 first; fall back to GBK when names show replacement chars.
-        val (result, hadReplacement) = tryExtract(zipFile, destDir, Charsets.UTF_8)
-        if (!hadReplacement) return result
-        destDir.deleteRecursively()
-        if (!destDir.mkdirs()) throw IOException("Cannot recreate extraction dir")
-        return tryExtract(zipFile, destDir, Charset.forName("GBK")).first
+        val (result, hadReplacement) = tryExtract(zipFile, destDir, Charsets.UTF_8, checkActive)
+        val files = if (!hadReplacement) result else {
+            checkActive()
+            destDir.deleteRecursively()
+            if (!destDir.mkdirs()) throw IOException("Cannot recreate extraction dir")
+            tryExtract(zipFile, destDir, Charset.forName("GBK"), checkActive).first
+        }
+        checkActive()
+        try {
+            marker.writeText(sourceFingerprint(zipFile))
+        } catch (e: IOException) {
+            marker.delete()
+            throw e
+        }
+        return files
     }
 
     /**
      * List files previously extracted into [destDir] (deepest-first so parent
-     * dirs sort after their children). Returns null when [destDir] doesn't
-     * exist or holds no files, letting callers fall back to a re-extract.
+     * dirs sort after their children). With [sourceZip], only a completed
+     * extraction of that zip is reusable; an empty result is valid too.
      */
-    fun listExtracted(destDir: File): List<ExtractedFile>? {
-        if (!destDir.isDirectory) return null
-        return destDir.walkTopDown().filter { it.isFile }
+    fun listExtracted(
+        destDir: File,
+        sourceZip: File? = null,
+        checkActive: () -> Unit = {},
+    ): List<ExtractedFile>? {
+        checkActive()
+        if (!destDir.isDirectory || (sourceZip != null && !isComplete(destDir, sourceZip))) return null
+        val files = destDir.walkTopDown().onEnter { checkActive(); true }
+            .filter { checkActive(); it.isFile }
             .map { f ->
                 val rel = f.relativeTo(destDir).path.replace(File.separatorChar, '/')
                 ExtractedFile(name = rel, path = f.absolutePath, size = f.length())
@@ -65,13 +104,25 @@ class ArtifactExtractor @Inject constructor() {
             .toList()
             // Deepest first so parent dirs sort after their children.
             .sortedByDescending { file -> file.name.count { ch -> ch == '/' } }
-            .ifEmpty { null }
+        return files.takeIf { it.isNotEmpty() || sourceZip != null }
+    }
+
+    private fun completionMarker(destDir: File): File =
+        File(destDir.absoluteFile.parentFile, ".${destDir.name}.pockethub-complete")
+
+    private fun sourceFingerprint(zipFile: File): String =
+        "${zipFile.absolutePath}\n${zipFile.length()}\n${zipFile.lastModified()}"
+
+    private fun isComplete(destDir: File, zipFile: File): Boolean {
+        val marker = completionMarker(destDir)
+        return marker.isFile && marker.readText() == sourceFingerprint(zipFile)
     }
 
     private fun tryExtract(
         zipFile: File,
         destDir: File,
         charset: Charset,
+        checkActive: () -> Unit,
     ): Pair<List<ExtractedFile>, Boolean> {
         val root = destDir.canonicalPath
         val result = mutableListOf<ExtractedFile>()
@@ -79,9 +130,11 @@ class ArtifactExtractor @Inject constructor() {
         var entryCount = 0
         var totalBytes = 0L
 
+        val buffer = ByteArray(64 * 1024)
         ZipInputStream(zipFile.inputStream().buffered(), charset).use { zis ->
             var entry = zis.nextEntry
             while (entry != null) {
+                checkActive()
                 entryCount++
                 if (entryCount > MAX_ENTRIES) {
                     throw IOException("Artifact zip has too many entries ($entryCount) — aborting")
@@ -109,11 +162,11 @@ class ArtifactExtractor @Inject constructor() {
                     target.parentFile?.mkdirs()
                     var size = 0L
                     target.outputStream().use { out ->
-                        val buf = ByteArray(64 * 1024)
                         while (true) {
-                            val n = zis.read(buf)
+                            checkActive()
+                            val n = zis.read(buffer)
                             if (n < 0) break
-                            out.write(buf, 0, n)
+                            out.write(buffer, 0, n)
                             size += n
                             totalBytes += n
                             if (size > MAX_SINGLE_FILE || totalBytes > MAX_TOTAL_BYTES) {
@@ -124,6 +177,7 @@ class ArtifactExtractor @Inject constructor() {
                     result += ExtractedFile(name, target.absolutePath, size)
                 }
                 zis.closeEntry()
+                checkActive()
                 entry = zis.nextEntry
             }
         }

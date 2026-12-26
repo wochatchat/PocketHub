@@ -43,6 +43,16 @@ interface CommitEndpoints {
         @Query("per_page") perPage: Int = 100,
     ): List<GitHubApi.CommitComment>
 
+    /** Paginated response used by the commit detail screen. */
+    @GET("repos/{owner}/{repo}/commits/{ref}/comments")
+    suspend fun getCommitCommentsPage(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path("ref") ref: String,
+        @Query("page") page: Int = 1,
+        @Query("per_page") perPage: Int = 100,
+    ): Response<List<GitHubApi.CommitComment>>
+
     /** Add a comment to a commit. Body-only (no path/line) posts a top-level
      *  commit comment on GitHub web's commit page. */
     @POST("repos/{owner}/{repo}/commits/{ref}/comments")

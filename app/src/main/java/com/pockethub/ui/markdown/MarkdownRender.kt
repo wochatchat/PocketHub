@@ -7,9 +7,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -57,14 +56,11 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
-import coil.compose.SubcomposeAsyncImageContent
 import com.pockethub.R
 import com.pockethub.ui.LocalAppImageLoader
-import com.pockethub.ui.components.PhAsyncImage
 
 // Pre-compiled hot-path patterns for the inline tokenizer. These used to be
 // constructed inside the per-character loop of emitInline — one Pattern.compile
@@ -96,8 +92,33 @@ internal fun RenderInlineParts(parts: List<InlineToken>, style: androidx.compose
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun RichParagraph(parts: List<InlineToken>, onTap: (String, LinkKind) -> Unit, paragraphSpacing: androidx.compose.ui.unit.Dp = 3.dp, centered: Boolean = false) {
+    val linkedLabels = remember(parts) {
+        parts.chunked(2).takeIf { groups -> groups.isNotEmpty() && groups.all { group ->
+            val image = group.firstOrNull() as? InlineToken.Image
+            val label = group.getOrNull(1) as? InlineToken.Text
+            image != null && image.wrapUrl != null && image.hintW?.let { it in 1..48 } == true && label != null &&
+                label.span.length <= 80 && '\n' !in label.span.text
+        } }
+    }
+    if (linkedLabels != null) {
+        FlowRow(
+            modifier = Modifier.fillMaxWidth().padding(vertical = paragraphSpacing),
+            horizontalArrangement = if (centered) Arrangement.Center else Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            linkedLabels.forEach { group ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AdaptiveImage(group[0] as InlineToken.Image, onTap)
+                    Spacer(Modifier.width(4.dp))
+                    RenderInlineParts(listOf(group[1]), MaterialTheme.typography.bodyMedium, onTap)
+                }
+            }
+        }
+        return
+    }
     // Inline-aligned images: collect adjacent images into a run, then split the run into
     // badge walls (compact, inline) and content images (full-width). Text tokens get rendered
     // as standalone ClickableText below.
@@ -159,7 +180,9 @@ internal fun RenderImageRun(images: List<InlineToken.Image>, onTap: (String, Lin
 private fun splitAltHint(alt: String): Triple<String, Int?, Int?> {
     val marker = alt.indexOf('\u0001')
     if (marker == -1) return Triple(alt, null, null)
-    val display = alt.substring(0, marker)
+    // Dimensions and theme variants are independent metadata; preserve the latter.
+    val variants = alt.indexOf('\u0003', marker).takeIf { it >= 0 }?.let { alt.substring(it) }.orEmpty()
+    val display = alt.substring(0, marker) + variants
     // Anchor the match AT the marker: the hint is always OUR converter's
     // "\u0001WxH" suffix, so the regex must start exactly at marker+1.
     // find(alt, marker + 1) could drift forward past a malformed dimension
@@ -202,54 +225,33 @@ private fun splitPictureAlt(alt: String): PictureAlt {
 private val SMALL_IMAGE_MAX_DP = 48.dp
 private val MEDIUM_IMAGE_MAX_DP = 160.dp
 
-/**
- * Resolve a URL's intrinsic pixel size through the app image loader. The
- * decode hits the memory cache, so the follow-up render is free.
- *
- * Three outcomes (was: null for BOTH error and success-without-size, which
- * spun the placeholder forever on SVGs lacking width/height attributes —
- * androidsvg can't derive an intrinsic size from viewBox-only files — and
- * on any load failure):
- *  - loaded=true,  size=w/h    → normal bucketing
- *  - loaded=true,  size=null   → SVG/unknown-size success → full-width render
- *  - loaded=false             → failed → hand to RenderContentImage, whose
- *                                error slot shows the broken-image row
- */
-private data class ImageMeta(val loaded: Boolean, val size: androidx.compose.ui.unit.IntSize?)
+/** A header-only probe retains source dimensions without allocating source-sized pixels. */
+private data class ImageMeta(
+    val loaded: Boolean,
+    val size: androidx.compose.ui.unit.IntSize?,
+    val error: Throwable?,
+)
 
-/** Null while the probe is in flight — callers render a compact placeholder. */
+/** Reset on source/theme/loader changes; never classify a new image using the previous size. */
 @Composable
 private fun rememberImageMeta(src: String): ImageMeta? {
     val loader = LocalAppImageLoader.current
     val context = androidx.compose.ui.platform.LocalContext.current
-    return androidx.compose.runtime.produceState<ImageMeta?>(
-        initialValue = null,
-        key1 = src,
-    ) {
-        val request = coil.request.ImageRequest.Builder(context)
-            .data(src)
-            // Size.ORIGINAL is REQUIRED: the default resolves to display size
-            // and SVG (vector) happily rasterizes at that — a 122x20 status
-            // badge decoded to 1080x176, so "1px==1dp" bucketing read 176dp
-            // tall and rendered it as a big box. Bitmaps don't upscale so
-            // they were unaffected; every SVG was.
-            .size(coil.size.Size.ORIGINAL)
-            .build()
-        val result = loader.execute(request)
-        val drawable = (result as? coil.request.SuccessResult)?.drawable
-        val w = drawable?.intrinsicWidth ?: 0
-        val h = drawable?.intrinsicHeight ?: 0
-        value = if (drawable != null) {
-            ImageMeta(true, if (w > 0 && h > 0) androidx.compose.ui.unit.IntSize(w, h) else null)
-        } else {
-            ImageMeta(false, null)
+    val refresh = LocalMarkdownImageAttempt.current > 0
+    return androidx.compose.runtime.key(src, loader, context, refresh) {
+        androidx.compose.runtime.produceState<ImageMeta?>(initialValue = null) {
+            val result = loader.execute(markdownImageMetadataRequest(context, src, refresh))
+            val drawable = (result as? coil.request.SuccessResult)?.drawable
+            val w = drawable?.intrinsicWidth ?: 0
+            val h = drawable?.intrinsicHeight ?: 0
+            value = ImageMeta(
+                drawable != null,
+                if (w > 0 && h > 0) androidx.compose.ui.unit.IntSize(w, h) else null,
+                (result as? coil.request.ErrorResult)?.throwable,
+            )
         }
     }.value
 }
-
-@Composable
-private fun rememberIntrinsicImageSize(src: String): androidx.compose.ui.unit.IntSize? =
-    rememberImageMeta(src)?.size
 
 /**
  * Display policy for README images, tuned against a 3.4k-image corpus of real
@@ -264,16 +266,60 @@ private fun rememberIntrinsicImageSize(src: String): androidx.compose.ui.unit.In
  *  4. Medium images (≤ 160dp, logos/icons) → natural size capped, no card.
  *  5. Everything else (banners/screenshots) → full-width, rounded.
  */
+private val LocalMarkdownImageRetry = androidx.compose.runtime.staticCompositionLocalOf<() -> Unit> { {} }
+private val LocalMarkdownImageAttempt = androidx.compose.runtime.staticCompositionLocalOf { 0 }
+
 @Composable
 private fun AdaptiveImage(img: InlineToken.Image, onTap: (String, LinkKind) -> Unit) {
+    var attempt by remember(img) { androidx.compose.runtime.mutableIntStateOf(0) }
+    androidx.compose.runtime.key(img, attempt) {
+        androidx.compose.runtime.CompositionLocalProvider(
+            LocalMarkdownImageRetry provides { attempt++ },
+            LocalMarkdownImageAttempt provides attempt,
+        ) {
+            AdaptiveImageContent(img, onTap)
+        }
+    }
+}
+
+@Composable
+private fun MarkdownImageError(error: Throwable?, modifier: Modifier = Modifier) {
+    val retry = LocalMarkdownImageRetry.current
+    val reason = com.pockethub.ui.components.imageLoadError(androidx.compose.ui.platform.LocalContext.current, error)
+    Row(modifier.clickable(onClick = retry), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center) {
+        Icon(Icons.Outlined.BrokenImage, stringResource(R.string.action_retry),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
+        Text(stringResource(R.string.action_retry), style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        Text(" · $reason", style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false))
+    }
+}
+
+@Composable
+private fun AdaptiveImageContent(img: InlineToken.Image, onTap: (String, LinkKind) -> Unit) {
     val clickTarget = img.wrapUrl ?: img.src
     val kind = if (img.wrapUrl != null) classifyLink(img.wrapUrl) else LinkKind.IMAGE_URL
     // <picture> dark/light variants: GitHub swaps by prefers-color-scheme.
     val pic = splitPictureAlt(img.alt)
-    val themeSrc = if (isSystemInDarkTheme()) pic.darkSrc ?: img.src else pic.lightSrc ?: img.src
-    val effectiveImg = if (themeSrc != img.src) img.copy(src = themeSrc, alt = pic.base) else img
+    val themeSrc = if (com.pockethub.ui.theme.LocalDarkTheme.current) pic.darkSrc ?: img.src else pic.lightSrc ?: img.src
+    val effectiveImg = img.copy(src = themeSrc, alt = pic.base)
     val meta = rememberImageMeta(effectiveImg.src)
-    val intrinsic = meta?.size
+    if (meta == null) {
+        // Do not start a display download while the metadata request owns the source.
+        Box(Modifier.size(32.dp, 20.dp), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(Modifier.size(10.dp), strokeWidth = 1.dp)
+        }
+        return
+    }
+    if (!meta.loaded) {
+        MarkdownImageError(meta.error, Modifier.fillMaxWidth().height(28.dp))
+        return
+    }
+    val intrinsic = meta.size
     // One-sided hints survive: "300x0" width-only / "0x40" height-only.
     val hintW = img.hintW?.takeIf { it > 0 } ?: pic.w?.takeIf { it > 0 }
     val hintH = img.hintH?.takeIf { it > 0 } ?: pic.h?.takeIf { it > 0 }
@@ -293,7 +339,7 @@ private fun AdaptiveImage(img: InlineToken.Image, onTap: (String, LinkKind) -> U
         isContributorWallUrl(effectiveImg.src) -> {
             val aspect = intrinsic?.let { it.width.toFloat() / it.height.coerceAtLeast(1) } ?: (4f / 3f)
             val w = 360.dp
-            val h = (w / aspect).coerceAtMost(420.dp)
+            val h = w / aspect
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                 RenderSizedImage(effectiveImg, w, h, clickTarget, kind, onTap)
             }
@@ -305,35 +351,10 @@ private fun AdaptiveImage(img: InlineToken.Image, onTap: (String, LinkKind) -> U
             RenderStripImage(effectiveImg, w, h, clickTarget, kind, onTap)
         }
         hintW != null && hintH != null -> {
-            RenderSizedImage(effectiveImg, hintW.dp.coerceAtMost(320.dp), hintH.dp.coerceAtMost(360.dp), clickTarget, kind, onTap)
+            RenderSizedImage(effectiveImg, hintW.dp, hintH.dp, clickTarget, kind, onTap)
         }
         hintW != null || hintH != null -> {
             RenderOneSizedImage(effectiveImg, hintW, hintH, intrinsic, clickTarget, kind, onTap)
-        }
-        // meta==null (still probing): tiny images can't be told apart from
-        // failed loads yet — wait in a compact strip, NOT a full-width box
-        // (a full-width placeholder blew standard 20dp badges up to screen
-        // width for a frame, and stuck there whenever the probe failed).
-        meta == null -> RenderStripImage(effectiveImg, 96.dp, 20.dp, clickTarget, kind, onTap)
-        // Load FAILED: RenderContentImage re-issues the same request and its
-        // error slot shows a broken-image ROW — but at natural badge height,
-        // not a full-width banner.
-        meta.loaded == false -> {
-            Box(Modifier.fillMaxWidth().height(28.dp), contentAlignment = Alignment.CenterStart) {
-                Icon(
-                    Icons.Outlined.BrokenImage, null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(14.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    (effectiveImg.alt.ifBlank { "image" }).take(60),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
         }
         // Decoded fine but has no intrinsic size (SVG with viewBox only):
         // SvgDrawable rasterizes at draw size, so full-width stays sharp.
@@ -346,14 +367,12 @@ private fun AdaptiveImage(img: InlineToken.Image, onTap: (String, LinkKind) -> U
             when {
                 hDp <= SMALL_IMAGE_MAX_DP -> RenderStripImage(
                     effectiveImg,
-                    wDp.coerceIn(12.dp, 300.dp),
-                    hDp.coerceAtLeast(12.dp),
+                    wDp, hDp,
                     clickTarget, kind, onTap,
                 )
                 hDp <= MEDIUM_IMAGE_MAX_DP -> RenderStripImage(
                     effectiveImg,
-                    wDp.coerceIn(24.dp, 320.dp),
-                    hDp.coerceAtMost(MEDIUM_IMAGE_MAX_DP),
+                    wDp, hDp,
                     clickTarget, kind, onTap,
                 )
                 // Square-ish large logos (1252×1252 SVGs with no hint) at
@@ -362,8 +381,8 @@ private fun AdaptiveImage(img: InlineToken.Image, onTap: (String, LinkKind) -> U
                 // visual weight the author's page had next to body text.
                 aspect in 0.7f..1.5f -> RenderSquareImage(
                     effectiveImg,
-                    wDp.coerceAtMost(200.dp),
-                    hDp.coerceAtMost(200.dp),
+                    fitMarkdownImage(wDp.value, hDp.value, 200f, 200f).width.dp,
+                    fitMarkdownImage(wDp.value, hDp.value, 200f, 200f).height.dp,
                     clickTarget, kind, onTap,
                 )
                 else -> {
@@ -396,13 +415,12 @@ private fun RenderSquareImage(
         contentAlignment = Alignment.Center,
     ) {
         SubcomposeAsyncImage(
-            model = img.src,
+            model = rememberMarkdownImageRequest(img.src, width.value, height.value),
             imageLoader = LocalAppImageLoader.current,
-            contentDescription = img.alt.takeIf { it.isNotBlank() },
+            contentDescription = img.alt.takeIf { it.isNotBlank() } ?: "picture",
             contentScale = ContentScale.Fit,
             modifier = Modifier
-                .width(width)
-                .height(height)
+                .markdownImageBounds(width.value, height.value)
                 .clip(RoundedCornerShape(8.dp))
                 .clickable { onTap(clickTarget, kind) },
             loading = {
@@ -411,13 +429,7 @@ private fun RenderSquareImage(
                 }
             },
             error = {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Icon(
-                        Icons.Outlined.BrokenImage, null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
+                MarkdownImageError((painter.state as? coil.compose.AsyncImagePainter.State.Error)?.result?.throwable, Modifier.fillMaxSize())
             },
         )
     }
@@ -439,66 +451,10 @@ private fun RenderOneSizedImage(
     kind: LinkKind,
     onTap: (String, LinkKind) -> Unit,
 ) {
-    when {
-        hintW != null && intrinsic != null && intrinsic.width > 0 -> {
-            val h = (intrinsic.height * hintW.toFloat() / intrinsic.width).dp
-                .coerceIn(12.dp, 360.dp)
-            RenderSizedImage(img, hintW.dp.coerceAtMost(320.dp), h, clickTarget, kind, onTap)
-        }
-        hintH != null && intrinsic != null && intrinsic.height > 0 -> {
-            val w = (intrinsic.width * hintH.toFloat() / intrinsic.height).dp
-                .coerceIn(12.dp, 320.dp)
-            RenderSizedImage(img, w, hintH.dp.coerceAtMost(360.dp), clickTarget, kind, onTap)
-        }
-        hintW != null -> {
-            SubcomposeAsyncImage(
-                model = img.src,
-                imageLoader = LocalAppImageLoader.current,
-                contentDescription = img.alt.takeIf { it.isNotBlank() },
-                contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .width(hintW.dp.coerceAtMost(320.dp))
-                    .clip(RoundedCornerShape(4.dp))
-                    .clickable { onTap(clickTarget, kind) },
-                loading = {
-                    Box(Modifier.width(hintW.dp.coerceAtMost(320.dp)).height(40.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 1.5.dp)
-                    }
-                },
-                error = {
-                    Box(Modifier.width(hintW.dp.coerceAtMost(320.dp)).height(40.dp), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Outlined.BrokenImage, null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(14.dp))
-                    }
-                },
-            )
-        }
-        else -> {
-            SubcomposeAsyncImage(
-                model = img.src,
-                imageLoader = LocalAppImageLoader.current,
-                contentDescription = img.alt.takeIf { it.isNotBlank() },
-                contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .height(hintH?.dp?.coerceAtMost(360.dp) ?: 160.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .clickable { onTap(clickTarget, kind) },
-                loading = {
-                    Box(Modifier.height(hintH?.dp?.coerceAtMost(360.dp) ?: 160.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 1.5.dp)
-                    }
-                },
-                error = {
-                    Box(Modifier.height(hintH?.dp?.coerceAtMost(360.dp) ?: 160.dp), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Outlined.BrokenImage, null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(14.dp))
-                    }
-                },
-            )
-        }
-    }
+    val aspect = intrinsic?.let { it.width.toFloat() / it.height.coerceAtLeast(1) }
+    val width = hintW?.toFloat() ?: if (hintH != null && aspect != null) hintH * aspect else 96f
+    val height = hintH?.toFloat() ?: if (aspect != null) width / aspect else 40f
+    RenderSizedImage(img, width.dp, height.dp, clickTarget, kind, onTap)
 }
 
 /** Badge / small logo: bare inline image, no background card, no rounded clip. */
@@ -512,13 +468,12 @@ private fun RenderStripImage(
     onTap: (String, LinkKind) -> Unit,
 ) {
     SubcomposeAsyncImage(
-        model = img.src,
+        model = rememberMarkdownImageRequest(img.src, width.value, height.value),
         imageLoader = LocalAppImageLoader.current,
-        contentDescription = img.alt.takeIf { it.isNotBlank() },
+        contentDescription = img.alt.takeIf { it.isNotBlank() } ?: "picture",
         contentScale = ContentScale.Fit,
         modifier = Modifier
-            .width(width)
-            .height(height)
+            .markdownImageBounds(width.value, height.value)
             .clickable { onTap(clickTarget, kind) },
         loading = {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -526,13 +481,7 @@ private fun RenderStripImage(
             }
         },
         error = {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Icon(
-                    Icons.Outlined.BrokenImage, null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(12.dp),
-                )
-            }
+            MarkdownImageError((painter.state as? coil.compose.AsyncImagePainter.State.Error)?.result?.throwable, Modifier.fillMaxSize())
         },
     )
 }
@@ -548,13 +497,12 @@ private fun RenderSizedImage(
     onTap: (String, LinkKind) -> Unit,
 ) {
     SubcomposeAsyncImage(
-        model = img.src,
+        model = rememberMarkdownImageRequest(img.src, width.value, height.value),
         imageLoader = LocalAppImageLoader.current,
-        contentDescription = img.alt.takeIf { it.isNotBlank() },
+        contentDescription = img.alt.takeIf { it.isNotBlank() } ?: "picture",
         contentScale = ContentScale.Fit,
         modifier = Modifier
-            .width(width)
-            .height(height)
+            .markdownImageBounds(width.value, height.value)
             .clip(RoundedCornerShape(4.dp))
             .clickable { onTap(clickTarget, kind) },
         loading = {
@@ -563,18 +511,12 @@ private fun RenderSizedImage(
             }
         },
         error = {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Icon(
-                    Icons.Outlined.BrokenImage, null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(14.dp),
-                )
-            }
+            MarkdownImageError((painter.state as? coil.compose.AsyncImagePainter.State.Error)?.result?.throwable, Modifier.fillMaxSize())
         },
     )
 }
 
-/** Big banner / screenshot: full-width, rounded, tappable. */
+/** Unknown dimensions still receive a finite, fitted box and bounded decode request. */
 @Composable
 private fun RenderContentImage(
     img: InlineToken.Image,
@@ -582,51 +524,7 @@ private fun RenderContentImage(
     kind: LinkKind,
     onTap: (String, LinkKind) -> Unit,
 ) {
-    SubcomposeAsyncImage(
-        model = img.src,
-        imageLoader = LocalAppImageLoader.current,
-        contentDescription = img.alt.takeIf { it.isNotBlank() },
-        contentScale = ContentScale.FillWidth,
-        modifier = Modifier
-            .fillMaxWidth()
-            // 360dp crushed full-page screenshots into illegibility on
-            // phones; 420dp keeps them readable while capping scroll cost.
-            // Portrait (>2.2:1 tall) shots center at 300dp width instead of
-            // stretching edge-to-edge for a thin strip of content.
-            .heightIn(min = 120.dp, max = 420.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .clickable { onTap(clickTarget, kind) },
-        loading = {
-            Box(
-                Modifier.fillMaxWidth().height(160.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-            }
-        },
-        error = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(10.dp),
-                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-            ) {
-                Icon(
-                    Icons.Outlined.BrokenImage, null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    img.alt.ifBlank { "image" },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        },
-    )
+    RenderSizedImage(img, 320.dp, 160.dp, clickTarget, kind, onTap)
 }
 
 // ── Tables ───────────────────────────────────────────────────────────
@@ -637,13 +535,7 @@ private const val TABLE_ROW_CAP = 50
 @Composable
 internal fun TableBlock(
     table: MdBlock.Table,
-    resolver: LinkResolver,
-    imageResolver: ImageResolver,
-    codeBackgroundColor: Color,
-    linkColor: Color,
-    downloadColor: Color,
-    imageLinkColor: Color,
-    externalColor: Color,
+    inlineParts: Map<String, List<InlineToken>>,
     onTap: (String, LinkKind) -> Unit,
 ) {
     val headerBg = MaterialTheme.colorScheme.surfaceVariant
@@ -663,43 +555,52 @@ internal fun TableBlock(
     var expanded by remember(table) { androidx.compose.runtime.mutableStateOf(false) }
     val visibleRows = if (expanded || table.rows.size <= TABLE_ROW_CAP) table.rows else table.rows.take(TABLE_ROW_CAP)
 
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .border(1.dp, borderColor, RoundedCornerShape(8.dp))
-            .then(if (needsScroll) Modifier.horizontalScroll(rememberScrollState()) else Modifier),
-    ) {
-        if (table.hasHeader) {
-            Row(Modifier.fillMaxWidth().background(headerBg)) {
-                table.headers.forEachIndexed { col, cell ->
-                    val parts = rememberRichInline(cell, resolver, imageResolver, codeBackgroundColor, linkColor, downloadColor, imageLinkColor, externalColor)
-                    TableCell(parts, if (needsScroll) Modifier.width(colWidths[col.coerceAtMost(colWidths.size - 1)].dp) else Modifier.width(0.dp).weight(1f), bold = true, align = table.alignments.getOrNull(col) ?: 0, onTap = onTap)
+    val showHeader = table.hasHeader && table.headers.any { cell ->
+        inlineParts.getValue(cell).any { part ->
+            part is InlineToken.Image || part is InlineToken.Text && part.span.text.isNotBlank()
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        val contentWidth = maxOf(maxWidth, colWidths.sum().dp)
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .border(1.dp, borderColor, RoundedCornerShape(8.dp))
+                .then(if (needsScroll) Modifier.horizontalScroll(rememberScrollState()) else Modifier),
+        ) {
+            // Every row gets the same finite width. The border/dividers and cells
+            // must measure the same content, including grids narrower than the viewport.
+            Column(if (needsScroll) Modifier.width(contentWidth) else Modifier.fillMaxWidth()) {
+                if (showHeader) {
+                    Row(Modifier.fillMaxWidth().background(headerBg)) {
+                        val padded = (table.headers + List((colCount - table.headers.size).coerceAtLeast(0)) { "" }).take(colCount)
+                        padded.forEachIndexed { col, cell ->
+                            TableCell(inlineParts.getValue(cell), Modifier.weight(if (needsScroll) colWidths[col].toFloat() else 1f),
+                                bold = true, align = table.alignments.getOrNull(col) ?: 0, onTap = onTap)
+                        }
+                    }
+                    HorizontalDivider(color = borderColor)
+                }
+                visibleRows.forEach { row ->
+                    val padded = (row + List((colCount - row.size).coerceAtLeast(0)) { "" }).take(colCount)
+                    Row(Modifier.fillMaxWidth()) {
+                        padded.forEachIndexed { col, cell ->
+                            TableCell(inlineParts.getValue(cell), Modifier.weight(if (needsScroll) colWidths[col].toFloat() else 1f),
+                                bold = false, align = table.alignments.getOrNull(col) ?: 0, onTap = onTap)
+                        }
+                    }
+                    HorizontalDivider(color = borderColor.copy(alpha = 0.4f))
+                }
+                if (!expanded && table.rows.size > TABLE_ROW_CAP) {
+                    Text(
+                        "+${table.rows.size - TABLE_ROW_CAP} rows — tap to expand",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.fillMaxWidth().clickable { expanded = true }.padding(10.dp),
+                    )
                 }
             }
-            HorizontalDivider(color = borderColor)
-        }
-        visibleRows.forEach { row ->
-            val padded = (row + List((colCount - row.size).coerceAtLeast(0)) { "" }).take(colCount)
-            Row(Modifier.fillMaxWidth()) {
-                padded.forEachIndexed { col, cell ->
-                    val parts = rememberRichInline(cell, resolver, imageResolver, codeBackgroundColor, linkColor, downloadColor, imageLinkColor, externalColor)
-                    TableCell(parts, if (needsScroll) Modifier.width(colWidths[col.coerceAtMost(colWidths.size - 1)].dp) else Modifier.width(0.dp).weight(1f), bold = false, align = table.alignments.getOrNull(col) ?: 0, onTap = onTap)
-                }
-            }
-            HorizontalDivider(color = borderColor.copy(alpha = 0.4f))
-        }
-        if (!expanded && table.rows.size > TABLE_ROW_CAP) {
-            Text(
-                "+${table.rows.size - TABLE_ROW_CAP} rows — tap to expand",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { expanded = true }
-                    .padding(10.dp),
-            )
         }
     }
 }
@@ -751,7 +652,7 @@ internal fun TableCell(
     // vanished. RichParagraph renders image runs + text together.
     if (parts.any { it is InlineToken.Image }) {
         Column(modifier.padding(4.dp)) {
-            RichParagraph(parts, onTap, paragraphSpacing = 0.dp)
+            RichParagraph(parts, onTap, paragraphSpacing = 0.dp, centered = align == 1)
         }
         return
     }
@@ -792,6 +693,7 @@ internal fun renderRichInline(
     downloadColor: Color,
     imageLinkColor: Color,
     externalColor: Color,
+    ensureActive: () -> Unit = {},
 ): List<InlineToken> {
     val out = mutableListOf<InlineToken>()
     val textBuffer = StringBuilder()
@@ -799,13 +701,14 @@ internal fun renderRichInline(
     fun flushText() {
         if (textBuffer.isNotEmpty()) {
             val str = stringFromSource(
-                textBuffer.toString(),
+                stripCenterMark(textBuffer.toString()).replace(TABLE_CELL_BREAK, "\n"),
                 resolver,
                 codeBackgroundColor,
                 linkColor,
                 downloadColor,
                 imageLinkColor,
                 externalColor,
+                ensureActive,
             )
             out.add(InlineToken.Text(str))
             textBuffer.clear()
@@ -818,11 +721,12 @@ internal fun renderRichInline(
      * renders as a single FlowRow of inline-sized images.
      */
     fun flushImageGap() {
-        if (textBuffer.isNotBlank()) {
-            flushText()
-        } else if (out.lastOrNull() is InlineToken.Image) {
+        val gap = stripCenterMark(decodeMarkdownEntities(textBuffer.toString())).replace(TABLE_CELL_BREAK, "\n")
+        if (out.lastOrNull() is InlineToken.Image && gap.isBlank() && '\n' !in gap) {
             textBuffer.clear()
         } else {
+            // Soft HTML spacing (&nbsp; / numeric spaces) keeps adjacent icons
+            // together, while an explicit <br> or Markdown hard break ends the row.
             flushText()
         }
     }
@@ -849,34 +753,34 @@ internal fun renderRichInline(
     var i = 0
     val len = text.length
     while (i < len) {
-        val rest = text.substring(i)
-        // Try wrapped image link [![alt](src)](href) — only if it begins at i.
-        // (Decorator-wrapped forms "[**![alt](src) Label**](href)" are split
-        // upstream by cleanSegment into "[![alt](src)](href) **[Label](href)**"
-        // so this adjacency-strict pattern and the text pass below see each
-        // half — tearing the image out of an unsplit link leaked "[**" and
-        // "](url)" as raw text.)
-        val wrappedMatch = WRAPPED_IMG_PATTERN.find(rest)
-        if (wrappedMatch != null) {
+        ensureActive()
+        // Escapes and code spans are opaque to image extraction.
+        if (text[i] == '\\' && i + 1 < len) {
+            textBuffer.append(text, i, i + 2); i += 2; continue
+        }
+        val code = if (text[i] == '`') codeSpanAt(text, i) else null
+        if (code != null) {
+            textBuffer.append(text, i, code.end); i = code.end; continue
+        }
+        val wrapped = if (text[i] == '[') markdownLinkAt(text, i) else null
+        val innerStart = wrapped?.label?.indexOfFirst { !it.isWhitespace() } ?: -1
+        val innerImage = if (innerStart >= 0 && wrapped!!.label[innerStart] == '!') markdownLinkAt(wrapped.label, innerStart + 1) else null
+        if (wrapped != null && innerImage != null && wrapped.label.substring(innerImage.end).isBlank()) {
             flushImageGap()
-            val (alt, hw, hh) = splitAltHint(wrappedMatch.groupValues[1])
-            val src = imageResolver(stripLinkTitle(wrappedMatch.groupValues[2].trim()))
-            val href = stripLinkTitle(wrappedMatch.groupValues[3].trim())
-            val resolvedHref = resolver(href) ?: href
-            out.add(InlineToken.Image(src = src, alt = resolvePictureAlt(alt), wrapUrl = resolvedHref, hintW = hw, hintH = hh))
-            i += wrappedMatch.value.length
+            val (alt, hw, hh) = splitAltHint(innerImage.label)
+            val src = imageResolver(decodeMarkdownEntities(innerImage.destination))
+            val href = decodeMarkdownEntities(wrapped.destination)
+            out.add(InlineToken.Image(src, resolvePictureAlt(alt), resolver(href) ?: href, hw, hh))
+            i = wrapped.end
             continue
         }
-        // Try standalone image ![alt](src "title") — GFM title suffix is a
-        // tooltip, not part of the URL; stripping it used to be skipped so
-        // Coil received `src "tooltip"` and the image 404'd.
-        val imgMatch = STANDALONE_IMG_PATTERN.find(rest)
-        if (imgMatch != null) {
+        val image = if (text[i] == '!') markdownLinkAt(text, i + 1) else null
+        if (image != null) {
             flushImageGap()
-            val (alt, hw, hh) = splitAltHint(imgMatch.groupValues[1])
-            val src = imageResolver(stripLinkTitle(imgMatch.groupValues[2].trim()))
-            out.add(InlineToken.Image(src = src, alt = resolvePictureAlt(alt), wrapUrl = null, hintW = hw, hintH = hh))
-            i += imgMatch.value.length
+            val (alt, hw, hh) = splitAltHint(image.label)
+            val src = imageResolver(decodeMarkdownEntities(image.destination))
+            out.add(InlineToken.Image(src, resolvePictureAlt(alt), null, hw, hh))
+            i = image.end
             continue
         }
         // Otherwise accumulate to text buffer (raw chars preserved so a later
@@ -922,8 +826,9 @@ internal fun stringFromSource(
     downloadColor: Color,
     imageLinkColor: Color,
     externalColor: Color,
+    ensureActive: () -> Unit = {},
 ): AnnotatedString = buildAnnotatedString {
-    emitInline(src, resolver, codeBackgroundColor, linkColor, downloadColor, imageLinkColor, externalColor)
+    emitInline(src, resolver, codeBackgroundColor, linkColor, downloadColor, imageLinkColor, externalColor, ensureActive)
 }
 
 /**
@@ -939,6 +844,7 @@ private fun AnnotatedString.Builder.emitInline(
     downloadColor: Color,
     imageLinkColor: Color,
     externalColor: Color,
+    ensureActive: () -> Unit,
 ) {
     /** Closing [marker] index at/after [from]; for `_` markers the char after must not be a word char (GFM intraword rule). */
     fun closeOf(from: Int, marker: String, wordBoundaryAfter: Boolean): Int? {
@@ -948,79 +854,65 @@ private fun AnnotatedString.Builder.emitInline(
             if (idx == -1) return null
             val after = idx + marker.length
             if (wordBoundaryAfter && after < src.length && src[after].isLetterOrDigit()) { idx = after; continue }
+            if (marker == "**" && src.getOrNull(idx + 2) == '*' && src.substring(from, idx).count { it == '*' } % 2 == 1) return idx + 1
+            if (idx > from && src[idx - 1].isWhitespace()) { idx = after; continue }
             return idx
         }
     }
 
     fun emit(inner: String, style: SpanStyle) = withStyle(style) {
-        emitInline(inner, resolver, codeBackgroundColor, linkColor, downloadColor, imageLinkColor, externalColor)
+        emitInline(inner, resolver, codeBackgroundColor, linkColor, downloadColor, imageLinkColor, externalColor, ensureActive)
     }
 
     var i = 0
     while (i < src.length) {
+        ensureActive()
         // Escaped markdown punctuation: \* \_ \[ … → literal character
         if (src[i] == '\\' && i + 1 < src.length && src[i + 1] in ESCAPABLE_CHARS) {
             append(src[i + 1]); i += 2; continue
+        }
+        if (src[i] == '`') {
+            val code = codeSpanAt(src, i)
+            if (code != null) {
+                withStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = codeBackgroundColor)) { append(code.value) }
+                i = code.end; continue
+            }
+        }
+        if (src[i] == '&') {
+            val end = src.indexOf(';', i + 1)
+            if (end > i && end - i <= 40) {
+                val raw = src.substring(i, end + 1)
+                val decoded = decodeMarkdownEntities(raw)
+                if (decoded != raw) { append(decoded); i = end + 1; continue }
+            }
         }
         // Autolink <url>
         if (src[i] == '<') {
             val close = src.indexOf('>', i + 1)
             if (close != -1) {
                 val inner = src.substring(i + 1, close)
+                if (EMAIL_AUTOLINK_REGEX.matches(inner)) {
+                    appendLink(inner, "mailto:$inner", LinkKind.EXTERNAL, linkColor, downloadColor, imageLinkColor, externalColor)
+                    i = close + 1; continue
+                }
                 if (inner.startsWith("http://") || inner.startsWith("https://")) {
                     appendLink(inner, inner, classifyLink(inner), linkColor, downloadColor, imageLinkColor, externalColor)
                     i = close + 1; continue
                 }
             }
         }
-        // Markdown link [text](url). The destination supports balanced
-        // parens (CommonMark). Link TEXT may contain balanced bracket pairs
-        // ("A [B] C](url)"-style — 5.6% of corpus); when the first "]" cut
-        // leaves unbalanced brackets, extend the scan to the next "]( " so
-        // the full text becomes the link instead of leaking raw text.
-        // NOTE the raw link text is appended via emitInline (recursive) —
-        // never append(): "**label**"/"`code`" inside link text must render
-        // styled (hiddify-style language rows), matching GitHub.
-        if (src[i] == '[') {
-            var attempt = i + 1
-            var closeBracket = -1
-            var closeParen = -1
-            while (true) {
-                val cb = src.indexOf(']', attempt)
-                if (cb == -1 || cb + 1 >= src.length || src[cb + 1] != '(') break
-                var k = cb + 2
-                var depth = 0
-                while (k < src.length) {
-                    when (src[k]) {
-                        '\\' -> k++          // skip escaped char
-                        '(' -> depth++
-                        ')' -> { if (depth == 0) break; depth-- }
-                    }
-                    k++
+        val link = if (src[i] == '[') markdownLinkAt(src, i) else null
+        if (link != null) {
+            val destination = decodeMarkdownEntities(link.destination)
+            val url = resolver(destination)
+            if (url != null) {
+                appendRichLink(url, classifyLink(url), linkColor, downloadColor, imageLinkColor, externalColor) {
+                    emitInline(link.label, resolver, codeBackgroundColor, linkColor, downloadColor, imageLinkColor, externalColor, ensureActive)
                 }
-                if (k >= src.length) break // unterminated destination
-                val linkText = src.substring(i + 1, cb)
-                if (linkText.count { it == '[' } == linkText.count { it == ']' }) {
-                    closeBracket = cb; closeParen = k
-                    break
-                }
-                attempt = cb + 1
+            } else {
+                emitInline(link.label, resolver, codeBackgroundColor, linkColor, downloadColor, imageLinkColor, externalColor, ensureActive)
             }
-            if (closeBracket != -1) {
-                val linkText = src.substring(i + 1, closeBracket)
-                val linkUrl = stripLinkTitle(src.substring(closeBracket + 2, closeParen).trim())
-                val url = resolver(linkUrl)
-                if (url != null) {
-                    // Rich link: annotate the whole span, then recurse on the
-                    // raw text so nested emphasis/code renders inside the link.
-                    appendRichLink(url, classifyLink(url), linkColor, downloadColor, imageLinkColor, externalColor) {
-                        emitInline(linkText, resolver, codeBackgroundColor, linkColor, downloadColor, imageLinkColor, externalColor)
-                    }
-                } else {
-                    append(linkText)
-                }
-                i = closeParen + 1; continue
-            }
+            i = link.end; continue
         }
         // Bare URL / www.* autolink
         if (src.regionMatches(i, "https://", 0, 8, ignoreCase = false) ||
@@ -1047,27 +939,27 @@ private fun AnnotatedString.Builder.emitInline(
         if (src[i] == '@' || src[i].isLetterOrDigit()) {
             val preceded = i > 0 && (src[i - 1].isLetterOrDigit() || src[i - 1] == '.' || src[i - 1] == '@')
             if (!preceded) {
-                // find(src, i) anchors the ^-anchored pattern at i without
-                // substring-copying the rest of the document (was O(n²) allocs).
-                val m = EMAIL_AUTOLINK_REGEX.find(src, i)?.takeIf { it.range.first == i }
+                // Only try this position; find would rescan the remaining
+                // paragraph for an email at every word boundary.
+                val m = EMAIL_AUTOLINK_REGEX.matchAt(src, i)
                 if (m != null) {
                     val email = m.value.trimEnd('.')
-                    appendLink("mailto:$email", "mailto:$email", LinkKind.EXTERNAL, linkColor, downloadColor, imageLinkColor, externalColor)
+                    appendLink(email, "mailto:$email", LinkKind.EXTERNAL, linkColor, downloadColor, imageLinkColor, externalColor)
                     i += email.length; continue
                 }
             }
         }
         // GitHub shortcut #123 / @user
         if (src[i] == '#' || src[i] == '@') {
-            val m = if (src[i] == '#') ISSUE_REF_REGEX.find(src, i)?.takeIf { it.range.first == i }
-            else MENTION_REGEX.find(src, i)?.takeIf { it.range.first == i }
+            val m = if (src[i] == '#') ISSUE_REF_REGEX.matchAt(src, i)
+            else MENTION_REGEX.matchAt(src, i)
             if (m != null) {
                 val ref = m.value
                 val url = resolver(ref)
                 if (url != null) {
                     val displayText = ref
                     appendLink(displayText, url, classifyLink(url), linkColor, downloadColor, imageLinkColor, externalColor)
-                    i += m.range.last + 1; continue
+                    i = m.range.last + 1; continue
                 }
             }
         }
@@ -1115,16 +1007,6 @@ private fun AnnotatedString.Builder.emitInline(
             if (close != null && close > i + 2) {
                 emit(src.substring(i + 2, close), SpanStyle(textDecoration = TextDecoration.LineThrough))
                 i = close + 2; continue
-            }
-        }
-        // Inline code `text`
-        if (src[i] == '`') {
-            val end = src.indexOf('`', i + 1)
-            if (end != -1) {
-                withStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = codeBackgroundColor)) {
-                    append(src.substring(i + 1, end))
-                }
-                i = end + 1; continue
             }
         }
         append(src[i]); i++
@@ -1188,9 +1070,15 @@ private inline fun AnnotatedString.Builder.appendRichLink(
 
 internal fun findUrlEnd(text: String, start: Int): Int {
     var end = start
+    var parens = 0
     while (end < text.length) {
         val c = text[end]
-        if (c.isWhitespace() || c in setOf(')', ']', '}', '<', '>', '"', '\'', '|')) break
+        if (c.isWhitespace() || c in setOf(']', '}', '<', '>', '"', '\'', '|')) break
+        if (c == '(') parens++
+        if (c == ')') {
+            if (parens == 0) break
+            parens--
+        }
         end++
     }
     while (end > start + 1 && text[end - 1] in setOf('.', ',', ';', ':', '!', '?')) end--

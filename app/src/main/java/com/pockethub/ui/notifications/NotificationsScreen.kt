@@ -44,7 +44,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -71,15 +71,16 @@ fun NotificationsScreen(
     onBack: () -> Unit = {},
     vm: NotificationsViewModel = hiltViewModel(),
 ) {
-    val notifications by vm.notifications.collectAsState()
-    val isLoading by vm.isLoading.collectAsState()
-    val error by vm.error.collectAsState()
-    val actionMessage by vm.actionMessage.collectAsState()
-    val tab by vm.currentTab.collectAsState()
-    val reasonFilter by vm.reasonFilter.collectAsState()
+    val notifications by vm.notifications.collectAsStateWithLifecycle()
+    val isLoading by vm.isLoading.collectAsStateWithLifecycle()
+    val error by vm.error.collectAsStateWithLifecycle()
+    val actionMessage by vm.actionMessage.collectAsStateWithLifecycle()
+    val tab by vm.currentTab.collectAsStateWithLifecycle()
+    val reasonFilter by vm.reasonFilter.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var pendingUnsubId by remember { mutableStateOf<String?>(null) }
 
+    LaunchedEffect(vm, tab) { vm.loadIfNeeded() }
     LaunchedEffect(actionMessage) {
         actionMessage?.let { msg ->
             snackbarHostState.showSnackbar(msg)

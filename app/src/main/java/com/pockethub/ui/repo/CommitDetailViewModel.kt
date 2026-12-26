@@ -5,6 +5,9 @@ import com.pockethub.util.userMessage
 import androidx.lifecycle.viewModelScope
 import com.pockethub.data.remote.GitHubApi
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -18,20 +21,19 @@ class CommitDetailViewModel @Inject constructor(
     private val api: GitHubApi,
 ) : ViewModel() {
 
-    private val _commit = MutableStateFlow<GitHubApi.CommitDetail?>(null)
+    private val reads = CommitDetailLoadState(viewModelScope, api) { action, error ->
+        issueReporter.reportError("CommitDetail", action, error)
+    }
+    private val _commit = reads.commit
     val commit: StateFlow<GitHubApi.CommitDetail?> = _commit.asStateFlow()
+    val readRevision = reads.revision.asStateFlow()
 
-    private val _isLoading = MutableStateFlow(false)
-    val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
-
-    private val _error = MutableStateFlow<String?>(null)
-    val error: StateFlow<String?> = _error.asStateFlow()
-
-    private val _comments = MutableStateFlow<List<GitHubApi.CommitComment>>(emptyList())
-    val comments: StateFlow<List<GitHubApi.CommitComment>> = _comments.asStateFlow()
-
-    private val _commentsError = MutableStateFlow<String?>(null)
-    val commentsError: StateFlow<String?> = _commentsError.asStateFlow()
+    val isLoading: StateFlow<Boolean> = reads.loading.asStateFlow()
+    val error: StateFlow<String?> = reads.error.asStateFlow()
+    val comments: StateFlow<List<GitHubApi.CommitComment>> = reads.comments.asStateFlow()
+    val commentsError: StateFlow<String?> = reads.commentsError.asStateFlow()
+    val isLoadingComments: StateFlow<Boolean> = reads.commentsLoading.asStateFlow()
+    val hasMoreComments: StateFlow<Boolean> = reads.hasMoreComments.asStateFlow()
 
     private val _isSendingComment = MutableStateFlow(false)
     val isSendingComment: StateFlow<Boolean> = _isSendingComment.asStateFlow()
@@ -48,112 +50,79 @@ class CommitDetailViewModel @Inject constructor(
      * (needs the default branch name + the authenticated user's push
      * permission). `null` until [load] completes the parallel repo fetch.
      */
-    private val _repoInfo = MutableStateFlow<com.pockethub.data.model.Repository?>(null)
+    private val _repoInfo = reads.repoInfo
     val repoInfo: StateFlow<com.pockethub.data.model.Repository?> = _repoInfo.asStateFlow()
 
     /** True while a revert-to-parent request is in flight. */
     private val _isReverting = MutableStateFlow(false)
     val isReverting: StateFlow<Boolean> = _isReverting.asStateFlow()
 
-    private var loadedSha: String? = null
-
     fun load(owner: String, repo: String, sha: String) {
-        if (loadedSha == sha && _commit.value != null) return
-        loadedSha = sha
-        viewModelScope.launch {
-            _isLoading.update { true }
-            _error.update { null }
-            try {
-                _commit.update { api.getCommit(owner, repo, sha) }
-            } catch (e: Exception) {
-                issueReporter.reportError("CommitDetail", "load", e)
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                _error.update { e.userMessage("Failed to load commit") }
-            } finally {
-                _isLoading.update { false }
-            }
+        val previousKey = reads.key
+        reads.load(owner, repo, sha)
+        if (previousKey != reads.key) {
+            _actionMessage.value = null
+            _commentError.value = null
         }
-        // Fetch repository (for default branch + push permission) in parallel —
-        // the revert button on the screen gates on repoInfo.permissions.push.
-        viewModelScope.launch {
-            try {
-                _repoInfo.update { api.getRepository(owner, repo) }
-            } catch (_: Exception) {
-                // Non-fatal: revert button simply stays disabled.
-            }
-        }
-        // Load commit comments in parallel — independent of the commit itself.
-        loadComments(owner, repo, sha)
     }
 
-    fun retry(owner: String, repo: String, sha: String) {
-        loadedSha = null
-        _repoInfo.update { null }
-        load(owner, repo, sha)
-    }
+    fun retry(owner: String, repo: String, sha: String) = reads.load(owner, repo, sha, force = true)
 
-    fun loadComments(owner: String, repo: String, sha: String) {
-        viewModelScope.launch {
-            _commentsError.update { null }
-            try {
-                _comments.update { api.getCommitComments(owner, repo, sha) }
-            } catch (e: Exception) {
-                issueReporter.reportError("CommitDetail", "loadComments", e)
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                _commentsError.update { e.userMessage("Failed to load commit comments") }
-            }
-        }
-    }
+    fun loadComments() = reads.loadComments()
+    fun loadMoreComments() = reads.loadComments(more = true)
+    fun retryComments() = reads.retryComments()
 
     /**
      * Post a top-level commit comment (no positional info). Mirrors GitHub web's
      * "Comment on this commit" footer — used to leave a general remark about the
      * whole commit, not tied to a specific file line.
      */
-    fun postComment(owner: String, repo: String, sha: String, body: String) {
-        if (body.isBlank() || _isSendingComment.value) return
-        viewModelScope.launch {
-            _isSendingComment.update { true }
-            _commentError.update { null }
-            try {
-                val created = api.createCommitComment(owner, repo, sha, GitHubApi.CommitCommentCreate(body = body))
-                _comments.update { it + created }
-                _actionMessage.update { "Comment added" }
-            } catch (e: Exception) {
-                issueReporter.reportError("CommitDetail", "postComment", e)
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                _commentError.update { e.userMessage("Failed to post comment") }
-            } finally {
-                _isSendingComment.update { false }
-            }
-        }
-    }
+    fun postComment(owner: String, repo: String, sha: String, body: String, onSuccess: () -> Unit = {}) =
+        sendComment(CommitDetailLoadState.Key(owner, repo, sha), GitHubApi.CommitCommentCreate(body = body),
+            "postComment", "Comment added", "Failed to post comment", onSuccess)
 
-    fun postLineComment(owner: String, repo: String, sha: String, path: String, line: Int, body: String) {
-        if (body.isBlank() || _isSendingComment.value) return
+    fun postLineComment(
+        owner: String, repo: String, sha: String, path: String, line: Int, body: String,
+        onSuccess: () -> Unit = {},
+    ) = sendComment(CommitDetailLoadState.Key(owner, repo, sha),
+        GitHubApi.CommitCommentCreate(body = body, path = path, line = line),
+        "postLineComment", "Line comment added", "Failed to post line comment", onSuccess)
+
+    private fun sendComment(
+        key: CommitDetailLoadState.Key,
+        request: GitHubApi.CommitCommentCreate,
+        action: String,
+        message: String,
+        failure: String,
+        onSuccess: () -> Unit,
+    ) {
+        if (request.body.isBlank() || _isSendingComment.value || reads.key != key) return
+        _isSendingComment.value = true
+        _commentError.value = null
         viewModelScope.launch {
-            _isSendingComment.update { true }
-            _commentError.update { null }
             try {
-                val created = api.createCommitComment(
-                    owner, repo, sha,
-                    GitHubApi.CommitCommentCreate(body = body, path = path, line = line),
-                )
-                _comments.update { it + created }
-                _actionMessage.update { "Line comment added" }
+                val created = api.createCommitComment(key.owner, key.repo, key.sha, request)
+                currentCoroutineContext().ensureActive()
+                if (reads.key == key) {
+                    reads.addComment(key, created)
+                    _actionMessage.value = message
+                    onSuccess()
+                }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                issueReporter.reportError("CommitDetail", "postLineComment", e)
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                _commentError.update { e.userMessage("Failed to post line comment") }
+                if (reads.key == key) {
+                    issueReporter.reportError("CommitDetail", action, e)
+                    _commentError.value = e.userMessage(failure)
+                }
             } finally {
-                _isSendingComment.update { false }
+                _isSendingComment.value = false
             }
         }
     }
 
     fun clearActionMessage() { _actionMessage.update { null } }
     fun clearCommentError() { _commentError.update { null } }
-    fun retryComments(owner: String, repo: String, sha: String) = loadComments(owner, repo, sha)
 
     /**
      * Roll the repository's default branch back one step: move the branch ref to
@@ -170,6 +139,7 @@ class CommitDetailViewModel @Inject constructor(
      * shows it via snackbar).
      */
     suspend fun revert(owner: String, repo: String, sha: String): String? {
+        if (reads.key != CommitDetailLoadState.Key(owner, repo, sha)) return "Commit info not loaded yet."
         if (_isReverting.value) return null
         val parentSha = _commit.value?.parents?.firstOrNull()?.sha
             ?: return "This commit has no parent to revert to."

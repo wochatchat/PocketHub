@@ -1,0 +1,38 @@
+[
+  {
+    "repo": "stablyai/orca",
+    "commit": "4371e52e48f6e67e4526003a8c03f6daebc3d161",
+    "branch": "main",
+    "readme": "README.md",
+    "sha256": "b1997c12843d5bf68e15db1093a201e34783d24ce2f75c974af2638386270e44",
+    "license": "MIT",
+    "source": "https://github.com/stablyai/orca/blob/4371e52e48f6e67e4526003a8c03f6daebc3d161/README.md"
+  },
+  {
+    "repo": "debpalash/VoiceStudio",
+    "commit": "5034c02bb81f448cfa9393f1c222206541b3e7ad",
+    "branch": "main",
+    "readme": "README.md",
+    "sha256": "1e17382dce5012324beca55856dd34d367acfd0f569bda8dc7192844721a480b",
+    "license": "NOASSERTION",
+    "source": "https://github.com/debpalash/VoiceStudio/blob/5034c02bb81f448cfa9393f1c222206541b3e7ad/README.md"
+  },
+  {
+    "repo": "cheaper-inference/OmniRoute",
+    "commit": "68b36bec98bfa031d391f89472a7f9b1d0182e0d",
+    "branch": "release/v3.8.56",
+    "readme": "README.md",
+    "sha256": "1b37a295772b315eb851bc6a4fc6017828a26f55ec3ac2da165cc821e91f607c",
+    "license": "MIT",
+    "source": "https://github.com/cheaper-inference/OmniRoute/blob/68b36bec98bfa031d391f89472a7f9b1d0182e0d/README.md"
+  },
+  {
+    "repo": "tashfeenahmed/freellmapi",
+    "commit": "dc8228cd45f498ffe37f20920af480207cc3745e",
+    "branch": "main",
+    "readme": "README.md",
+    "sha256": "af19c9f113cc2e2373f53363132b9fd0237221df68640886f945bcd43cfe8913",
+    "license": "MIT",
+    "source": "https://github.com/tashfeenahmed/freellmapi/blob/dc8228cd45f498ffe37f20920af480207cc3745e/README.md"
+  }
+]

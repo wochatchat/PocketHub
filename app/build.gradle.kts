@@ -104,6 +104,7 @@ android {
         compose = true
         buildConfig = true
     }
+    testOptions { unitTests.isIncludeAndroidResources = true }
     packaging {
         resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" }
     }
@@ -111,6 +112,21 @@ android {
 
 dependencies {
     testImplementation(libs.junit)
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:${libs.versions.coroutines.get()}")
+    testImplementation("com.squareup.okhttp3:mockwebserver:${libs.versions.okhttp.get()}")
+    testImplementation("com.squareup.okhttp3:okhttp-tls:${libs.versions.okhttp.get()}")
+    testImplementation("org.robolectric:robolectric:4.13")
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
+
+    // Optional, explicitly dispatched README corpus evaluation settings.
+    val markdownCorpusRound = providers.gradleProperty("markdownCorpusRound").orNull
+    val markdownCorpusBaseline = providers.gradleProperty("markdownCorpusBaseline").orNull
+    tasks.withType<Test>().configureEach {
+        if (!markdownCorpusRound.isNullOrBlank()) environment("POCKETHUB_CORPUS_ROUND", markdownCorpusRound)
+        if (!markdownCorpusBaseline.isNullOrBlank()) environment("POCKETHUB_CORPUS_BASELINE", markdownCorpusBaseline)
+    }
     // AndroidX core
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)

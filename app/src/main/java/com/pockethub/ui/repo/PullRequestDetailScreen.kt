@@ -57,7 +57,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.pockethub.ui.components.CommentUiState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -100,49 +103,65 @@ fun PullRequestDetailScreen(
     vm: PullRequestDetailViewModel = hiltViewModel(),
     downloadVm: com.pockethub.ui.download.DownloadViewModel = hiltViewModel(),
 ) {
-    val pr by vm.pr.collectAsState()
-    val files by vm.files.collectAsState()
-    val reviews by vm.reviews.collectAsState()
-    val comments by vm.comments.collectAsState()
-    val reviewComments by vm.reviewComments.collectAsState()
-    val filesError by vm.filesError.collectAsState()
-    val reviewsError by vm.reviewsError.collectAsState()
-    val reviewCommentsError by vm.reviewCommentsError.collectAsState()
-    val commentsError by vm.commentsError.collectAsState()
-    val events by vm.events.collectAsState()
-    val eventsError by vm.eventsError.collectAsState()
-    val isSendingLineComment by vm.isSendingLineComment.collectAsState()
-    val checkRuns by vm.checkRuns.collectAsState()
-    val checkSummary by vm.checkSummary.collectAsState()
-    val isRefreshingCheckRuns by vm.isLoadingCheckRuns.collectAsState()
+    val pr by vm.pr.collectAsStateWithLifecycle()
+    val files by vm.files.collectAsStateWithLifecycle()
+    val reviews by vm.reviews.collectAsStateWithLifecycle()
+    val comments by vm.comments.collectAsStateWithLifecycle()
+    val reviewComments by vm.reviewComments.collectAsStateWithLifecycle()
+    val filesError by vm.filesError.collectAsStateWithLifecycle()
+    val isLoadingFiles by vm.isLoadingFiles.collectAsStateWithLifecycle()
+    val reviewsError by vm.reviewsError.collectAsStateWithLifecycle()
+    val isLoadingReviews by vm.isLoadingReviews.collectAsStateWithLifecycle()
+    val reviewCommentsError by vm.reviewCommentsError.collectAsStateWithLifecycle()
+    val threadsError by vm.threadsError.collectAsStateWithLifecycle()
+    val commentsError by vm.commentsError.collectAsStateWithLifecycle()
+    val isLoadingComments by vm.isLoadingComments.collectAsStateWithLifecycle()
+    val hasMoreComments by vm.hasMoreComments.collectAsStateWithLifecycle()
+    val events by vm.events.collectAsStateWithLifecycle()
+    val eventsError by vm.eventsError.collectAsStateWithLifecycle()
+    val isLoadingEvents by vm.isLoadingEvents.collectAsStateWithLifecycle()
+    val isSendingLineComment by vm.isSendingLineComment.collectAsStateWithLifecycle()
+    val checkRuns by vm.checkRuns.collectAsStateWithLifecycle()
+    val checkSummary = remember(checkRuns) { vm.summarize(checkRuns) }
+    val isRefreshingCheckRuns by vm.isLoadingCheckRuns.collectAsStateWithLifecycle()
     // Thread resolve state (Map<rootCommentId, ThreadInfo>) surfaced for R3.
-    val threadState by vm.threadState.collectAsState()
-    val busyReviewComments by vm.busyReviewComments.collectAsState()
-    val inlineCommentError by vm.inlineCommentError.collectAsState()
-    val viewerLogin by vm.currentLogin.collectAsState()
-    // Touch these so comment rows re-compose when viewer reactions arrive async.
-    @Suppress("unused")
-    val currentLogin by vm.currentLogin.collectAsState()
-    @Suppress("unused")
-    val viewerReactions by vm.viewerReactions.collectAsState()
-    @Suppress("unused")
-    val busyComments by vm.busyComments.collectAsState()
-    val isLoading by vm.isLoading.collectAsState()
-    val error by vm.error.collectAsState()
-    val isMerging by vm.isMerging.collectAsState()
-    val mergeResult by vm.mergeResult.collectAsState()
-    val isSendingReview by vm.isSendingReview.collectAsState()
-    val reviewResult by vm.reviewResult.collectAsState()
-    val isSendingComment by vm.isSendingComment.collectAsState()
-    val commentError by vm.commentError.collectAsState()
-    val isTogglingState by vm.isTogglingState.collectAsState()
-    val actionMessage by vm.actionMessage.collectAsState()
-    val reviewerWorking by vm.reviewerWorking.collectAsState()
-    val reviewerError by vm.reviewerError.collectAsState()
+    val threadState by vm.threadState.collectAsStateWithLifecycle()
+    val busyReviewComments by vm.busyReviewComments.collectAsStateWithLifecycle()
+    val inlineCommentError by vm.inlineCommentError.collectAsStateWithLifecycle()
+    val viewerLogin by vm.currentLogin.collectAsStateWithLifecycle()
+    val commentsByPath = remember(reviewComments) { reviewComments.groupBy { it.path } }
+    val diffThreads = remember(threadState) { threadState.mapValues { ThreadState(it.value.threadId, it.value.isResolved) } }
+    val eventGroups = remember(events) { events.chunked(8) }
+    val isLoading by vm.isLoading.collectAsStateWithLifecycle()
+    val error by vm.error.collectAsStateWithLifecycle()
+    val isMerging by vm.isMerging.collectAsStateWithLifecycle()
+    val mergeResult by vm.mergeResult.collectAsStateWithLifecycle()
+    val isSendingReview by vm.isSendingReview.collectAsStateWithLifecycle()
+    val reviewResult by vm.reviewResult.collectAsStateWithLifecycle()
+    val isSendingComment by vm.isSendingComment.collectAsStateWithLifecycle()
+    val commentError by vm.commentError.collectAsStateWithLifecycle()
+    val isTogglingState by vm.isTogglingState.collectAsStateWithLifecycle()
+    val actionMessage by vm.actionMessage.collectAsStateWithLifecycle()
+    val reviewerWorking by vm.reviewerWorking.collectAsStateWithLifecycle()
+    val reviewerError by vm.reviewerError.collectAsStateWithLifecycle()
     val dateFmt = remember { DateFormat.getDateInstance(DateFormat.MEDIUM) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    var filesRequested by rememberSaveable(owner, repo, prNumber) { mutableStateOf(false) }
+    var reviewsRequested by rememberSaveable(owner, repo, prNumber) { mutableStateOf(false) }
+    var commentsRequested by rememberSaveable(owner, repo, prNumber) { mutableStateOf(false) }
+    var eventsRequested by rememberSaveable(owner, repo, prNumber) { mutableStateOf(false) }
+    val readRevision by vm.readRevision.collectAsStateWithLifecycle()
+    LaunchedEffect(owner, repo, prNumber) {
+        vm.loadPullRequest(owner, repo, prNumber)
+    }
+    LaunchedEffect(owner, repo, prNumber, filesRequested, reviewsRequested, commentsRequested, eventsRequested, readRevision) {
+        if (filesRequested) vm.loadFiles()
+        if (reviewsRequested) vm.loadReviews()
+        if (commentsRequested) vm.loadComments()
+        if (eventsRequested) vm.loadEvents()
+    }
     var showMergeDialog by remember { mutableStateOf(false) }
     var showMergeWarningDialog by remember { mutableStateOf(false) }
     var showReviewDialog by remember { mutableStateOf(false) }
@@ -251,10 +270,6 @@ fun PullRequestDetailScreen(
         }
     }
 
-    LaunchedEffect(owner, repo, prNumber) {
-        vm.loadPullRequest(owner, repo, prNumber)
-    }
-
     Scaffold(
         topBar = {
             TopAppBar(
@@ -323,6 +338,11 @@ fun PullRequestDetailScreen(
             // line, every comment) in one frame, stalling complex PRs. Keys keep
             // per-item state (expanded diffs, drafts) across data refreshes.
             pr?.let { data ->
+                error?.let { message ->
+                    item(key = "detail-error", contentType = "error") {
+                        SectionError(message = message, onRetry = { vm.retry(owner, repo, prNumber) })
+                    }
+                }
 item(key = "title") {
                 // Title + state badge
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -508,7 +528,7 @@ item(key = "checks") {
                     summary = checkSummary,
                     runs = checkRuns,
                     isRefreshing = isRefreshingCheckRuns,
-                    onRefresh = { vm.refreshCheckRuns(owner, repo) },
+                    onRefresh = { vm.refreshCheckRuns() },
                 )
                 }
 
@@ -581,17 +601,22 @@ item(key = "checks") {
                 )
                 }
 
-                // ── Files Changed ── (lazy: one item per file)
+                // ── Files Changed ── (loaded once this section is reached)
                 item(key = "files-header", contentType = "header") {
+                    LaunchedEffect(Unit) { filesRequested = true }
+                    if (threadsError != null) {
+                        HorizontalDivider()
+                        SectionError(message = threadsError!!, onRetry = { vm.retryReviewComments() })
+                    }
                     HorizontalDivider()
                     Text(stringResource(R.string.pr_files_changed, files.size), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    if (isLoadingFiles) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
                 }
-                files.forEachIndexed { fi, file ->
-                    item(key = "file-$fi-${file.sha}", contentType = "diff") {
+                items(files, key = { "file-${it.filename}" }, contentType = { "diff" }) { file ->
                         FileDiffItem(
                             file = file,
                             commitId = pr?.head?.sha,
-                            reviewComments = reviewComments,
+                            reviewComments = commentsByPath[file.filename].orEmpty(),
                             isSendingLineComment = isSendingLineComment,
                             onPostLineComment = { path, commitId, line, body, _ ->
                                 vm.postLineComment(path, line, body)
@@ -601,13 +626,12 @@ item(key = "checks") {
                             onUnresolve = { rootId -> vm.unresolveThread(rootId) },
                             onEditInline = { id, body -> editingInlineId = id; editingInlineBody = body },
                             onDeleteInline = { id -> pendingDeleteInlineId = id },
-                            threadState = threadState.mapValues { ThreadState(it.value.threadId, it.value.isResolved) },
+                            threadState = diffThreads,
                             currentLogin = viewerLogin,
                             busyCommentIds = busyReviewComments,
                         )
-                    }
                 }
-                if (files.isEmpty() && filesError != null) {
+                if (filesError != null) {
                     item(key = "files-error", contentType = "error") {
                         HorizontalDivider()
                         SectionError(message = filesError!!, onRetry = { vm.retryFiles() })
@@ -617,7 +641,7 @@ item(key = "checks") {
                 // ── Inline Review Comments (root-level view for comments not
                 // tied to a specific file shown above) ──
                 item(key = "inline-comments-error", contentType = "error") {
-                if (reviewComments.isEmpty() && reviewCommentsError != null) {
+                if (reviewCommentsError != null) {
                     HorizontalDivider()
                     SectionError(message = reviewCommentsError!!, onRetry = { vm.retryReviewComments() })
                 }
@@ -625,6 +649,7 @@ item(key = "checks") {
 
                 // ── Reviews ── (lazy: one item per review)
                 item(key = "reviews-header", contentType = "header") {
+                    LaunchedEffect(Unit) { reviewsRequested = true }
                     HorizontalDivider()
                     // R5 — merge warning if any non-dismissed CHANGES_REQUESTED review exists.
                     val changesRequestedCount = reviews.count { it.state == "CHANGES_REQUESTED" && it.state != "DISMISSED" }
@@ -654,7 +679,7 @@ item(key = "checks") {
 
                     // Review submit entry (R1) — open PR only. ModalBottomSheet opened on tap.
                     if (data.state == "open" && !data.merged) {
-                        val currentLogin = vm.currentLogin.collectAsState().value
+                        val currentLogin = vm.currentLogin.collectAsStateWithLifecycle().value
                         val alreadyReviewedByMe = currentLogin != null &&
                             reviews.any { it.user?.login == currentLogin && it.state in setOf("APPROVED", "CHANGES_REQUESTED", "COMMENTED") }
                         OutlinedButton(
@@ -683,7 +708,9 @@ item(key = "checks") {
 
                 if (reviews.isEmpty()) {
                     item(key = "reviews-empty", contentType = "error") {
-                        if (reviewsError != null) {
+                        if (isLoadingReviews) {
+                            CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                        } else if (reviewsError != null) {
                             SectionError(message = reviewsError!!, onRetry = { vm.retryReviews() })
                         } else {
                             Text(stringResource(R.string.pr_no_reviews), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -702,23 +729,39 @@ item(key = "checks") {
                     }
                 }
 
-                // ── Comments ── (lazy: one item per comment)
+                // ── Comments ── (first page is loaded when this section is reached)
                 item(key = "comments-header", contentType = "header") {
+                    LaunchedEffect(Unit) { commentsRequested = true }
                     HorizontalDivider()
                     Text(stringResource(R.string.comments_title, comments.size), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    if (isLoadingComments) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
                 }
 
                 if (comments.isEmpty()) {
                     item(key = "comments-empty", contentType = "error") {
                         if (commentsError != null) {
                             SectionError(message = commentsError!!, onRetry = { vm.retryComments() })
-                        } else {
+                        } else if (!isLoadingComments) {
                             Text(stringResource(R.string.no_comments_yet), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 } else {
-                    vm.commentStates().forEach { state ->
-                        item(key = "comment-${state.comment.id}", contentType = "comment") {
+                    items(comments, key = { "comment-${it.id}" }, contentType = { "comment" }) { comment ->
+                            val login by vm.currentLogin.collectAsStateWithLifecycle()
+                            val reactionFlow = remember(vm, comment.id) { vm.commentReactionState(comment.id) }
+                            val reactionState by reactionFlow.collectAsStateWithLifecycle(
+                                initialValue = emptyMap<String, Long>() to false,
+                            )
+                            LaunchedEffect(comment.id, comment.reactions?.totalCount, login, readRevision) {
+                                vm.loadCommentReactions(comment.id)
+                            }
+                            val state = CommentUiState(
+                                comment = comment,
+                                repoContext = "$owner/$repo",
+                                isMine = login != null && comment.user?.login == login,
+                                viewerReactions = reactionState.first,
+                                isReacting = reactionState.second,
+                            )
                             CommentItem(
                                 state = state,
                                 onNavigateToUser = onNavigateToUser,
@@ -733,7 +776,6 @@ item(key = "checks") {
                                 onAddReaction = { content -> vm.toggleReaction(state.comment.id, content) },
                                 onRemoveReaction = { content -> vm.toggleReaction(state.comment.id, content) },
                             )
-                        }
                     }
                     commentsError?.let { err ->
                         item(key = "comments-error", contentType = "error") {
@@ -741,27 +783,36 @@ item(key = "checks") {
                         }
                     }
                 }
-
-item(key = "events", contentType = "events") {
-                // ── Timeline events (labeled / assigned / closed / merged / review_requested / …) ──
-                if (events.isNotEmpty()) {
-                    HorizontalDivider()
-                    Text(stringResource(R.string.issue_activity), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    events.forEach { ev -> com.pockethub.ui.components.IssueEventRow(ev, onNavigateToUser) }
-                    if (eventsError != null) {
-                        Text(
-                            eventsError!!,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                if (hasMoreComments) {
+                    item(key = "comments-more", contentType = "action") {
+                        TextButton(onClick = { vm.loadMoreComments() }, enabled = !isLoadingComments) {
+                            Text(stringResource(R.string.load_more_comments))
+                        }
                     }
                 }
+
+                item(key = "events-header", contentType = "header") {
+                    LaunchedEffect(Unit) { eventsRequested = true }
+                    HorizontalDivider()
+                    Text(stringResource(R.string.issue_activity), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    if (isLoadingEvents) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                }
+                items(eventGroups, key = { "events-${it.first().id}" }, contentType = { "events" }) { group ->
+                    Column {
+                        group.forEach { event -> com.pockethub.ui.components.IssueEventRow(event, onNavigateToUser) }
+                    }
+                }
+                eventsError?.let { message ->
+                    item(key = "events-error", contentType = "error") {
+                        SectionError(message = message, onRetry = { vm.retryEvents() })
+                    }
                 }
 
                 item(key = "comment-input") {
                     // Comment input
                     CommentInput(
                         isSending = isSendingComment,
+                        draftKey = "$owner/$repo#$prNumber",
                         onSend = { body -> vm.postComment(body) },
                     )
 

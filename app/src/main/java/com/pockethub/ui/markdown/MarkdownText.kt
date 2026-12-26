@@ -23,12 +23,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -87,8 +89,6 @@ fun MarkdownText(
 
     val codeBackgroundColor = MaterialTheme.colorScheme.surfaceVariant
     val accentColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
-    val mutedColor = MaterialTheme.colorScheme.onSurfaceVariant
-    val blockShape = RoundedCornerShape(8.dp)
     val linkResolver = rememberLinkResolver(repoContext)
     val imageResolver = rememberImageResolver(repoContext, defaultBranch)
     val uriHandler = LocalUriHandler.current
@@ -104,45 +104,36 @@ fun MarkdownText(
     // parse per-block on the UI thread during first layout.
     // Bundle the render inputs into one equality-safe key: the inline pass
     // must re-run when the theme (any color) or the resolvers change.
-    val inlineCtx = InlineToken.Ctx(
-        resolver = linkResolver,
-        imageResolver = imageResolver,
-        codeBackgroundColor = codeBackgroundColor,
-        linkColor = linkColor,
-        downloadColor = downloadColor,
-        imageLinkColor = imageLinkColor,
-        externalColor = externalColor,
-    )
-    val parsed by produceState<ParsedDoc>(
-        initialValue = ParsedDoc(emptyList(), null),
-        key1 = markdown,
-        key2 = inlineCtx,
+    val inlineCtx = remember(
+        linkResolver,
+        imageResolver,
+        codeBackgroundColor,
+        linkColor,
+        downloadColor,
+        imageLinkColor,
+        externalColor,
     ) {
-        value = withContext(Dispatchers.Default) {
-            try {
-                val c = inlineCtx
-                val blocks = parseMarkdown(cleanMarkdown(truncateOversized(markdown))).map { block ->
-                    val text = when (block) {
-                        is MdBlock.Heading -> block.text
-                        is MdBlock.Paragraph -> block.text
-                        is MdBlock.Alert -> block.text
-                        is MdBlock.Blockquote -> block.text
-                        is MdBlock.ListItem -> block.text
-                        else -> null // Table/CodeBlock/HorizontalRule render themselves
-                    }
-                    block to when (text) {
-                        null -> emptyList()
-                        else -> renderRichInline(
-                            text, c.resolver, c.imageResolver,
-                            c.codeBackgroundColor, c.linkColor, c.downloadColor,
-                            c.imageLinkColor, c.externalColor,
-                        )
-                    }
+        InlineToken.Ctx(
+            resolver = linkResolver,
+            imageResolver = imageResolver,
+            codeBackgroundColor = codeBackgroundColor,
+            linkColor = linkColor,
+            downloadColor = downloadColor,
+            imageLinkColor = imageLinkColor,
+            externalColor = externalColor,
+        )
+    }
+    // Key the state holder too: produceState alone retains the previous file's
+    // value until its new producer finishes, briefly exposing stale text/links.
+    val parsed by androidx.compose.runtime.key(markdown, inlineCtx) {
+        produceState<ParsedDoc>(initialValue = ParsedDoc(emptyList(), null)) {
+            value = withContext(Dispatchers.Default) {
+                try {
+                    sharedMarkdownPreparation.prepare(markdown, repoContext, defaultBranch, inlineCtx)
+                } catch (e: Throwable) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    ParsedDoc(emptyList(), e)
                 }
-                ParsedDoc(blocks, null)
-            } catch (e: Throwable) {
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                ParsedDoc(emptyList(), e) // parser is total in practice; surface if it ever isn't
             }
         }
     }
@@ -152,12 +143,8 @@ fun MarkdownText(
     // host screen (README, issues, PRs, comments, releases, file viewer) gets
     // ViewPager-style swiping between a document's images without having to
     // pass a gallery explicitly. A caller-supplied [imageGallery] still wins.
-    val effectiveGallery: List<String> = if (imageGallery.isNotEmpty()) imageGallery else {
-        val seen = LinkedHashSet<String>()
-        for ((_, parts) in parsed.blocks) {
-            for (part in parts) if (part is InlineToken.Image) seen.add(part.src)
-        }
-        seen.toList()
+    val effectiveGallery: List<String> = remember(imageGallery, parsed.gallery) {
+        if (imageGallery.isNotEmpty()) imageGallery else parsed.gallery
     }
 
     val onTap: (String, LinkKind) -> Unit = { url, kind ->
@@ -197,7 +184,30 @@ fun MarkdownText(
     PagerAwareSelectionContainer(modifier = modifier) {
     Column {
         parsed.error?.let { MarkdownErrorBox(it) }
-        parsed.blocks.forEach { (block, parts) ->
+        MarkdownBlocks(parsed.blocks.map { it.first }, parsed.inlineParts, onTap)
+    }
+    } // SelectionContainer
+}
+
+/** All block types share the same renderer at top level and inside quotes. */
+@Composable
+private fun MarkdownBlocks(
+    blocks: List<MdBlock>,
+    inlineParts: Map<String, List<InlineToken>>,
+    onTap: (String, LinkKind) -> Unit,
+) {
+    val blockShape = RoundedCornerShape(8.dp)
+    val mutedColor = MaterialTheme.colorScheme.onSurfaceVariant
+    Column {
+        blocks.forEach { block ->
+            val parts = when (block) {
+                is MdBlock.Heading -> inlineParts.getValue(block.text)
+                is MdBlock.Paragraph -> inlineParts.getValue(block.text)
+                is MdBlock.Alert -> inlineParts.getValue(block.text)
+                is MdBlock.Blockquote -> inlineParts.getValue(block.text)
+                is MdBlock.ListItem -> inlineParts.getValue(block.text)
+                else -> emptyList()
+            }
             when (block) {
                 is MdBlock.Heading -> {
                     // Phone-tuned scale: M3 headline sizes (28/24sp) eat
@@ -270,55 +280,21 @@ fun MarkdownText(
                 }
 
                 is MdBlock.QuoteBlocks -> {
-                    Row(
+                    // Image FlowRows/SubcomposeLayouts do not support intrinsic measurements.
+                    // Draw the rule after normal measurement instead of querying the whole subtree.
+                    Box(
                         Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 4.dp),
-                    ) {
-                        Box(
-                            Modifier
-                                .width(3.dp)
-                                .height(IntrinsicSize.Min)
-                                .fillMaxHeight()
-                                .background(mutedColor.copy(alpha = 0.6f), RoundedCornerShape(2.dp)),
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Column {
-                            block.blocks.forEach { sub ->
-                                when (sub) {
-                                    is MdBlock.Paragraph -> RichParagraph(
-                                        renderRichInline(sub.text, linkResolver, imageResolver, codeBackgroundColor, linkColor, downloadColor, imageLinkColor, externalColor),
-                                        onTap,
-                                    )
-                                    is MdBlock.Heading -> RenderInlineParts(
-                                        renderRichInline(sub.text, linkResolver, imageResolver, codeBackgroundColor, linkColor, downloadColor, imageLinkColor, externalColor),
-                                        MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                        onTap,
-                                    )
-                                    is MdBlock.ListItem -> SimpleListItem(
-                                        if (sub.ordered) "${sub.index}. " else "• ",
-                                        renderRichInline(sub.text, linkResolver, imageResolver, codeBackgroundColor, linkColor, downloadColor, imageLinkColor, externalColor),
-                                        (sub.level - 1) * 14,
-                                        onTap,
-                                    )
-                                    is MdBlock.CodeBlock -> Text(
-                                        sub.code,
-                                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(MaterialTheme.colorScheme.surfaceVariant)
-                                            .padding(8.dp),
-                                    )
-                                    is MdBlock.Blockquote -> RichParagraph(
-                                        renderRichInline(sub.text, linkResolver, imageResolver, codeBackgroundColor, linkColor, downloadColor, imageLinkColor, externalColor),
-                                        onTap,
-                                    )
-                                    else -> {}
-                                }
+                            .padding(vertical = 4.dp)
+                            .drawBehind {
+                                val x = 1.5.dp.toPx()
+                                drawLine(mutedColor.copy(alpha = 0.6f),
+                                    androidx.compose.ui.geometry.Offset(x, 0f),
+                                    androidx.compose.ui.geometry.Offset(x, size.height), 3.dp.toPx())
                             }
-                        }
+                            .padding(start = 13.dp),
+                    ) {
+                        MarkdownBlocks(block.blocks, inlineParts, onTap)
                     }
                     Spacer(Modifier.height(4.dp))
                 }
@@ -336,13 +312,7 @@ fun MarkdownText(
                 is MdBlock.Table -> {
                     TableBlock(
                         block,
-                        linkResolver,
-                        imageResolver,
-                        codeBackgroundColor,
-                        linkColor,
-                        downloadColor,
-                        imageLinkColor,
-                        externalColor,
+                        inlineParts,
                         onTap,
                     )
                 }
@@ -355,7 +325,6 @@ fun MarkdownText(
             }
         }
     }
-    } // SelectionContainer
 }
 
 /**
@@ -519,10 +488,13 @@ private fun SimpleListItem(
     Row(Modifier.padding(start = indentDp.dp, bottom = 3.dp)) {
         Text(
             bullet,
+            modifier = Modifier.alignByBaseline(),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        RichParagraph(parts, onTap)
+        Box(Modifier.weight(1f).alignBy(androidx.compose.ui.layout.FirstBaseline)) {
+            RichParagraph(parts, onTap)
+        }
     }
 }
 
@@ -602,9 +574,3 @@ internal sealed class InlineToken {
         val externalColor: androidx.compose.ui.graphics.Color,
     )
 }
-
-/** Result of the combined block+inline parse: pre-tokenized blocks or the parse error. */
-private data class ParsedDoc(
-    val blocks: List<Pair<MdBlock, List<InlineToken>>>,
-    val error: Throwable?,
-)

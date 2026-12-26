@@ -1,0 +1,410 @@
+[
+  {
+    "repo": "cheaper-inference/OmniRoute",
+    "src": "docs/diagrams/readme-hero.svg",
+    "url": "https://raw.githubusercontent.com/cheaper-inference/OmniRoute/68b36bec98bfa031d391f89472a7f9b1d0182e0d/docs/diagrams/readme-hero.svg",
+    "file": "omniroute/readme-hero.svg",
+    "bytes": 43992,
+    "sha256": "429a574c0f42ee163426e3085875d6465acd6ebc96e926a60489a20ab0af9a4e"
+  },
+  {
+    "repo": "cheaper-inference/OmniRoute",
+    "src": "docs/diagrams/readme-lts-rail.svg",
+    "url": "https://raw.githubusercontent.com/cheaper-inference/OmniRoute/68b36bec98bfa031d391f89472a7f9b1d0182e0d/docs/diagrams/readme-lts-rail.svg",
+    "file": "omniroute/readme-lts-rail.svg",
+    "bytes": 40905,
+    "sha256": "f8ef541d035ad6288e92c932a8d7cc2ac4026883d3dd401499e43b18594f35c0"
+  },
+  {
+    "repo": "cheaper-inference/OmniRoute",
+    "src": "docs/diagrams/works-zero-config.svg",
+    "url": "https://raw.githubusercontent.com/cheaper-inference/OmniRoute/68b36bec98bfa031d391f89472a7f9b1d0182e0d/docs/diagrams/works-zero-config.svg",
+    "file": "omniroute/works-zero-config.svg",
+    "bytes": 49297,
+    "sha256": "4b6df6c2c0e266c7a4074ac075bd99cb60dcfee08960ad42e2440118b9689061"
+  },
+  {
+    "repo": "stablyai/orca",
+    "src": "docs/assets/claude-logo.svg",
+    "url": "https://raw.githubusercontent.com/stablyai/orca/4371e52e48f6e67e4526003a8c03f6daebc3d161/docs/assets/claude-logo.svg",
+    "file": "orca/claude-logo.svg",
+    "bytes": 1785,
+    "sha256": "609957f16f4c95d003a816b3cf4ec59e2bdfd0a9933bd2b0cd0574ce766e94ef"
+  },
+  {
+    "repo": "debpalash/VoiceStudio",
+    "src": "docs/logo.png",
+    "url": "https://raw.githubusercontent.com/debpalash/VoiceStudio/5034c02bb81f448cfa9393f1c222206541b3e7ad/docs/logo.png",
+    "file": "voicestudio/logo.png",
+    "bytes": 89957,
+    "sha256": "410e52c6181af589fc702e6e091cb4ddaba1866ba667b82e2241e9e95b05ed1d"
+  },
+  {
+    "repo": "tashfeenahmed/freellmapi",
+    "src": "repo-assets/providers/google.png",
+    "url": "https://raw.githubusercontent.com/tashfeenahmed/freellmapi/dc8228cd45f498ffe37f20920af480207cc3745e/repo-assets/providers/google.png",
+    "file": "freellmapi/google.png",
+    "bytes": 5684,
+    "sha256": "e7139f81e7b9c9eafb28071a74a59ababc26558895ec4b47c0f449682f18bd12"
+  },
+  {
+    "repo": "tashfeenahmed/freellmapi",
+    "src": "repo-assets/providers/groq.png",
+    "url": "https://raw.githubusercontent.com/tashfeenahmed/freellmapi/dc8228cd45f498ffe37f20920af480207cc3745e/repo-assets/providers/groq.png",
+    "file": "freellmapi/groq.png",
+    "bytes": 4402,
+    "sha256": "bb018de642bd10aa7b7a64d90fb76b26da2b264627aa1278f9306c034f98c898"
+  },
+  {
+    "repo": "tashfeenahmed/freellmapi",
+    "src": "repo-assets/providers/groq-dark.png",
+    "url": "https://raw.githubusercontent.com/tashfeenahmed/freellmapi/dc8228cd45f498ffe37f20920af480207cc3745e/repo-assets/providers/groq-dark.png",
+    "file": "freellmapi/groq-dark.png",
+    "bytes": 4424,
+    "sha256": "de0d9a7dc3b6419ba9c4c546b8f76273e4d46469340089a8d8aa85e010febe8f"
+  },
+  {
+    "repo": "tashfeenahmed/freellmapi",
+    "src": "repo-assets/providers/cerebras.png",
+    "url": "https://raw.githubusercontent.com/tashfeenahmed/freellmapi/dc8228cd45f498ffe37f20920af480207cc3745e/repo-assets/providers/cerebras.png",
+    "file": "freellmapi/cerebras.png",
+    "bytes": 10125,
+    "sha256": "ea1651f7dc9b580ec989d53021c61080fce64f46823dd6d592a166194b485c99"
+  },
+  {
+    "repo": "tashfeenahmed/freellmapi",
+    "src": "repo-assets/providers/opencode.png",
+    "url": "https://raw.githubusercontent.com/tashfeenahmed/freellmapi/dc8228cd45f498ffe37f20920af480207cc3745e/repo-assets/providers/opencode.png",
+    "file": "freellmapi/opencode.png",
+    "bytes": 1773,
+    "sha256": "8dd736cfa2628863a6e008a134d2094da69727d7359caca5bd05fe322ab13905"
+  },
+  {
+    "repo": "tashfeenahmed/freellmapi",
+    "src": "repo-assets/providers/opencode-dark.png",
+    "url": "https://raw.githubusercontent.com/tashfeenahmed/freellmapi/dc8228cd45f498ffe37f20920af480207cc3745e/repo-assets/providers/opencode-dark.png",
+    "file": "freellmapi/opencode-dark.png",
+    "bytes": 1773,
+    "sha256": "017ff9bc277303d042baa12017be114f876b045260603528f5a7beedfdd6c714"
+  },
+  {
+    "repo": "tashfeenahmed/freellmapi",
+    "src": "repo-assets/providers/mistral.png",
+    "url": "https://raw.githubusercontent.com/tashfeenahmed/freellmapi/dc8228cd45f498ffe37f20920af480207cc3745e/repo-assets/providers/mistral.png",
+    "file": "freellmapi/mistral.png",
+    "bytes": 1803,
+    "sha256": "f3b97d586f84e68b8031c74b34bebe4651ee0cb130831ac9b97cb64e1820a2ef"
+  },
+  {
+    "repo": "tashfeenahmed/freellmapi",
+    "src": "repo-assets/providers/openrouter.png",
+    "url": "https://raw.githubusercontent.com/tashfeenahmed/freellmapi/dc8228cd45f498ffe37f20920af480207cc3745e/repo-assets/providers/openrouter.png",
+    "file": "freellmapi/openrouter.png",
+    "bytes": 4055,
+    "sha256": "beffae2e08c6bac23bce327ca6f09b10d35beb418f49a54ff30ab5b0ec159e22"
+  },
+  {
+    "repo": "tashfeenahmed/freellmapi",
+    "src": "repo-assets/providers/cloudflare.png",
+    "url": "https://raw.githubusercontent.com/tashfeenahmed/freellmapi/dc8228cd45f498ffe37f20920af480207cc3745e/repo-assets/providers/cloudflare.png",
+    "file": "freellmapi/cloudflare.png",
+    "bytes": 3250,
+    "sha256": "9307b06d397dcb6d44a7a1318f6981da1672f4fa750f21cd373f10408a574c4f"
+  },
+  {
+    "repo": "tashfeenahmed/freellmapi",
+    "src": "repo-assets/providers/cohere.png",
+    "url": "https://raw.githubusercontent.com/tashfeenahmed/freellmapi/dc8228cd45f498ffe37f20920af480207cc3745e/repo-assets/providers/cohere.png",
+    "file": "freellmapi/cohere.png",
+    "bytes": 5122,
+    "sha256": "81a4521ebb2e33befce5c347c7c21fb8d4eda4212152d6a7a19f15408a0bd18d"
+  },
+  {
+    "repo": "tashfeenahmed/freellmapi",
+    "src": "repo-assets/providers/zhipu.png",
+    "url": "https://raw.githubusercontent.com/tashfeenahmed/freellmapi/dc8228cd45f498ffe37f20920af480207cc3745e/repo-assets/providers/zhipu.png",
+    "file": "freellmapi/zhipu.png",
+    "bytes": 7823,
+    "sha256": "612dca42bba94fd6e760eea79bb34ee8f40f23e24944e58075d6a9ff43b6801a"
+  },
+  {
+    "repo": "tashfeenahmed/freellmapi",
+    "src": "repo-assets/providers/nvidia.png",
+    "url": "https://raw.githubusercontent.com/tashfeenahmed/freellmapi/dc8228cd45f498ffe37f20920af480207cc3745e/repo-assets/providers/nvidia.png",
+    "file": "freellmapi/nvidia.png",
+    "bytes": 6422,
+    "sha256": "5a059cec39a179d3de978fb5c83d80882f8bad61e016b9ac5a87ec8cc8dee721"
+  },
+  {
+    "repo": "tashfeenahmed/freellmapi",
+    "src": "repo-assets/providers/huggingface.png",
+    "url": "https://raw.githubusercontent.com/tashfeenahmed/freellmapi/dc8228cd45f498ffe37f20920af480207cc3745e/repo-assets/providers/huggingface.png",
+    "file": "freellmapi/huggingface.png",
+    "bytes": 11956,
+    "sha256": "6b74e152a383526a3e37181d4aafc6dc22bebe6047eb54d78882204857fe60e4"
+  },
+  {
+    "repo": "stablyai/orca",
+    "src": "https://www.google.com/s2/favicons?domain=openai.com&sz=64",
+    "url": "https://www.google.com/s2/favicons?domain=openai.com&sz=64",
+    "file": "orca/original-20a0f6e61c75e493.png",
+    "bytes": 821,
+    "sha256": "2ff9b8cfca7058061442eb0fbf62141a1c15ebc64f4d4fc17137cbfdd4f753a5"
+  },
+  {
+    "repo": "stablyai/orca",
+    "src": "https://www.google.com/s2/favicons?domain=x.ai&sz=64",
+    "url": "https://www.google.com/s2/favicons?domain=x.ai&sz=64",
+    "file": "orca/original-8ff979ee5ec2768e.png",
+    "bytes": 567,
+    "sha256": "09640b467c537d6c1737c94fb524d692903c7bbe484850a68818ead6040f2bf9"
+  },
+  {
+    "repo": "stablyai/orca",
+    "src": "https://www.google.com/s2/favicons?domain=cursor.com&sz=64",
+    "url": "https://www.google.com/s2/favicons?domain=cursor.com&sz=64",
+    "file": "orca/original-8162672184c6cd7b.png",
+    "bytes": 793,
+    "sha256": "04e29f15ee4f692015ea174b866050591fe374d25b8aaa129a73a4f0801f0340"
+  },
+  {
+    "repo": "stablyai/orca",
+    "src": "https://www.google.com/s2/favicons?domain=github.com&sz=64",
+    "url": "https://www.google.com/s2/favicons?domain=github.com&sz=64",
+    "file": "orca/original-1427ce21151a6cae.png",
+    "bytes": 519,
+    "sha256": "1a81fbfbf0a8efe0a8a9a16f0951e679dbbda131fe014a150176056199968e06"
+  },
+  {
+    "repo": "stablyai/orca",
+    "src": "src/shared/agent-icons/muse.png",
+    "url": "https://raw.githubusercontent.com/stablyai/orca/4371e52e48f6e67e4526003a8c03f6daebc3d161/src/shared/agent-icons/muse.png",
+    "file": "orca/original-d12eb58ff99178b9.png",
+    "bytes": 2003,
+    "sha256": "02f058114c3e79b0a9f3fa7b50cd88c3f9a1cff9860101b6b50513d81d4dc48b"
+  },
+  {
+    "repo": "stablyai/orca",
+    "src": "src/shared/agent-icons/dsh.png",
+    "url": "https://raw.githubusercontent.com/stablyai/orca/4371e52e48f6e67e4526003a8c03f6daebc3d161/src/shared/agent-icons/dsh.png",
+    "file": "orca/original-91db74e99b12776d.png",
+    "bytes": 654,
+    "sha256": "8b56b0e4a07cd0fd48c21ef61f0ad9373dc824bc4c8a1da7234ae6b410dd4a1a"
+  },
+  {
+    "repo": "stablyai/orca",
+    "src": "src/shared/agent-icons/zcode.png",
+    "url": "https://raw.githubusercontent.com/stablyai/orca/4371e52e48f6e67e4526003a8c03f6daebc3d161/src/shared/agent-icons/zcode.png",
+    "file": "orca/original-0df587661a3d1377.png",
+    "bytes": 2598,
+    "sha256": "c8106add30b51df25f3c0b331b6b2607eb60161b2d3c41c2cbc2ba2fb7c809a7"
+  },
+  {
+    "repo": "stablyai/orca",
+    "src": "https://www.google.com/s2/favicons?domain=opencode.ai&sz=64",
+    "url": "https://www.google.com/s2/favicons?domain=opencode.ai&sz=64",
+    "file": "orca/original-ff6a1e4e386ef76f.png",
+    "bytes": 181,
+    "sha256": "c76c2913b058e2fde9a694d305356bc3bb48e68f46f73169d20e7ce2d3aafc41"
+  },
+  {
+    "repo": "stablyai/orca",
+    "src": "https://www.google.com/s2/favicons?domain=mimo.xiaomi.com&sz=64",
+    "url": "https://www.google.com/s2/favicons?domain=mimo.xiaomi.com&sz=64",
+    "file": "orca/original-33440eff3b4fe5ac.png",
+    "bytes": 551,
+    "sha256": "f707e4d133dac2391abca834b986f78e533bcacf8959f10021d7d7872a82b3ff"
+  },
+  {
+    "repo": "stablyai/orca",
+    "src": "https://www.google.com/s2/favicons?domain=ampcode.com&sz=64",
+    "url": "https://www.google.com/s2/favicons?domain=ampcode.com&sz=64",
+    "file": "orca/original-8f7692218710ac49.png",
+    "bytes": 1068,
+    "sha256": "262b3b5b9f6f1f33ae88fdda30d6cfe6ea06b00cd178bc1f2a3e3e5c5029aa33"
+  },
+  {
+    "repo": "stablyai/orca",
+    "src": "resources/openclaude-logo.png",
+    "url": "https://raw.githubusercontent.com/stablyai/orca/4371e52e48f6e67e4526003a8c03f6daebc3d161/resources/openclaude-logo.png",
+    "file": "orca/original-1a78ea5bd77c2eff.png",
+    "bytes": 35062,
+    "sha256": "791d5fad1eb734fe3ff6849bd413d8b4b32409caf515a8f7857b28f88f062ee3"
+  },
+  {
+    "repo": "stablyai/orca",
+    "src": "https://www.google.com/s2/favicons?domain=antigravity.google&sz=64",
+    "url": "https://www.google.com/s2/favicons?domain=antigravity.google&sz=64",
+    "file": "orca/original-12d9c416fc22bc5c.png",
+    "bytes": 1042,
+    "sha256": "6cbcb854cc3720f4e774c3dd8738d3a5f372c53a6e08daf78f40d5d1d81a22cd"
+  },
+  {
+    "repo": "stablyai/orca",
+    "src": "https://pi.dev/favicon.svg",
+    "url": "https://pi.dev/favicon.svg",
+    "file": "orca/original-cc7d91b9e862d81f.svg",
+    "bytes": 438,
+    "sha256": "d266b2c1d2c7bf169ca30d438963b176fba16fea6263b9ac30c8302f34ad7ce7"
+  },
+  {
+    "repo": "stablyai/orca",
+    "src": "https://omp.sh/favicon.svg",
+    "url": "https://omp.sh/favicon.svg",
+    "file": "orca/original-08d9c24d054cd26d.svg",
+    "bytes": 434,
+    "sha256": "d66cd359fe20f0fe8768082dfa741ee85fadd1d28145b5d2cf9d2243625265e9"
+  },
+  {
+    "repo": "stablyai/orca",
+    "src": "https://www.google.com/s2/favicons?domain=nousresearch.com&sz=64",
+    "url": "https://www.google.com/s2/favicons?domain=nousresearch.com&sz=64",
+    "file": "orca/original-8bb1f505020f7bda.png",
+    "bytes": 4416,
+    "sha256": "df2d797d45dc0e71efd99c989e1743920734b5f71bc3545beb33f67f5d409e3c"
+  },
+  {
+    "repo": "stablyai/orca",
+    "src": "https://www.google.com/s2/favicons?domain=devin.ai&sz=64",
+    "url": "https://www.google.com/s2/favicons?domain=devin.ai&sz=64",
+    "file": "orca/original-f3b91bd27198af2e.png",
+    "bytes": 582,
+    "sha256": "e3baeba92f68b6eccf2cc7ce19bb003f838bbd61e71070ae4c5e4ba728a41c73"
+  },
+  {
+    "repo": "stablyai/orca",
+    "src": "https://www.google.com/s2/favicons?domain=goose-docs.ai&sz=64",
+    "url": "https://www.google.com/s2/favicons?domain=goose-docs.ai&sz=64",
+    "file": "orca/original-175e554e57fdcf75.png",
+    "bytes": 1359,
+    "sha256": "a3abfdd2734de5b42ee2878cd446549ac14424d42fb2c06424a75aba78afa2ca"
+  },
+  {
+    "repo": "stablyai/orca",
+    "src": "https://www.google.com/s2/favicons?domain=augmentcode.com&sz=64",
+    "url": "https://www.google.com/s2/favicons?domain=augmentcode.com&sz=64",
+    "file": "orca/original-d59262ced9aadc38.png",
+    "bytes": 587,
+    "sha256": "50651aaef44bc89330e5d87305e035468f97d2fbfce769ef19c3548193710edc"
+  },
+  {
+    "repo": "stablyai/orca",
+    "src": "https://www.google.com/s2/favicons?domain=autohand.ai&sz=64",
+    "url": "https://www.google.com/s2/favicons?domain=autohand.ai&sz=64",
+    "file": "orca/original-b9fcce404caceda8.png",
+    "bytes": 483,
+    "sha256": "d677d8b8eae5882f6eb96af9e01ad443c228ec9ea5b3c44e33efdc1beca7a517"
+  },
+  {
+    "repo": "stablyai/orca",
+    "src": "https://www.google.com/s2/favicons?domain=charm.sh&sz=64",
+    "url": "https://www.google.com/s2/favicons?domain=charm.sh&sz=64",
+    "file": "orca/original-96955071a385424d.png",
+    "bytes": 1294,
+    "sha256": "b4c83a8ebb262554166e0be3b20dab43ae653a161ba44e21e9aa4b9aa2626cf7"
+  },
+  {
+    "repo": "stablyai/orca",
+    "src": "https://www.google.com/s2/favicons?domain=cline.bot&sz=64",
+    "url": "https://www.google.com/s2/favicons?domain=cline.bot&sz=64",
+    "file": "orca/original-77088d2f80f91cad.png",
+    "bytes": 627,
+    "sha256": "08021c18bce46576d1085ffaa17eee88eb5e60869ab467697571d87ccb2152df"
+  },
+  {
+    "repo": "stablyai/orca",
+    "src": "https://www.google.com/s2/favicons?domain=codebuff.com&sz=64",
+    "url": "https://www.google.com/s2/favicons?domain=codebuff.com&sz=64",
+    "file": "orca/original-c67a1c56c84a2b9c.png",
+    "bytes": 380,
+    "sha256": "422e4f37c6446561ff2bde624b36b545046ea5a0d88ea2e4ca33279f406d8070"
+  },
+  {
+    "repo": "stablyai/orca",
+    "src": "src/shared/agent-icons/freebuff.png",
+    "url": "https://raw.githubusercontent.com/stablyai/orca/4371e52e48f6e67e4526003a8c03f6daebc3d161/src/shared/agent-icons/freebuff.png",
+    "file": "orca/original-eb5e00b736fb51e4.png",
+    "bytes": 4433,
+    "sha256": "43530e9cfe9434fe7622439cd923b9a42fafe9e76b20cb1fd7fa157663628f1c"
+  },
+  {
+    "repo": "stablyai/orca",
+    "src": "https://www.google.com/s2/favicons?domain=commandcode.ai&sz=64",
+    "url": "https://www.google.com/s2/favicons?domain=commandcode.ai&sz=64",
+    "file": "orca/original-a0c8c940e1bd4a8d.png",
+    "bytes": 394,
+    "sha256": "5ff6cf164fffd2e72e38096d941ebedf55b2791aceb443e6941ec3967f00e790"
+  },
+  {
+    "repo": "stablyai/orca",
+    "src": "https://www.google.com/s2/favicons?domain=continue.dev&sz=64",
+    "url": "https://www.google.com/s2/favicons?domain=continue.dev&sz=64",
+    "file": "orca/original-14c8b478fa586faa.png",
+    "bytes": 813,
+    "sha256": "deb002a878a055cf1313ffd1c648a77687b27a1de22ae7615ba2c418482a0c1e"
+  },
+  {
+    "repo": "stablyai/orca",
+    "src": "docs/assets/droid-logo.svg",
+    "url": "https://raw.githubusercontent.com/stablyai/orca/4371e52e48f6e67e4526003a8c03f6daebc3d161/docs/assets/droid-logo.svg",
+    "file": "orca/original-8cf7b0e8dfa38771.svg",
+    "bytes": 6221,
+    "sha256": "f78b3af3d2142e73824aad3ff94eb624d0cd40714b3f7bbac84eefb3bd659a1f"
+  },
+  {
+    "repo": "stablyai/orca",
+    "src": "https://raw.githubusercontent.com/Kilo-Org/kilocode/main/packages/kilo-vscode/assets/icons/kilo-light.svg",
+    "url": "https://raw.githubusercontent.com/Kilo-Org/kilocode/main/packages/kilo-vscode/assets/icons/kilo-light.svg",
+    "file": "orca/original-34a56112bc4c910d.svg",
+    "bytes": 552,
+    "sha256": "73f7e619b9b10732fa23fdb7946f5abb6f77f6145047db01aa6127681e302b01"
+  },
+  {
+    "repo": "stablyai/orca",
+    "src": "https://www.google.com/s2/favicons?domain=moonshot.cn&sz=64",
+    "url": "https://www.google.com/s2/favicons?domain=moonshot.cn&sz=64",
+    "file": "orca/original-1c4859e9c08cf4a1.png",
+    "bytes": 1664,
+    "sha256": "179d5d5014667ad5605c92cfeb72318e40683bc28001216582f8abc600877795"
+  },
+  {
+    "repo": "stablyai/orca",
+    "src": "https://www.google.com/s2/favicons?domain=kiro.dev&sz=64",
+    "url": "https://www.google.com/s2/favicons?domain=kiro.dev&sz=64",
+    "file": "orca/original-2d18a763112977fb.png",
+    "bytes": 652,
+    "sha256": "357403d2cf34fadd85d3d3b8f4d35ab504f61b023a8f4037587bd90bcbabfa93"
+  },
+  {
+    "repo": "stablyai/orca",
+    "src": "https://www.google.com/s2/favicons?domain=mistral.ai&sz=64",
+    "url": "https://www.google.com/s2/favicons?domain=mistral.ai&sz=64",
+    "file": "orca/original-332140f1e10bc2b0.png",
+    "bytes": 377,
+    "sha256": "629301790349c8423505f8ddc0ae28c2c3bd395a6d6e6da5b13ed4d71bde5a3d"
+  },
+  {
+    "repo": "stablyai/orca",
+    "src": "https://www.google.com/s2/favicons?domain=qwenlm.github.io&sz=64",
+    "url": "https://www.google.com/s2/favicons?domain=qwenlm.github.io&sz=64",
+    "file": "orca/original-354a0b3eb167df51.png",
+    "bytes": 1261,
+    "sha256": "f9a49592809c1357495bcbe97fd253d6cbaf6954027f09a040893ca1610c0e55"
+  },
+  {
+    "repo": "stablyai/orca",
+    "src": "https://www.google.com/s2/favicons?domain=atlassian.com&sz=64",
+    "url": "https://www.google.com/s2/favicons?domain=atlassian.com&sz=64",
+    "file": "orca/original-a92a0cb018755911.png",
+    "bytes": 988,
+    "sha256": "9f049b383d89575326e520ca432814561417fe7fecc196f2d15ff4acf2fb3857"
+  },
+  {
+    "repo": "debpalash/VoiceStudio",
+    "src": "https://trendshift.io/api/badge/repositories/28176",
+    "url": "https://trendshift.io/api/badge/repositories/28176",
+    "file": "voicestudio/original-1f84a03db5eff27f.svg",
+    "bytes": 5195,
+    "sha256": "f4647687d813ebdaeb7da5017da1e20323af0a626059d528d1ccf084f3bdb778"
+  }
+]

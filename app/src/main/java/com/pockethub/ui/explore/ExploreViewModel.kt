@@ -10,6 +10,8 @@ import com.pockethub.data.remote.feed.FeedSourceOption
 import com.pockethub.data.remote.feed.FeedSourceRepository
 import com.pockethub.data.remote.feed.FeedSourceService
 import com.pockethub.data.remote.feed.FeedTab
+import com.pockethub.data.remote.feed.TrendshiftDates
+import com.pockethub.data.remote.feed.TrendshiftPeriod
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,6 +34,7 @@ class ExploreViewModel @Inject constructor(
     private val sourceRepo: FeedSourceRepository,
     private val accounts: AccountRepository,
     private val settings: com.pockethub.data.remote.SettingsRepository,
+    private val trendshift: com.pockethub.data.remote.feed.TrendshiftRepository,
 ) : ViewModel() {
 
     /** Pinned repos (owner/repo slugs) shown at the top of the Explore tab. */
@@ -52,7 +55,19 @@ class ExploreViewModel @Inject constructor(
     val error: StateFlow<String?> = _error
 
     private val _section = MutableStateFlow(ExploreSection.TRENDING)
-    val section: StateFlow<ExploreSection> = _section
+    val section: StateFlow<ExploreSection> = _section.asStateFlow()
+
+    /** Restores the last selected section once; [load] waits on it so the very
+     *  first fetch already targets the right feed instead of trending. */
+    private val sectionRestored = kotlinx.coroutines.CompletableDeferred<Unit>()
+    init {
+        viewModelScope.launch {
+            sourceRepo.exploreSection.first()
+                ?.let { runCatching { ExploreSection.valueOf(it) }.getOrNull() }
+                ?.let { _section.value = it }
+            sectionRestored.complete(Unit)
+        }
+    }
 
     private val _trending = MutableStateFlow<List<DiscoverItem>>(emptyList())
     val trending: StateFlow<List<DiscoverItem>> = _trending
@@ -73,7 +88,7 @@ class ExploreViewModel @Inject constructor(
 
     val featuredSourceOption: StateFlow<FeedSourceOption> = sourceRepo.configFlow(FeedTab.FEATURED)
         .map { FeedSourceOption.fromId(it.sourceId) }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, FeedSourceOption.OSS_INSIGHT)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, FeedSourceOption.TRENDSHIFT)
 
     val followingSourceOption: StateFlow<FeedSourceOption> = sourceRepo.configFlow(FeedTab.FOLLOWING)
         .map { FeedSourceOption.fromId(it.sourceId) }
@@ -88,6 +103,36 @@ class ExploreViewModel @Inject constructor(
     val trendingRange: StateFlow<String> = sourceRepo.configFlow(FeedTab.TRENDING)
         .map { it.trendingRange }
         .stateIn(viewModelScope, SharingStarted.Eagerly, "Daily")
+
+    /** Trendshift period + language — persisted on the FEATURED tab config. */
+    private val _trendshiftLanguages = MutableStateFlow<List<String>>(emptyList())
+    val trendshiftLanguages: StateFlow<List<String>> = _trendshiftLanguages.asStateFlow()
+
+    /** Fetch the language list once; the language picker opens lazily. */
+    fun ensureTrendshiftLanguages() {
+        if (_trendshiftLanguages.value.isNotEmpty()) return
+        viewModelScope.launch {
+            trendshift.languages()?.let { _trendshiftLanguages.value = it }
+        }
+    }
+
+    val trendshiftPeriod: StateFlow<String> = sourceRepo.configFlow(FeedTab.FEATURED)
+        .map { it.trendshiftPeriod }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, "daily")
+
+    val trendshiftLanguage: StateFlow<String> = sourceRepo.configFlow(FeedTab.FEATURED)
+        .map { it.trendshiftLanguage }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, "")
+
+    /** Persisted date window key for the current period; blank = "now". */
+    val trendshiftDate: StateFlow<String> = sourceRepo.configFlow(FeedTab.FEATURED)
+        .map { cfg ->
+            TrendshiftDates.sanitize(
+                TrendshiftPeriod.fromId(cfg.trendshiftPeriod),
+                cfg.trendshiftDate,
+            )
+        }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, "")
 
     /** Komi top charts filters — same pattern as the language/range chips. */
     val komiCategory: StateFlow<String> = sourceRepo.configFlow(FeedTab.TRENDING)
@@ -104,6 +149,7 @@ class ExploreViewModel @Inject constructor(
     fun switchSection(section: ExploreSection) {
         if (_section.value == section) return
         _section.value = section
+        viewModelScope.launch { sourceRepo.setExploreSection(section.name) }
         load()
     }
 
@@ -123,11 +169,29 @@ class ExploreViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Called by the Trendshift period / date / language controls on the
+     * Featured tab. Switching period drops the old window key (a date means
+     * something else in another period) — see [setTrendshiftPeriod].
+     */
+    fun setTrendshiftFilters(period: String, language: String, dateKey: String = trendshiftDate.value) {
+        viewModelScope.launch {
+            sourceRepo.setTrendshiftOptions(FeedTab.FEATURED, period, language, dateKey)
+            if (_section.value == ExploreSection.FEATURED) load()
+        }
+    }
+
+    /** Switching tier resets the window to "now", same as the site's tier tabs. */
+    fun setTrendshiftPeriod(period: String, language: String) {
+        setTrendshiftFilters(period, language, "")
+    }
+
     /** Standard load (cache-friendly, prefers hits). User-initiated refresh is [refresh]. */
     private fun launchLoad(forceFresh: Boolean) {
         loadJob?.cancel()
         val requestId = ++loadRequestId
         loadJob = viewModelScope.launch {
+            sectionRestored.await()
             _isLoading.update { true }
             _error.update { null }
             try {

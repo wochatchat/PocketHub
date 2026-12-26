@@ -69,11 +69,11 @@ enum class FeedSourceOption(
         defaultBaseUrl = "https://api.github-store.org/v1/",
     ),
 
-    // Public discovery sources. OSS Insight and Hacker News are intentionally
+    // Public discovery sources. Trendshift and Hacker News are intentionally
     // retained as built-in defaults alongside the official GitHub source.
-    OSS_INSIGHT(
-        id = "OSS_INSIGHT",
-        defaultBaseUrl = "https://api.ossinsight.io/v1/",
+    TRENDSHIFT(
+        id = "TRENDSHIFT",
+        defaultBaseUrl = "https://trendshift.hippo.ccwu.cc/api/",
         urlModifiable = true,
         supportsTrendingFilters = true,
     ),
@@ -115,7 +115,7 @@ enum class FeedSourceOption(
         /** Default source chosen for a given tab. */
         fun defaultsFor(tab: FeedTab): FeedSourceOption = when (tab) {
             FeedTab.TRENDING  -> GITHUB_SEARCH
-            FeedTab.FEATURED  -> OSS_INSIGHT
+            FeedTab.FEATURED  -> TRENDSHIFT
             FeedTab.FOLLOWING -> GITHUB_EVENTS
         }
 
@@ -126,7 +126,7 @@ enum class FeedSourceOption(
             FeedTab.TRENDING  -> listOf(GITHUB_SEARCH, KOMI_TOP_CHARTS, KOMI_DISCOVER)
             // Featured keeps its first three sources; the rest were pruned to
             // keep the settings screen focused.
-            FeedTab.FEATURED  -> listOf(OSS_INSIGHT, HACKER_NEWS_SHOWHN, NPM_REGISTRY)
+            FeedTab.FEATURED  -> listOf(TRENDSHIFT, HACKER_NEWS_SHOWHN, NPM_REGISTRY)
             FeedTab.FOLLOWING -> listOf(GITHUB_EVENTS)
         }
     }
@@ -156,4 +156,10 @@ data class FeedSourceConfig(
     val komiCategory: String = "trending",
     /** Komi top charts: android | windows | macos | linux. */
     val komiPlatform: String = "android",
+    /** Trendshift rank period: daily | weekly | monthly | yearly. */
+    val trendshiftPeriod: String = "daily",
+    /** Trendshift language filter — blank means all languages. */
+    val trendshiftLanguage: String = "",
+    /** Trendshift date window (see TrendshiftDateKey) — blank means "now". */
+    val trendshiftDate: String = "",
 )

@@ -24,7 +24,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -49,12 +49,19 @@ private data class BottomNavItem(
     val unselectedIcon: ImageVector,
 )
 
+private val BOTTOM_NAV_ITEMS = listOf(
+    BottomNavItem(R.string.tab_explore, Icons.AutoMirrored.Outlined.TrendingUp, Icons.AutoMirrored.Outlined.TrendingUp),
+    BottomNavItem(R.string.tab_repos, Icons.Outlined.Folder, Icons.Outlined.Folder),
+    BottomNavItem(R.string.tab_profile, Icons.Outlined.Person, Icons.Outlined.Person),
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     onNavigateToSearch: (String) -> Unit,
     onNavigateToSettings: () -> Unit,
     onNavigateToFeedSources: () -> Unit,
+    onNavigateToTrendshiftRepo: (Int) -> Unit,
     onNavigateToRepo: (String, String) -> Unit,
     onNavigateToIssue: (String, String, Int) -> Unit,
     onNavigateToPR: (String, String, Int) -> Unit,
@@ -69,11 +76,7 @@ fun HomeScreen(
 ) {
     // App restructure: notifications are off the bottom bar — the bell moved
     // to the profile tab's top-right corner.
-    val items = listOf(
-        BottomNavItem(R.string.tab_explore, Icons.AutoMirrored.Outlined.TrendingUp, Icons.AutoMirrored.Outlined.TrendingUp),
-        BottomNavItem(R.string.tab_repos, Icons.Outlined.Folder, Icons.Outlined.Folder),
-        BottomNavItem(R.string.tab_profile, Icons.Outlined.Person, Icons.Outlined.Person),
-    )
+    val items = BOTTOM_NAV_ITEMS
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var reposTabIndex by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(requestedReposTab) {
@@ -93,8 +96,10 @@ fun HomeScreen(
     // Notifications badge — the NotificationsViewModel is cheap to pull a single
     // unread-notifications page from; we just need the count for the badge dot.
     val notifVm: NotificationsViewModel = hiltViewModel()
-    val notifications by notifVm.notifications.collectAsState()
-    val unreadCount = notifications.count { it.unread }
+    val unreadCount by notifVm.unreadCount.collectAsStateWithLifecycle()
+    LaunchedEffect(selectedTab, notifVm) {
+        if (selectedTab == 2) notifVm.loadUnreadCountIfNeeded()
+    }
 
     Scaffold(
         topBar = {
@@ -203,6 +208,7 @@ fun HomeScreen(
                 onNavigateToRepo = onNavigateToRepo,
                 onNavigateToUser = onNavigateToUser,
                 onNavigateToFeedSources = onNavigateToFeedSources,
+                onNavigateToTrendshiftRepo = onNavigateToTrendshiftRepo,
                 refreshTrigger = exploreRefreshTrigger,
             )
             1 -> ReposScreen(

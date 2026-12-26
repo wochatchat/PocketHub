@@ -47,6 +47,7 @@ class ReposViewModel @Inject constructor(
         private set
     private var canLoadMore = true
     private var loadJob: Job? = null
+    private var loadInFlight = false
     private var loadRequestId = 0
 
     fun switchTab(tab: ReposTab) {
@@ -64,25 +65,38 @@ class ReposViewModel @Inject constructor(
     }
 
     fun loadMore() {
-        if (!canLoadMore || _isLoading.value) return
+        // The job is assigned before the coroutine can publish its loading state.
+        // Checking it closes the small window where two near-simultaneous list
+        // callbacks could advance from page N to page N+2 and skip a page.
+        if (!canLoadMore || loadInFlight) return
         currentPage++
         load(append = true)
     }
 
     private fun load(append: Boolean = false, forceFresh: Boolean = false) {
         val page = currentPage
+        // Snapshot the selection before launching. A fast tab/filter switch must
+        // cancel this request, rather than letting it read the new selection after
+        // the coroutine starts and issue a request for the wrong page/filter.
+        val tab = currentTab.value
+        val filter = currentFilter.value
         // A filter or tab switch supersedes the current first-page request. Retrofit
         // cancellation alone is not enough: a completed old response could otherwise
         // win the race and replace the newly selected list.
         if (!append) loadJob?.cancel()
         val requestId = ++loadRequestId
-        loadJob = viewModelScope.launch {
-            if (forceFresh && !append) _isRefreshing.value = true else _isLoading.update { true }
+        loadInFlight = true
+        val job = viewModelScope.launch {
+            if (forceFresh && !append) {
+                _isRefreshing.value = true
+            } else {
+                _isRefreshing.value = false
+                _isLoading.update { true }
+            }
             _error.update { null }
             try {
-                val result = when (currentTab.value) {
+                val result = when (tab) {
                     ReposTab.MINE -> {
-                        val filter = currentFilter.value
                         val type = when (filter) {
                             RepoFilter.OWNER -> "owner"
                             RepoFilter.MEMBER -> "member"
@@ -99,17 +113,19 @@ class ReposViewModel @Inject constructor(
                 }
                 if (requestId != loadRequestId) return@launch
                 // Client-side filtering for filters the API can't express.
-                val filtered = when (currentFilter.value) {
+                val filtered = when (filter) {
                     RepoFilter.FORKS -> result.filter { it.fork }
                     else -> result
                 }
                 _repos.update { if (append) it + filtered else filtered }
                 // A short page means we've hit the end; FORKS filtering shrinks pages
                 // client-side so keep paging while the raw page was full.
-                canLoadMore = if (currentFilter.value == RepoFilter.FORKS)
+                canLoadMore = if (filter == RepoFilter.FORKS)
                     result.size >= PER_PAGE
                 else
                     filtered.size >= PER_PAGE
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 issueReporter.reportError("Repos", "load", e)
                 if (requestId != loadRequestId) return@launch
@@ -118,10 +134,12 @@ class ReposViewModel @Inject constructor(
                 if (append && currentPage == page) currentPage--
             } finally {
                 if (requestId == loadRequestId) {
+                    loadInFlight = false
                     if (forceFresh && !append) _isRefreshing.value = false else _isLoading.update { false }
                 }
             }
         }
+        loadJob = job
     }
 
     /** Cache-friendly reload of page 1 (used on tab re-entry — no forced network). */

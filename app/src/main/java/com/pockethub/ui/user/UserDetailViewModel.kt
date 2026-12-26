@@ -9,6 +9,10 @@ import com.pockethub.data.model.User
 import com.pockethub.data.remote.CachedRepository
 import com.pockethub.data.remote.GitHubApi
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -50,6 +54,21 @@ class UserDetailViewModel @Inject constructor(
     val followActionInProgress: StateFlow<Boolean> = _followActionInProgress
 
     private var loadedLogin: String? = null
+    private var loadJob: Job? = null
+    private var loadRequestId = 0
+    private var followActionJob: Job? = null
+    private var followActionRequestId = 0
+
+    /** Activity is fetched only when the user opens the Activity segment. */
+    private var eventsJob: Job? = null
+    private var eventsRequestId = 0
+    private var eventsLoadedLogin: String? = null
+    private var eventsRequested = false
+
+    /** Both follow lists are fetched together and reused while viewing this user. */
+    private var followListsJob: Job? = null
+    private var followListsRequestId = 0
+    private var followListsLoadedLogin: String? = null
 
     private val _followers = MutableStateFlow<List<User>>(emptyList())
     val followers: StateFlow<List<User>> = _followers
@@ -89,9 +108,40 @@ class UserDetailViewModel @Inject constructor(
     }
 
     fun loadUser(login: String, force: Boolean = false) {
-        if (!force && loadedLogin == login && _user.value != null) return
+        if (!force && loadedLogin == login && (_user.value != null || loadJob?.isActive == true)) return
+        val loginChanged = loadedLogin != login
+        val reloadEvents = force && eventsRequested
         loadedLogin = login
-        viewModelScope.launch {
+        if (loginChanged || force) {
+            _user.value = null
+            _repos.value = emptyList()
+            _events.value = emptyList()
+        }
+        // Invalidate every secondary response before starting the new profile.
+        // This matters when navigation changes from /user/a to /user/b while a
+        // slow repository or relation request for a is still in flight.
+        loadJob?.cancel()
+        followActionJob?.cancel()
+        followActionRequestId++
+        _followActionInProgress.value = false
+        eventsJob?.cancel()
+        eventsRequestId++
+        eventsLoadedLogin = null
+        eventsRequested = false
+        _isLoadingEvents.value = false
+        followListsJob?.cancel()
+        followListsRequestId++
+        followListsLoadedLogin = null
+        _isLoadingFollowLists.value = false
+        _followers.value = emptyList()
+        _followingList.value = emptyList()
+        _followListsFailed.value = false
+        _followListsError.value = null
+        _followListsPermission.value = false
+        _isFollowing.value = false
+        _isSelf.value = false
+        val requestId = ++loadRequestId
+        loadJob = viewModelScope.launch {
             _isLoading.update { true }
             _error.update { null }
             try {
@@ -100,56 +150,87 @@ class UserDetailViewModel @Inject constructor(
                     _repos.value = emptyList()
                     _events.value = emptyList()
                 }
-                _user.update { api.getUser(login) }
+                val profile = api.getUser(login)
+                if (requestId != loadRequestId) return@launch
+                _user.value = profile
                 // Orgs can't be followed (GitHub web shows no follow button on
                 // org pages either) — gate the follow button on account type.
-                _isOrganization.update { _user.value?.type.equals("Organization", ignoreCase = true) }
-                // Load repos in parallel
+                _isOrganization.value = profile.type.equals("Organization", ignoreCase = true)
+                if (reloadEvents) loadEventsIfNeeded(force = true)
+
+                // These requests are independent. Launching them as children
+                // keeps the fast user-switch cancellation behavior of the old
+                // implementation while allowing the profile to render as soon
+                // as the primary user payload is available.
                 launch {
                     try {
-                        // force=true → straight to the network; otherwise cache-first.
-                        if (force) {
-                            _repos.update { api.getUserRepositories(login, sort = "updated") }
+                        val repositories = if (force) {
+                            api.getUserRepositories(login, sort = "updated")
                         } else {
-                            _repos.update { cache.getUserRepositories(login, sort = "updated") }
+                            cache.getUserRepositories(login, sort = "updated")
                         }
+                        if (requestId == loadRequestId) _repos.value = repositories
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (_: Exception) {
-                        // Non-fatal
+                        // Repository loading is non-fatal to the profile header.
                     }
                 }
-                // Load public activity feed in parallel
-                launch {
-                    _isLoadingEvents.update { true }
-                    try {
-                        _events.update { runCatching { api.getUserEvents(login) }.getOrDefault(emptyList()) }
-                    } finally {
-                        _isLoadingEvents.update { false }
-                    }
-                }
-                // Determine whether this is the authenticated user's own profile,
-                // and whether we already follow them.
                 launch {
                     try {
                         val me = api.getAuthenticatedUser()
                         val self = me.login.equals(login, ignoreCase = true)
-                        _isSelf.update { self }
-                        if (self) {
-                            // /users/{login} only returns public counts; the
-                            // /user payload carries private repo totals too.
-                            _user.update { me }
+                        val following = if (self) false else api.checkFollowing(login).isSuccessful
+                        if (requestId == loadRequestId && loadedLogin == login) {
+                            _isSelf.value = self
+                            _isFollowing.value = following
+                            if (self) _user.value = me
                         }
-                        if (!self) {
-                            _isFollowing.update { api.checkFollowing(login).isSuccessful }
-                        }
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (_: Exception) {
-                        // Non-fatal — follow button just won't reflect state.
+                        // Follow state is optional; keep the profile usable.
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
+                if (requestId != loadRequestId) return@launch
                 issueReporter.reportError("UserDetail", "loadUser", e)
                 _error.update { e.userMessage("Failed to load user") }
             } finally {
-                _isLoading.update { false }
+                if (requestId == loadRequestId) _isLoading.update { false }
+            }
+        }
+    }
+
+    /** Fetch public activity only when the Activity segment is first opened. */
+    fun loadEventsIfNeeded(force: Boolean = false) {
+        val login = loadedLogin ?: return
+        if (!force && (eventsRequested || eventsLoadedLogin == login || eventsJob?.isActive == true)) return
+        eventsJob?.cancel()
+        val requestId = ++eventsRequestId
+        eventsRequested = true
+        eventsJob = viewModelScope.launch {
+            _isLoadingEvents.value = true
+            try {
+                val result = api.getUserEvents(login)
+                if (requestId == eventsRequestId && loadedLogin == login) {
+                    _events.value = result
+                    eventsLoadedLogin = login
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (requestId == eventsRequestId && loadedLogin == login) {
+                    _events.value = emptyList()
+                    // Let a later visit to the Activity segment retry a
+                    // transient failure instead of treating it as loaded.
+                    eventsLoadedLogin = null
+                    eventsRequested = false
+                }
+            } finally {
+                if (requestId == eventsRequestId) _isLoadingEvents.value = false
             }
         }
     }
@@ -158,12 +239,15 @@ class UserDetailViewModel @Inject constructor(
     fun toggleFollow() {
         val login = loadedLogin ?: return
         if (_followActionInProgress.value || _isSelf.value) return
-        viewModelScope.launch {
+        val requestId = ++followActionRequestId
+        followActionJob?.cancel()
+        followActionJob = viewModelScope.launch {
             _followActionInProgress.update { true }
             try {
                 val currentlyFollowing = _isFollowing.value
                 val resp = if (currentlyFollowing) api.unfollowUser(login) else api.followUser(login)
                 if (resp.isSuccessful) {
+                    if (requestId != followActionRequestId || loadedLogin != login) return@launch
                     _isFollowing.update { !currentlyFollowing }
                     // Optimistically adjust the follower count shown in the stats row.
                     _user.update { u ->
@@ -183,63 +267,89 @@ class UserDetailViewModel @Inject constructor(
                         // Header absent (uncommon) — fall back to probing whether
                         // the org's public data is reachable anonymously.
                         null -> {
-                            val orgReachable = runCatching {
+                            val orgReachable = try {
                                 publicApi.getFollowers(login, page = 1, perPage = 1)
-                            }.isSuccess
+                                true
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                false
+                            }
                             appContext.getString(
                                 if (orgReachable) com.pockethub.R.string.follow_org_restricted
                                 else com.pockethub.R.string.follow_needs_relogin
                             )
                         }
                     }
-                    _followMessage.update { msg }
+                    if (requestId == followActionRequestId && loadedLogin == login) _followMessage.update { msg }
                 } else {
-                    "HTTP ${resp.code()}: ${resp.message()}".let { m ->
-                        _followMessage.update { m }
+                    if (requestId == followActionRequestId && loadedLogin == login) {
+                        "HTTP ${resp.code()}: ${resp.message()}".let { m ->
+                            _followMessage.update { m }
+                        }
                     }
                 }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
-                _followMessage.update { e.userMessage("Network error") }
+                if (requestId == followActionRequestId && loadedLogin == login) {
+                    _followMessage.update { e.userMessage("Network error") }
+                }
             } finally {
-                _followActionInProgress.update { false }
+                if (requestId == followActionRequestId) _followActionInProgress.update { false }
             }
         }
     }
 
     /** Load followers + following lists (shown in a bottom sheet). */
-    fun loadFollowLists() {
+    fun loadFollowLists(force: Boolean = false) {
         val login = loadedLogin ?: return
-        if (_isLoadingFollowLists.value) return
-        viewModelScope.launch {
-            _isLoadingFollowLists.update { true }
+        if (!force && followListsLoadedLogin == login) return
+        if (followListsJob?.isActive == true) return
+        val requestId = ++followListsRequestId
+        followListsJob = viewModelScope.launch {
+            _isLoadingFollowLists.value = true
+            _followListsFailed.value = false
+            _followListsError.value = null
             try {
-                // Authed call first; on failure retry anonymously — org policies
-                // (OAuth-app access restrictions) 404 member tokens on org-related
-                // endpoints even for public data (see PublicEndpoints).
-                val (f1, e1) = com.pockethub.data.remote.withPublicFallback(
-                    { api.getFollowers(login) },
-                    { publicApi.getFollowers(login) },
-                )
-                val (f2, e2) = com.pockethub.data.remote.withPublicFallback(
-                    { api.getFollowing(login) },
-                    { publicApi.getFollowing(login) },
-                )
-                _followers.update { f1 ?: emptyList() }
-                _followingList.update { f2 ?: emptyList() }
-                val firstError = e1 ?: e2
-                firstError?.let { issueReporter.reportError("UserDetail", "loadFollowLists", it) }
-                _followListsFailed.update { firstError != null }
-                _followListsError.update { firstError?.userMessage("Couldn't load follow lists") }
-                // Distinguish "check your network" from a permission problem:
-                // GitHub signals OAuth-scope / org-restriction denials with
-                // 403/404, network failures arrive as IOException.
-                _followListsPermission.update {
-                    firstError is retrofit2.HttpException &&
+                // The two lists are independent. Fetch them together so opening
+                // the sheet waits for one network round instead of two serial
+                // endpoint pairs (auth + anonymous fallback each).
+                coroutineScope {
+                    val followers = async {
+                        com.pockethub.data.remote.withPublicFallback(
+                            { api.getFollowers(login) },
+                            { publicApi.getFollowers(login) },
+                        )
+                    }
+                    val following = async {
+                        com.pockethub.data.remote.withPublicFallback(
+                            { api.getFollowing(login) },
+                            { publicApi.getFollowing(login) },
+                        )
+                    }
+                    val (f1, e1) = followers.await()
+                    val (f2, e2) = following.await()
+                    if (requestId != followListsRequestId || loadedLogin != login) return@coroutineScope
+                    _followers.value = f1 ?: emptyList()
+                    _followingList.value = f2 ?: emptyList()
+                    val firstError = e1 ?: e2
+                    firstError?.let { issueReporter.reportError("UserDetail", "loadFollowLists", it) }
+                    _followListsFailed.value = firstError != null
+                    _followListsError.value = firstError?.userMessage("Couldn't load follow lists")
+                    // Distinguish "check your network" from a permission problem:
+                    // GitHub signals OAuth-scope / org-restriction denials with
+                    // 403/404, network failures arrive as IOException.
+                    _followListsPermission.value = firstError is retrofit2.HttpException &&
                         (firstError as retrofit2.HttpException).code() in intArrayOf(403, 404)
+                    // A partial failure must remain retryable. The successful
+                    // side is still shown immediately, while the failed side
+                    // can be fetched again from the sheet's Retry action.
+                    followListsLoadedLogin = login.takeIf { firstError == null }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } finally {
-                _isLoadingFollowLists.update { false }
+                if (requestId == followListsRequestId) _isLoadingFollowLists.value = false
             }
         }
     }

@@ -31,6 +31,15 @@ class FeedSourceRepository @Inject constructor(
         val TRENDING  = stringPreferencesKey("trending_config")
         val FEATURED  = stringPreferencesKey("featured_config")
         val FOLLOWING = stringPreferencesKey("following_config")
+        val EXPLORE_SECTION = stringPreferencesKey("explore_section")
+    }
+
+    /** Last selected Explore section (trending / featured / following), so the
+     *  segmented control survives process death and leaving the tab. */
+    val exploreSection: Flow<String?> = context.feedSourceDataStore.data.map { it[Keys.EXPLORE_SECTION] }
+
+    suspend fun setExploreSection(section: String) {
+        context.feedSourceDataStore.edit { it[Keys.EXPLORE_SECTION] = section }
     }
 
     /** Effective config (merging defaults when nothing persisted) for a tab. */
@@ -89,6 +98,24 @@ class FeedSourceRepository @Inject constructor(
         setConfig(tab, current.copy(komiCategory = category, komiPlatform = platform))
     }
 
+    /** Persist period + language + date window for the Trendshift source. */
+    suspend fun setTrendshiftOptions(
+        tab: FeedTab,
+        period: String,
+        language: String,
+        dateKey: String = "",
+    ) {
+        val current = getConfig(tab)
+        setConfig(
+            tab,
+            current.copy(
+                trendshiftPeriod = period,
+                trendshiftLanguage = language,
+                trendshiftDate = dateKey,
+            ),
+        )
+    }
+
     private fun readConfig(prefs: Preferences, tab: FeedTab): FeedSourceConfig {
         val default = FeedSourceConfig(
             sourceId = FeedSourceOption.defaultsFor(tab).id,
@@ -99,7 +126,8 @@ class FeedSourceRepository @Inject constructor(
         val raw = prefs[keyFor(tab)] ?: return default
         val decoded = runCatching { json.decodeFromString<FeedSourceConfig>(raw) }.getOrDefault(default)
         // Sources pruned from a tab's option list (e.g. old installs that had
-        // OSS Insight on Trending) fall back to the tab default so users are
+        // OSS Insight on Trending) — the id no longer exists — fall back to the tab
+        // default so users are
         // never stuck on a source the settings screen no longer shows.
         return if (FeedSourceOption.optionsFor(tab).any { it.id == decoded.sourceId }) decoded
         else decoded.copy(sourceId = default.sourceId, customBaseUrl = "")

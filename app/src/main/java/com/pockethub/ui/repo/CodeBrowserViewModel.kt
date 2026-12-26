@@ -1,24 +1,26 @@
 package com.pockethub.ui.repo
 
 import android.util.Base64
+import com.pockethub.util.getCappedText
 import com.pockethub.util.userMessage
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pockethub.data.remote.GitHubApi
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
@@ -30,16 +32,20 @@ import javax.inject.Inject
  *
  * Maintains a path stack so users can navigate into directories and back out.
  */
-/** Max per-directory last-commit fetches in one pass (rate-limit guard).
- *  Results are cached, so re-visits don't refetch — the cap only throttles
- *  how quickly an unseen directory fills in its timestamps. */
-private const val MAX_LAST_COMMIT_FETCH = 60
-
 @HiltViewModel
-class CodeBrowserViewModel @Inject constructor(
+class CodeBrowserViewModel internal constructor(
     private val api: GitHubApi,
     private val json: Json,
-    private val issueReporter: com.pockethub.data.reporting.IssueReporter,) : ViewModel(), FullScreenViewerHost {
+    private val reportError: (String, Exception) -> Unit,
+    private val publicOkHttp: OkHttpClient,
+    private val workerDispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.Default,
+) : ViewModel(), FullScreenViewerHost {
+    @Inject constructor(
+        api: GitHubApi,
+        json: Json,
+        issueReporter: com.pockethub.data.reporting.IssueReporter,
+        @javax.inject.Named("publicOkHttp") publicOkHttp: OkHttpClient,
+    ) : this(api, json, { action, error -> issueReporter.reportError("Code", action, error) }, publicOkHttp)
 
     /** Per-path last commit info (message + date), cached across navigations. */
     data class LastCommit(
@@ -54,6 +60,8 @@ class CodeBrowserViewModel @Inject constructor(
         val currentPath: String = "",
         val pathStack: List<String> = listOf(""),   // includes "" as root
         val entries: List<GitHubApi.ContentEntry> = emptyList(),
+        /** True when GitHub reported the repository itself has no commits (409). */
+        val repositoryEmpty: Boolean = false,
         val isLoading: Boolean = false,
         val viewingFile: GitHubApi.ContentEntry? = null,
         val fileContent: String? = null,            // decoded text (binary files stay null)
@@ -73,8 +81,30 @@ class CodeBrowserViewModel @Inject constructor(
     private val _state = MutableStateFlow(State())
     override val state: StateFlow<State> = _state.asStateFlow()
 
-    /** Persistent commit cache keyed by `${owner}/${repo}@${ref}::<path>` to avoid refetching. */
-    private val commitCache = mutableMapOf<String, LastCommit>()
+    private val commits = DirectoryCommitLoader(
+        scope = viewModelScope,
+        fetch = { key, path ->
+            val commit = api.getCommits(key.owner, key.repo, perPage = 1, sha = key.ref, path = path)
+                .firstOrNull()?.commit
+            (commit?.committer?.date ?: commit?.author?.date)?.let { LastCommit("", it) }
+        },
+        publish = { key, results ->
+            _state.update { current ->
+                if (current.owner == key.owner && current.repo == key.repo &&
+                    current.ref == key.ref && current.currentPath == key.directory
+                ) current.copy(lastCommits = results) else current
+            }
+        },
+    )
+    private var directoryJob: Job? = null
+    private var fileJob: Job? = null
+    private var treeJob: Job? = null
+    private var branchesJob: Job? = null
+    private var treeLoaded = false
+    private var directoryRequestId = 0
+    private var fileRequestId = 0
+    private var treeRequestId = 0
+    private var branchesRequestId = 0
 
     fun init(owner: String, repo: String, ref: String? = null) {
         if (_state.value.owner == owner && _state.value.repo == repo) {
@@ -82,6 +112,9 @@ class CodeBrowserViewModel @Inject constructor(
             refreshCurrent()
             return
         }
+        invalidateTree()
+        branchesJob?.cancel()
+        branchesRequestId++
         _state.update { State(owner = owner, repo = repo, ref = ref) }
         listDir("")
     }
@@ -89,7 +122,11 @@ class CodeBrowserViewModel @Inject constructor(
     /** Called when the parent repo changes — resets Code tab branch to avoid
      *  carrying over the previous repo's selection. */
     fun resetRef() {
-        _state.update { it.copy(ref = null) }
+        if (_state.value.ref == null) return
+        invalidateTree()
+        commits.clearCache()
+        _state.update { it.copy(ref = null, fullTree = emptyList(), treeTruncated = false, isLoadingTree = false, lastCommits = emptyMap()) }
+        listDir("")
     }
 
     private fun refreshCurrent() {
@@ -98,37 +135,51 @@ class CodeBrowserViewModel @Inject constructor(
     }
 
     fun listDir(path: String) {
-        val s = _state.value
-        viewModelScope.launch {
-            _state.update { it.copy(isLoading = true, error = null, viewingFile = null, fileContent = null) }
+        directoryJob?.cancel()
+        fileJob?.cancel()
+        commits.reset()
+        fileRequestId++
+        val requestId = ++directoryRequestId
+        val snapshot = _state.value
+        directoryJob = viewModelScope.launch {
+            _state.update { it.copy(isLoading = true, error = null, viewingFile = null, fileContent = null, lastCommits = emptyMap()) }
             try {
                 val element = if (path.isBlank()) {
-                    api.getRootContents(s.owner, s.repo, s.ref)
+                    api.getRootContents(snapshot.owner, snapshot.repo, snapshot.ref)
                 } else {
-                    api.getContents(s.owner, s.repo, path, s.ref)
+                    api.getContents(snapshot.owner, snapshot.repo, path, snapshot.ref)
                 }
                 val list: List<GitHubApi.ContentEntry> = when (element) {
                     is JsonArray -> json.decodeFromJsonElement<List<GitHubApi.ContentEntry>>(element)
                     is JsonObject -> listOf(json.decodeFromJsonElement<GitHubApi.ContentEntry>(element))
                     else -> emptyList()
                 }
-                // Sort: directories first, then files, alphabetical.
-                val sorted = list.sortedWith(compareBy<GitHubApi.ContentEntry>
-                    { if (it.type == "dir") 0 else 1 }
-                    .thenBy { it.name.lowercase() })
-                val newStack = if (path == s.currentPath) s.pathStack else buildPathStack(path)
+                val sorted = withContext(workerDispatcher) {
+                    list.sortedWith(compareBy<GitHubApi.ContentEntry>
+                        { if (it.type == "dir") 0 else 1 }
+                        .thenBy { it.name.lowercase() })
+                }
+                currentCoroutineContext().ensureActive()
+                if (requestId != directoryRequestId) return@launch
+                val newStack = if (path == snapshot.currentPath) snapshot.pathStack else buildPathStack(path)
                 _state.update {
                     it.copy(
                         entries = sorted,
+                        repositoryEmpty = false,
                         currentPath = path,
                         pathStack = newStack,
                         isLoading = false,
                     )
                 }
-                // Fire-and-forget: concurrently fetch the last commit for each visible entry.
-                fetchLastCommits(sorted, s.owner, s.repo, s.ref)
+                commits.reset(
+                    DirectoryCommitLoader.Key(snapshot.owner, snapshot.repo, snapshot.ref, path),
+                    sorted.map { it.path },
+                )
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: HttpException) {
-                if (e.code() != 409) issueReporter.reportError("Code", "loadDir", e)
+                if (requestId != directoryRequestId) return@launch
+                if (e.code() != 409) reportError("loadDir", e)
                 // GitHub returns 409 ("Git Repository is empty") for the Contents
                 // API root of a newly-created repository. It is a valid empty
                 // directory, not an error placeholder.
@@ -136,6 +187,7 @@ class CodeBrowserViewModel @Inject constructor(
                     _state.update {
                         it.copy(
                             entries = emptyList(),
+                            repositoryEmpty = path.isEmpty(),
                             currentPath = path,
                             pathStack = buildPathStack(path),
                             isLoading = false,
@@ -147,7 +199,8 @@ class CodeBrowserViewModel @Inject constructor(
                     _state.update { it.copy(isLoading = false, error = e.userMessage("Failed to list contents")) }
                 }
             } catch (e: Exception) {
-                issueReporter.reportError("Code", "loadDir", e)
+                if (requestId != directoryRequestId) return@launch
+                reportError("loadDir", e)
                 _state.update { it.copy(isLoading = false, error = e.userMessage("Failed to list contents")) }
             }
         }
@@ -171,51 +224,66 @@ class CodeBrowserViewModel @Inject constructor(
 
     /** Open a single file: fetch its content (ContentEntry with base64) and show inline. */
     override fun openFile(entry: GitHubApi.ContentEntry) {
-        val s = _state.value
-        viewModelScope.launch {
+        fileJob?.cancel()
+        val requestId = ++fileRequestId
+        val snapshot = _state.value
+        fileJob = viewModelScope.launch {
             _state.update { it.copy(isLoading = true, viewingFile = entry, error = null) }
             try {
-                val element = api.getContents(s.owner, s.repo, entry.path, s.ref)
-                if (element is JsonObject) {
-                    val fetched = json.decodeFromJsonElement<GitHubApi.ContentEntry>(element)
-                    // GitHub omits base64 content for files >1MB (encoding stays
-                    // "none") — fall back to the raw download URL instead of
-                    // mislabeling the file as binary.
-                    val decoded: String? = when {
+                val element = api.getContents(snapshot.owner, snapshot.repo, entry.path, snapshot.ref)
+                if (element !is JsonObject) {
+                    if (requestId == fileRequestId) _state.update { it.copy(isLoading = false) }
+                    return@launch
+                }
+                val fetched = json.decodeFromJsonElement<GitHubApi.ContentEntry>(element)
+                // GitHub omits base64 content for files >1MB (encoding stays
+                // "none") — fall back to the raw download URL instead of
+                // mislabeling the file as binary. Decode and raw-read off the
+                // main thread; the same shared client preserves its connection pool.
+                val decoded: String? = withContext(Dispatchers.IO) {
+                    when {
                         com.pockethub.util.FileTypes.isKnownBinary(fetched.path) -> null
                         fetched.encoding == "base64" && fetched.content.isNotBlank() -> {
-                            try {
+                            runCatching {
                                 Base64.decode(fetched.content.replace("\n", ""), Base64.DEFAULT)
                                     .toString(Charsets.UTF_8)
-                            } catch (_: Exception) { null }
-                        }
-                        fetched.encoding != "base64" && fetched.downloadUrl != null -> {
-                            // Large text file: fetch raw bytes directly.
-                            runCatching {
-                                val req = okhttp3.Request.Builder().url(fetched.downloadUrl!!).build()
-                                okhttp3.OkHttpClient().newCall(req).execute().use { resp ->
-                                    if (!resp.isSuccessful) null else resp.body?.string()
-                                }
                             }.getOrNull()
+                        }
+                        fetched.encoding != "base64" -> fetched.downloadUrl?.let { rawUrl ->
+                            try {
+                                val request = Request.Builder().url(rawUrl).build()
+                                publicOkHttp.getCappedText(request)
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                null
+                            }
                         }
                         else -> null
                     }
-                    val binary = decoded == null ||
-                        com.pockethub.util.FileTypes.looksBinary(decoded)
-                    _state.update {
-                        it.copy(isLoading = false, viewingFile = fetched, fileContent = if (binary) null else decoded)
-                    }
-                } else {
-                    _state.update { it.copy(isLoading = false) }
                 }
+                val binary = decoded?.let { content ->
+                    withContext(workerDispatcher) {
+                        com.pockethub.util.FileTypes.looksBinary(content)
+                    }
+                } ?: true
+                if (requestId != fileRequestId) return@launch
+                _state.update {
+                    it.copy(isLoading = false, viewingFile = fetched, fileContent = if (binary) null else decoded)
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
-                issueReporter.reportError("Code", "loadFile", e)
+                if (requestId != fileRequestId) return@launch
+                reportError("loadFile", e)
                 _state.update { it.copy(isLoading = false, error = e.userMessage("Failed to load file")) }
             }
         }
     }
 
     fun closeFile() {
+        fileJob?.cancel()
+        fileRequestId++
         _state.update { it.copy(viewingFile = null, fileContent = null) }
     }
 
@@ -237,14 +305,19 @@ class CodeBrowserViewModel @Inject constructor(
     fun loadBranches() {
         val s = _state.value
         if (s.owner.isBlank() || s.branches.isNotEmpty() || s.isLoadingBranches) return
-        viewModelScope.launch {
-            _state.update { it.copy(isLoadingBranches = true) }
+        val requestId = ++branchesRequestId
+        _state.update { it.copy(isLoadingBranches = true) }
+        branchesJob = viewModelScope.launch {
             try {
-                // Fetch up to 100 branches — enough for the vast majority of repos.
                 val branches = api.getBranches(s.owner, s.repo, perPage = 100)
-                _state.update { it.copy(branches = branches, isLoadingBranches = false) }
+                currentCoroutineContext().ensureActive()
+                if (requestId == branchesRequestId) {
+                    _state.update { it.copy(branches = branches, isLoadingBranches = false) }
+                }
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
-                _state.update { it.copy(isLoadingBranches = false) }
+                if (requestId == branchesRequestId) _state.update { it.copy(isLoadingBranches = false) }
             }
         }
     }
@@ -253,8 +326,9 @@ class CodeBrowserViewModel @Inject constructor(
     fun switchRef(ref: String) {
         val s = _state.value
         if (s.ref == ref) return
-        commitCache.clear() // ref changed → cached commit info is stale
-        _state.update { it.copy(ref = ref, viewingFile = null, fileContent = null, lastCommits = emptyMap(), fullTree = emptyList()) }
+        invalidateTree()
+        commits.clearCache()
+        _state.update { it.copy(ref = ref, viewingFile = null, fileContent = null, lastCommits = emptyMap(), fullTree = emptyList(), isLoadingTree = false, treeTruncated = false) }
         listDir("")
     }
 
@@ -264,24 +338,46 @@ class CodeBrowserViewModel @Inject constructor(
      */
     override fun loadTree() {
         val s = _state.value
-        if (s.fullTree.isNotEmpty() || s.isLoadingTree) return
-        viewModelScope.launch {
-            _state.update { it.copy(isLoadingTree = true) }
+        if (s.owner.isBlank() || treeLoaded || s.isLoadingTree) return
+        val requestId = ++treeRequestId
+        _state.update { it.copy(isLoadingTree = true) }
+        treeJob = viewModelScope.launch {
             try {
                 val resp = api.getGitTree(s.owner, s.repo, s.ref ?: "HEAD")
-                _state.update {
-                    it.copy(
-                        fullTree = resp.tree.filter { e -> e.type == "blob" || e.type == "tree" },
-                        isLoadingTree = false,
-                        treeTruncated = resp.truncated,
-                    )
+                val tree = withContext(workerDispatcher) {
+                    resp.tree.filter { it.type == "blob" || it.type == "tree" }
                 }
+                currentCoroutineContext().ensureActive()
+                if (requestId != treeRequestId) return@launch
+                treeLoaded = true
+                _state.update {
+                    it.copy(fullTree = tree, isLoadingTree = false, treeTruncated = resp.truncated)
+                }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                issueReporter.reportError("Code", "loadTree", e)
+                if (requestId != treeRequestId) return@launch
+                reportError("loadTree", e)
                 _state.update { it.copy(isLoadingTree = false) }
             }
         }
     }
+
+    private fun invalidateTree() {
+        treeJob?.cancel()
+        treeRequestId++
+        treeLoaded = false
+    }
+
+    /** Called only for paths actually visible in the directory list. */
+    fun showVisibleCommits(owner: String, repo: String, ref: String?, directory: String, paths: List<String>) {
+        val s = _state.value
+        if (s.owner != owner || s.repo != repo || s.ref != ref || s.currentPath != directory) return
+        if (s.isLoading || s.viewingFile != null) return
+        commits.show(paths)
+    }
+
+    fun pauseVisibleCommits() = commits.show(emptyList())
 
     private fun buildPathStack(path: String): List<String> {
         if (path.isBlank()) return listOf("")
@@ -293,61 +389,5 @@ class CodeBrowserViewModel @Inject constructor(
             stack.add(acc)
         }
         return stack
-    }
-
-    /**
-     * Concurrently fetch the last commit for each entry (limited to 5 parallel requests).
-     * Results land in [_state].lastCommits and [commitCache]. Failures silently produce
-     * no entry — the UI just falls back to the size-only subtitle.
-     */
-    private fun fetchLastCommits(
-        entries: List<GitHubApi.ContentEntry>,
-        owner: String,
-        repo: String,
-        ref: String?,
-    ) {
-        if (entries.isEmpty()) return
-        val cacheKey = { path: String -> "${owner}/${repo}@${ref ?: "HEAD"}::$path" }
-        // Anything already cached is applied immediately; the rest gets fetched.
-        val cached = entries.mapNotNull { e ->
-            commitCache[cacheKey(e.path)]?.let { e.path to it }
-        }.toMap()
-        if (cached.isNotEmpty()) {
-            _state.update { it.copy(lastCommits = it.lastCommits + cached) }
-        }
-        val toFetch = entries.filter { cacheKey(it.path) !in commitCache }
-            // Cap protects the API rate limit on huge directories. Cached entries
-            // are excluded first, so re-visiting a directory costs nothing and the
-            // timestamps eventually cover the whole list across visits.
-            .take(MAX_LAST_COMMIT_FETCH)
-        if (toFetch.isEmpty()) return
-
-        viewModelScope.launch {
-            val sem = Semaphore(5)
-            // Each completed request eagerly updates the UI so the user sees the
-            // time appear progressively instead of waiting for every entry to finish.
-            withContext(Dispatchers.IO) {
-                coroutineScope {
-                    toFetch.map { entry ->
-                        async {
-                            sem.withPermit {
-                                val lc = runCatching {
-                                    val commits = api.getCommits(owner, repo, perPage = 1, sha = ref, path = entry.path)
-                                    val c = commits.firstOrNull()?.commit
-                                    val date = c?.committer?.date ?: c?.author?.date
-                                    date?.let { LastCommit(message = "", dateIso = it) }
-                                }.getOrNull() ?: return@withPermit
-                                commitCache[cacheKey(entry.path)] = lc
-                                // Apply only if still on the same dir; otherwise cache wins next time.
-                                val cur = _state.value
-                                if (cur.owner == owner && cur.repo == repo && cur.ref == ref) {
-                                    _state.update { it.copy(lastCommits = it.lastCommits + (entry.path to lc)) }
-                                }
-                            }
-                        }
-                    }.awaitAll()
-                }
-            }
-        }
     }
 }

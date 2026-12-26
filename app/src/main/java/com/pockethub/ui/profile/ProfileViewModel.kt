@@ -14,7 +14,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -64,6 +66,13 @@ class ProfileViewModel @Inject constructor(
     private var loadedWorkLogin: String? = null
     private var loadedWorkTab: WorkTab? = null
     private var workRequestId = 0
+    private var workJob: Job? = null
+    private var profileJob: Job? = null
+    private var profileRequestId = 0
+    private var starredJob: Job? = null
+    private var followListsJob: Job? = null
+    private var followListsRequestId = 0
+    private var followListsLoadedLogin: String? = null
 
     // ── Followers / following bottom sheet (same data source as UserDetail) ──
     private val _followers = MutableStateFlow<List<com.pockethub.data.model.User>>(emptyList())
@@ -83,33 +92,46 @@ class ProfileViewModel @Inject constructor(
     val followListsPermission: StateFlow<Boolean> = _followListsPermission
 
     /** Load the signed-in user's followers + following (sheet data). */
-    fun loadFollowLists() {
+    fun loadFollowLists(force: Boolean = false) {
         val login = _user.value?.login ?: return
-        if (_isLoadingFollowLists.value) return
-        viewModelScope.launch {
-            _isLoadingFollowLists.update { true }
+        if (!force && followListsLoadedLogin == login) return
+        if (followListsJob?.isActive == true) return
+        val requestId = ++followListsRequestId
+        followListsJob = viewModelScope.launch {
+            _isLoadingFollowLists.value = true
+            _followListsFailed.value = false
             try {
-                // Authed first, anonymous retry on failure — org policies can
-                // 404 the OAuth-app token on org-related public data.
-                val (f1, e1) = com.pockethub.data.remote.withPublicFallback(
-                    { api.getFollowers(login) },
-                    { publicApi.getFollowers(login) },
-                )
-                val (f2, e2) = com.pockethub.data.remote.withPublicFallback(
-                    { api.getFollowing(login) },
-                    { publicApi.getFollowing(login) },
-                )
-                _followers.update { f1 ?: emptyList() }
-                _followingList.update { f2 ?: emptyList() }
-                val firstError = e1 ?: e2
-                firstError?.let { issueReporter.reportError("Profile", "loadFollowLists", it) }
-                _followListsFailed.update { firstError != null }
-                _followListsPermission.update {
-                    firstError is retrofit2.HttpException &&
+                coroutineScope {
+                    // The two lists do not depend on each other; run both
+                    // auth-first/fallback chains at the same time.
+                    val followers = async {
+                        com.pockethub.data.remote.withPublicFallback(
+                            { api.getFollowers(login) },
+                            { publicApi.getFollowers(login) },
+                        )
+                    }
+                    val following = async {
+                        com.pockethub.data.remote.withPublicFallback(
+                            { api.getFollowing(login) },
+                            { publicApi.getFollowing(login) },
+                        )
+                    }
+                    val (f1, e1) = followers.await()
+                    val (f2, e2) = following.await()
+                    if (requestId != followListsRequestId || _user.value?.login != login) return@coroutineScope
+                    _followers.value = f1 ?: emptyList()
+                    _followingList.value = f2 ?: emptyList()
+                    val firstError = e1 ?: e2
+                    firstError?.let { issueReporter.reportError("Profile", "loadFollowLists", it) }
+                    _followListsFailed.value = firstError != null
+                    _followListsPermission.value = firstError is retrofit2.HttpException &&
                         (firstError as retrofit2.HttpException).code() in intArrayOf(403, 404)
+                    followListsLoadedLogin = login.takeIf { firstError == null }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } finally {
-                _isLoadingFollowLists.update { false }
+                if (requestId == followListsRequestId) _isLoadingFollowLists.value = false
             }
         }
     }
@@ -117,26 +139,81 @@ class ProfileViewModel @Inject constructor(
     init { loadProfile() }
 
     fun loadProfile(force: Boolean = false) {
-        viewModelScope.launch {
-            _isLoading.update { true }
+        profileJob?.cancel()
+        starredJob?.cancel()
+        val requestId = ++profileRequestId
+        val previousLogin = _user.value?.login
+        if (force) {
+            workJob?.cancel()
+            workRequestId++
+            _isLoadingWork.value = false
+            followListsJob?.cancel()
+            followListsRequestId++
+            followListsLoadedLogin = null
+            _isLoadingFollowLists.value = false
+            _followers.value = emptyList()
+            _followingList.value = emptyList()
+            _followListsFailed.value = false
+            _followListsPermission.value = false
+        }
+        profileJob = viewModelScope.launch {
+            _isLoading.value = true
             try {
                 val token = accounts.getActiveToken()
+                if (requestId != profileRequestId) return@launch
                 if (token.isNotBlank()) authInterceptor.token = token
                 val me = api.getAuthenticatedUser()
-                _user.update { me }
-                launch {
-                    try { _starredTotal.value = cache.getStarredTotalCount() } catch (_: Exception) {}
+                if (requestId != profileRequestId) return@launch
+
+                if (previousLogin != null && !previousLogin.equals(me.login, ignoreCase = true)) {
+                    workJob?.cancel()
+                    workRequestId++
+                    loadedWorkLogin = null
+                    loadedWorkTab = null
+                    _workItems.value = emptyList()
+                    followListsJob?.cancel()
+                    followListsRequestId++
+                    followListsLoadedLogin = null
+                    _isLoadingFollowLists.value = false
+                    _followListsFailed.value = false
+                    _followListsPermission.value = false
+                    _followers.value = emptyList()
+                    _followingList.value = emptyList()
+                }
+                _user.value = me
+
+                // Star count is independent from the profile and work list. Keep
+                // it in its own cancellable job so a slow GraphQL/REST fallback
+                // does not hold the main profile spinner open.
+                starredJob?.cancel()
+                starredJob = viewModelScope.launch {
+                    try {
+                        val total = cache.getStarredTotalCount()
+                        if (requestId == profileRequestId &&
+                            _user.value?.login?.equals(me.login, ignoreCase = true) == true
+                        ) {
+                            _starredTotal.value = total
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        // The profile remains usable when the optional count fails.
+                    }
                 }
                 loadWorkList(_workTab.value, force = force)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
+                if (requestId != profileRequestId) return@launch
                 issueReporter.reportError("Profile", "loadProfile", e)
             } finally {
-                _isLoading.update { false }
+                if (requestId == profileRequestId) _isLoading.value = false
             }
         }
     }
 
     fun switchWorkTab(tab: WorkTab) {
+        if (_workTab.value == tab && _workItems.value.isNotEmpty()) return
         _workTab.value = tab
         loadWorkList(tab, force = false)
     }
@@ -145,30 +222,31 @@ class ProfileViewModel @Inject constructor(
     fun loadWorkList(tab: WorkTab, force: Boolean = false) {
         val login = _user.value?.login
         if (login.isNullOrBlank()) return
-        if (!force && loadedWorkLogin == login && loadedWorkTab == tab && _workItems.value.isNotEmpty()) return
+        if (!force && loadedWorkLogin == login && loadedWorkTab == tab && _workError.value == null) return
         loadedWorkLogin = login
         loadedWorkTab = tab
+        workJob?.cancel()
         val requestId = ++workRequestId
-        viewModelScope.launch {
-            _isLoadingWork.update { true }
-            _workError.update { null }
+        workJob = viewModelScope.launch {
+            _isLoadingWork.value = true
+            _workError.value = null
             try {
                 // state:open keeps the board actionable; sort by updated desc so the
                 // freshest items surface first. GitHub /search/issues returns issues
                 // and PRs together — `pullRequest` on each item distinguishes them.
                 val q = "${tab.queryQualifier}:$login state:open"
                 val result = api.searchIssues(q, sort = "updated", order = "desc", perPage = 30)
-                if (requestId != workRequestId) return@launch
+                if (requestId != workRequestId || _user.value?.login != login) return@launch
                 _workItems.value = result.items
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (requestId != workRequestId) return@launch
+                if (requestId != workRequestId || _user.value?.login != login) return@launch
                 issueReporter.reportError("Profile", "loadWorkList", e)
                 _workError.value = e.userMessage("Failed to load work list")
                 _workItems.value = emptyList()
             } finally {
-                if (requestId == workRequestId) _isLoadingWork.update { false }
+                if (requestId == workRequestId) _isLoadingWork.value = false
             }
         }
     }
@@ -176,7 +254,7 @@ class ProfileViewModel @Inject constructor(
     fun refreshWorkList() = loadWorkList(_workTab.value, force = true)
 
     fun refresh() {
-        _followListsFailed.update { false }
+        _followListsFailed.value = false
         loadProfile(force = true)
     }
 
