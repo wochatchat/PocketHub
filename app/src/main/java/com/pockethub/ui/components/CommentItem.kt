@@ -185,7 +185,7 @@ fun CommentItem(
                             onClick = {
                                 if (mine) onRemoveReaction(chip.content) else onAddReaction(chip.content)
                             },
-                            label = { Text("$chip.emoji ${chip.count}", style = MaterialTheme.typography.labelMedium) },
+                            label = { Text("${chip.emoji} ${chip.count}", style = MaterialTheme.typography.labelMedium) },
                             colors = if (mine) AssistChipDefaults.assistChipColors(
                                 containerColor = MaterialTheme.colorScheme.primaryContainer,
                                 labelColor = MaterialTheme.colorScheme.onPrimaryContainer,
