@@ -605,16 +605,18 @@ private fun MentionRow(m: TrendshiftMention, onOpenUrl: (String) -> Unit) {
 
 /**
  * "You might also like" — repositories close to this one. Tapping opens that
- * repo's Trendshift page, keeping the user in the same data source.
+ * repo's GitHub detail page ([onOpen] receives owner and repo name).
  */
 @Composable
-internal fun AlsoLikeSection(items: List<TrendshiftAlsoLike>, onOpen: (Int) -> Unit) {
+internal fun AlsoLikeSection(items: List<TrendshiftAlsoLike>, onOpen: (String, String) -> Unit) {
     if (items.isEmpty()) return
     Column(Modifier.fillMaxWidth()) {
         items.forEach { item ->
             PhCard(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                onClick = { if (item.repository_id > 0) onOpen(item.repository_id) },
+                onClick = {
+                    item.full_name.split("/").takeIf { it.size == 2 }?.let { (o, r) -> onOpen(o, r) }
+                },
             ) {
                 Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                     Text(

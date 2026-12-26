@@ -20,7 +20,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Alignment
@@ -39,7 +38,6 @@ import com.pockethub.ui.components.ErrorState
 fun TrendshiftRepoScreen(
     onBack: () -> Unit,
     onNavigateToRepo: (String, String) -> Unit,
-    onNavigateToTrendshiftRepo: (Int) -> Unit,
     vm: TrendshiftRepoViewModel = hiltViewModel(),
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -83,16 +81,12 @@ fun TrendshiftRepoScreen(
             }
 
             else -> {
-                // Argument swap on also_like reuse (launchSingleTop) keeps this
-                // composable alive; jump back to the top for the new repo.
-                val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-                LaunchedEffect(detail.id) { if (!listState.isScrollInProgress) listState.scrollToItem(0) }
-                LazyColumn(Modifier.fillMaxSize().padding(padding), state = listState) {
+                LazyColumn(Modifier.fillMaxSize().padding(padding)) {
                 repoPage(
                     detail = detail,
                     onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } },
                     onNavigateToRepo = onNavigateToRepo,
-                    onOpenAlsoLike = onNavigateToTrendshiftRepo,
+                    onOpenAlsoLike = onNavigateToRepo,
                 )
                 }
             }
@@ -105,11 +99,10 @@ fun TrendshiftRepoScreen(
  * header → momentum ("Activity and trending") → achievements → social
  * mentions → you might also like.
  */
-private fun androidx.compose.foundation.lazy.LazyListScope.repoPage(
-    detail: TrendshiftRepoDetail,
+private fun androidx.compose.foundation.lazy.LazyListScope.repoPage(    detail: TrendshiftRepoDetail,
     onOpenUrl: (String) -> Unit,
     onNavigateToRepo: (String, String) -> Unit,
-    onOpenAlsoLike: (Int) -> Unit,
+    onOpenAlsoLike: (String, String) -> Unit,
 ) {
     item(key = "header") {
         RepoHeader(

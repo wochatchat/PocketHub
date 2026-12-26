@@ -11,9 +11,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -35,18 +32,10 @@ class TrendshiftRepoViewModel @Inject constructor(
     val state: StateFlow<TrendshiftRepoUiState> = _state.asStateFlow()
 
     init {
-        // "You might also like" navigates to this same route with launchSingleTop,
-        // so the top back stack entry's argument is swapped in place and this
-        // ViewModel survives. Observe the argument so the new id reloads.
-        savedStateHandle.getStateFlow("repoId", 0)
-            .drop(1)
-            .onEach { load() }
-            .launchIn(viewModelScope)
         load()
     }
 
     fun load() {
-        // Read live: the argument can change under us (see init).
         val id = savedStateHandle.get<Int>("repoId") ?: 0
         if (id <= 0) {
             _state.update { it.copy(loading = false, error = "Invalid repository id") }
