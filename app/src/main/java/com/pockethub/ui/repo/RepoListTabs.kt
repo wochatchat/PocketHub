@@ -44,6 +44,9 @@ import androidx.compose.ui.unit.dp
 import com.pockethub.data.model.Issue
 import com.pockethub.ui.components.PhAsyncImage
 import com.pockethub.ui.theme.semanticColors
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.derivedStateOf
 
@@ -89,7 +92,7 @@ private fun IssueSearchField(value: String, onValueChange: (String) -> Unit) {
         textStyle = MaterialTheme.typography.bodySmall,
         leadingIcon = {
             androidx.compose.material3.Icon(
-                androidx.compose.material.icons.Icons.Outlined.Search,
+                Icons.Outlined.Search,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
             )
@@ -98,7 +101,7 @@ private fun IssueSearchField(value: String, onValueChange: (String) -> Unit) {
             if (value.isNotEmpty()) {
                 androidx.compose.material3.IconButton(onClick = { onValueChange("") }, modifier = Modifier.size(28.dp)) {
                     androidx.compose.material3.Icon(
-                        androidx.compose.material.icons.Icons.Outlined.Close,
+                        Icons.Outlined.Close,
                         contentDescription = stringResource(R.string.action_clear),
                         modifier = Modifier.size(16.dp),
                     )

@@ -441,8 +441,8 @@ class SearchViewModel @Inject constructor(
     }
 
     /** Re-run a past query from the history list. */
-    fun submitSearch(query: String) {
-        query.value = query
+    fun submitSearch(q: String) {
+        query.value = q
         search()
     }
 }
