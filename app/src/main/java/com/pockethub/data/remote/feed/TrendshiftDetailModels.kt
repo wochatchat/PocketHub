@@ -36,6 +36,19 @@ internal object LenientIntSerializer : KSerializer<Int?> {
     }
 }
 
+/** String field that may arrive as a JSON number or a quoted string. */
+object LenientStringSerializer : KSerializer<String> {
+    override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("LenientString", PrimitiveKind.STRING)
+
+    override fun deserialize(decoder: Decoder): String {
+        val raw = (decoder as? JsonDecoder)?.decodeJsonElement() as? JsonPrimitive
+            ?: return runCatching { decoder.decodeString() }.getOrDefault("")
+        return raw.content
+    }
+
+    override fun serialize(encoder: Encoder, value: String) = encoder.encodeString(value)
+}
+
 /** `GET /repositories/{id}` — the payload behind the Trendshift repo page. */
 @Serializable
 data class TrendshiftRepoDetail(
@@ -139,7 +152,9 @@ data class TrendshiftMentionsPage(
 
 @Serializable
 data class TrendshiftMention(
-    val id: String = "",
+    // The public API sends `id` as a JSON number; the doc says string.
+    // Accept both — a strict String decoder would throw on numeric ids.
+    @Serializable(with = LenientStringSerializer::class) val id: String = "",
     val platform: String = "",
     val title: String? = null,
     /** The site sends `link`; some payloads (older contract) use `url`. */

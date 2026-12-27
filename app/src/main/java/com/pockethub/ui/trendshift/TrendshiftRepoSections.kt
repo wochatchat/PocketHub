@@ -35,6 +35,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.automirrored.outlined.CallSplit
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.StarBorder
@@ -63,9 +64,9 @@ import com.pockethub.ui.components.parseColorHex
 import com.pockethub.ui.explore.formatCount
 
 /**
- * Top block, in the site's order: name, description, action row
- * (Visit GitHub · Like · Bookmark), then the stat strip (language · stars ·
- * forks · contributors · license).
+ * Top block, in the site's order: a tappable card holding only this
+ * repository's own info (name → description → stat strip) that opens the
+ * GitHub repo page, then the action row (Visit GitHub · Like · Bookmark).
  */
 @Composable
 internal fun RepoHeader(
@@ -73,24 +74,48 @@ internal fun RepoHeader(
     onOpenUrl: (String) -> Unit,
     onOpenRepo: () -> Unit = {},
 ) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
-        Text(
-            detail.full_name,
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.clickable { onOpenRepo() },
-        )
-        detail.description?.takeIf { it.isNotBlank() }?.let { desc ->
-            Spacer(Modifier.height(6.dp))
-            Text(
-                desc,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+    // Only the current project's own info sits inside the tappable card; the
+    // action row (Visit GitHub · Like · Bookmark) stays outside it so that a
+    // tap on those buttons never also triggers the jump to the repo page.
+    Column(Modifier.fillMaxWidth()) {
+        PhCard(Modifier.fillMaxWidth(), onClick = onOpenRepo) {
+            Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        detail.full_name,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Icon(
+                        Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                        contentDescription = stringResource(R.string.ts_open_repo),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                detail.description?.takeIf { it.isNotBlank() }?.let { desc ->
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        desc,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                RepoStats(detail)
+            }
         }
-        Spacer(Modifier.height(12.dp))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Spacer(Modifier.height(10.dp))
+        Row(
+            Modifier.padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             detail.github_url.takeIf { it.isNotBlank() }?.let { url ->
                 AssistAction(
                     text = stringResource(R.string.ts_visit_github),
@@ -101,8 +126,6 @@ internal fun RepoHeader(
             if (detail.likes > 0) CountStat(Icons.Outlined.FavoriteBorder, detail.likes, R.string.ts_likes)
             if (detail.bookmarks > 0) CountStat(Icons.Outlined.BookmarkBorder, detail.bookmarks, R.string.ts_bookmarks)
         }
-        Spacer(Modifier.height(12.dp))
-        RepoStats(detail)
     }
 }
 
@@ -526,39 +549,32 @@ private fun RankStrip(days: List<String>, ranks: Map<String, Int>) {
 
 /**
  * Social mentions — a date-grouped timeline like the site: "Dec 19 / 1 post"
- * on the left, then mention cards linked out ("Read full on X").
+ * on the left, then mention cards linked out ("Read full on X"). One day
+ * group per call so the list can place each group in its own lazy item.
  */
 @Composable
-internal fun MentionsSection(mentions: List<TrendshiftMention>, onOpenUrl: (String) -> Unit) {
-    if (mentions.isEmpty()) return
-    val groups = mentions
-        .sortedByDescending { it.posted_at.orEmpty() }
-        .groupBy { TrendshiftDates.isoDay(it.posted_at) }
-    Column(Modifier.fillMaxWidth()) {
-        groups.forEach { (day, list) ->
-            Row(Modifier.fillMaxWidth().padding(top = 10.dp)) {
-                Column(Modifier.width(72.dp)) {
-                    Text(
-                        dayShort(day),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        stringResource(R.string.ts_mentions_posts, list.size),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
-                        .padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    list.forEach { MentionRow(it, onOpenUrl) }
-                }
-            }
+internal fun MentionGroup(day: String, list: List<TrendshiftMention>, onOpenUrl: (String) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+        Column(Modifier.width(72.dp)) {
+            Text(
+                dayShort(day),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                stringResource(R.string.ts_mentions_posts, list.size),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                .padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            list.forEach { MentionRow(it, onOpenUrl) }
         }
     }
 }
@@ -605,54 +621,63 @@ private fun MentionRow(m: TrendshiftMention, onOpenUrl: (String) -> Unit) {
 
 /**
  * "You might also like" — repositories close to this one. Tapping opens that
- * repo's GitHub detail page ([onOpen] receives owner and repo name).
+ * repo's GitHub detail page ([onOpen] receives owner and repo name). Emits
+ * one lazy item per related repo (see [MentionGroup] for why).
  */
+internal fun androidx.compose.foundation.lazy.LazyListScope.AlsoLikeSection(
+    items: List<TrendshiftAlsoLike>,
+    onOpen: (String, String) -> Unit,
+) {
+    items.forEachIndexed { index, item ->
+        item(key = "also_${item.repository_id}_$index", contentType = "also") {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                AlsoLikeCard(item, onOpen)
+            }
+        }
+    }
+}
+
 @Composable
-internal fun AlsoLikeSection(items: List<TrendshiftAlsoLike>, onOpen: (String, String) -> Unit) {
-    if (items.isEmpty()) return
-    Column(Modifier.fillMaxWidth()) {
-        items.forEach { item ->
-            PhCard(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                onClick = {
-                    item.full_name.split("/").takeIf { it.size == 2 }?.let { (o, r) -> onOpen(o, r) }
-                },
-            ) {
-                Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                    Text(
-                        item.full_name,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    item.description?.takeIf { it.isNotBlank() }?.let { d ->
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            d,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+private fun AlsoLikeCard(item: TrendshiftAlsoLike, onOpen: (String, String) -> Unit) {
+    PhCard(
+        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+        onClick = {
+            item.full_name.split("/").takeIf { it.size == 2 }?.let { (o, r) -> onOpen(o, r) }
+        },
+    ) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Text(
+                item.full_name,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            item.description?.takeIf { it.isNotBlank() }?.let { d ->
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    d,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                item.language?.takeIf { it.isNotBlank() }?.let { lang ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        val c = parseColorHex(item.language_color) ?: parseColorHex(languageColorHex(lang))
+                        Box(Modifier.size(8.dp).clip(CircleShape).background(c ?: MaterialTheme.colorScheme.outline))
+                        Spacer(Modifier.width(4.dp))
+                        Text(lang, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Spacer(Modifier.height(6.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        item.language?.takeIf { it.isNotBlank() }?.let { lang ->
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                val c = parseColorHex(item.language_color) ?: parseColorHex(languageColorHex(lang))
-                                Box(Modifier.size(8.dp).clip(CircleShape).background(c ?: MaterialTheme.colorScheme.outline))
-                                Spacer(Modifier.width(4.dp))
-                                Text(lang, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                        item.displayStars()?.let { stars ->
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Outlined.StarBorder, null, Modifier.size(13.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Spacer(Modifier.width(3.dp))
-                                Text(stars, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
+                }
+                item.displayStars()?.let { stars ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.StarBorder, null, Modifier.size(13.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.width(3.dp))
+                        Text(stars, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }

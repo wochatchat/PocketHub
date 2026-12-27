@@ -73,6 +73,24 @@ class TrendshiftParsingTest {
     }
 
     @Test
+    fun `social mention id accepts a json number or a string`() = kotlinx.coroutines.runBlocking {
+        // The live API sends `id` as a number while the model declared String.
+        server.enqueue(
+            MockResponse().setBody(
+                """{"id":1,"social_mentions":{"data":[{"id":1234567890,"platform":"x","link":"https://x.com/a"}]}}""",
+            ),
+        )
+        assertEquals("1234567890", api.repository(1)!!.social_mentions!!.data.single().id)
+
+        server.enqueue(
+            MockResponse().setBody(
+                """{"id":1,"social_mentions":{"data":[{"id":"1234567890","platform":"x","link":"https://x.com/a"}]}}""",
+            ),
+        )
+        assertEquals("1234567890", api.repository(1)!!.social_mentions!!.data.single().id)
+    }
+
+    @Test
     fun `non-2xx yields null instead of throwing`() = kotlinx.coroutines.runBlocking {
         server.enqueue(MockResponse().setResponseCode(500))
         assertNull(api.repository(1))

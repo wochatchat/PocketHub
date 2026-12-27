@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pockethub.R
+import com.pockethub.data.remote.feed.TrendshiftDates
 import com.pockethub.data.remote.feed.TrendshiftRepoDetail
 import com.pockethub.ui.components.ErrorState
 
@@ -98,22 +99,29 @@ fun TrendshiftRepoScreen(
  * Content of the repo page in the site's block order:
  * header → momentum ("Activity and trending") → achievements → social
  * mentions → you might also like.
+ *
+ * Sections are emitted as separate lazy items rather than one block per
+ * section: a Trendshift payload can carry 10 long mentions and 9 related
+ * repos, and laying that whole subtree out inside a single item crashed
+ * intermittently on some devices.
  */
 private fun androidx.compose.foundation.lazy.LazyListScope.repoPage(    detail: TrendshiftRepoDetail,
     onOpenUrl: (String) -> Unit,
     onNavigateToRepo: (String, String) -> Unit,
     onOpenAlsoLike: (String, String) -> Unit,
 ) {
-    item(key = "header") {
-        RepoHeader(
-            detail = detail,
-            onOpenUrl = onOpenUrl,
-            onOpenRepo = {
-                detail.full_name.split("/").takeIf { it.size == 2 }?.let { (o, r) ->
-                    onNavigateToRepo(o, r)
-                }
-            },
-        )
+    item(key = "header", contentType = "header") {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+            RepoHeader(
+                detail = detail,
+                onOpenUrl = onOpenUrl,
+                onOpenRepo = {
+                    detail.full_name.split("/").takeIf { it.size == 2 }?.let { (o, r) ->
+                        onNavigateToRepo(o, r)
+                    }
+                },
+            )
+        }
     }
 
     val momentum = detail.momentum
@@ -136,26 +144,40 @@ private fun androidx.compose.foundation.lazy.LazyListScope.repoPage(    detail: 
         }
     }
 
+    // Each mention group and each "also like" row is its own lazy item: the
+    // site's payload can carry 10 long posts plus 9 related repos, and
+    // stuffing all of that into one item makes the list measure and lay out a
+    // very deep subtree in a single frame — which crashed intermittently on
+    // lower-end devices. Splitting keeps every item small.
     val mentions = detail.social_mentions?.data.orEmpty()
     if (mentions.isNotEmpty()) {
-        item(key = "mentions") {
+        item(key = "mentions_title") {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                 SectionTitle(stringResource(R.string.ts_mentions_title), stringResource(R.string.ts_mentions_subtitle))
-                MentionsSection(mentions, onOpenUrl)
+            }
+        }
+        val groups = mentions
+            .sortedByDescending { it.posted_at.orEmpty() }
+            .groupBy { TrendshiftDates.isoDay(it.posted_at) }
+        groups.forEach { (day, list) ->
+            item(key = "mention_$day", contentType = "mention") {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                    MentionGroup(day, list, onOpenUrl)
+                }
             }
         }
     }
 
     if (detail.also_like.isNotEmpty()) {
-        item(key = "also") {
+        item(key = "also_title") {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                 SectionTitle(
                     stringResource(R.string.ts_also_like_title),
                     stringResource(R.string.ts_also_like_subtitle, detail.full_name),
                 )
-                AlsoLikeSection(detail.also_like, onOpenAlsoLike)
             }
         }
+        AlsoLikeSection(detail.also_like, onOpenAlsoLike)
     }
     item(key = "bottom_space") { Spacer(Modifier.height(24.dp)) }
 }

@@ -691,6 +691,7 @@
     <string name="ts_achievements_title">成就</string>
     <string name="ts_mentions_title">社区提及</string>
     <string name="ts_also_like_title">猜你喜欢</string>
+    <string name="ts_open_repo">打开代码库详情页</string>
     <string name="ts_visit_github">访问 GitHub</string>
     <string name="ts_date_previous">上一个</string>
     <string name="ts_date_next">下一个</string>

@@ -693,6 +693,7 @@
     <string name="ts_achievements_title">Achievements</string>
     <string name="ts_mentions_title">Social mentions</string>
     <string name="ts_also_like_title">You might also like</string>
+    <string name="ts_open_repo">Open repository page</string>
     <string name="ts_visit_github">Visit GitHub</string>
     <string name="ts_date_previous">Previous</string>
     <string name="ts_date_next">Next</string>
