@@ -222,7 +222,7 @@ object GoogleTranslate {
 
     private class RateLimitException(message: String) : IOException(message)
 
-    private interface TranslationProvider {
+    internal interface TranslationProvider {
         fun translate(text: String, sourceLang: String, targetLang: String): String
 
         /** Max chars this provider accepts in one request (used for adaptive splitting). */
