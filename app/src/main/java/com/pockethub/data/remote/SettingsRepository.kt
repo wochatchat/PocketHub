@@ -128,7 +128,9 @@ class SettingsRepository @Inject constructor(
     /** Stored backend URL — blank when the user has not configured one (the
      *  built-in default worker is used as fallback at call sites). */
     val oauthBackendUrl: Flow<String> = context.dataStore.data.map {
-        it[Keys.OAUTH_BACKEND_URL].orEmpty()
+        // The retired workers.dev host is treated as "unset" so users who
+        // saved it before the custom-domain move follow the new default.
+        it[Keys.OAUTH_BACKEND_URL].orEmpty().takeUnless { v -> v == LEGACY_OAUTH_BACKEND_URL }.orEmpty()
     }
 
     suspend fun setOAuthBackendUrl(url: String) {
@@ -423,6 +425,10 @@ class SettingsRepository @Inject constructor(
         const val DEFAULT_DOH_URL = "https://dns.alidns.com/dns-query"
 
         /** Self-hosted OAuth exchange worker (protocol from #32 by @Wxjxpp). */
-        const val DEFAULT_OAUTH_BACKEND_URL = "https://pockethub-oauth.wochatchat.workers.dev"
+        // Custom domain on hippo.ccwu.cc — the *.workers.dev subdomain for this
+        // account started returning 500/1101 on 2026-12-28 while custom-domain
+        // routes stayed healthy, so the default points at the custom domain.
+        const val DEFAULT_OAUTH_BACKEND_URL = "https://oauth.hippo.ccwu.cc"
+        const val LEGACY_OAUTH_BACKEND_URL = "https://pockethub-oauth.wochatchat.workers.dev"
     }
 }
