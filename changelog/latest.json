@@ -1,34 +1,39 @@
 {
-  "version": "0.4.16",
+  "version": "0.4.17",
   "summary": {
-    "zh": "精选页数据源由 OSS Insight 换为 Trendshift；大量性能优化与 Markdown 渲染修复，列表滚动、文件浏览和详情页加载更流畅。",
-    "en": "Explore's featured feed now runs on Trendshift instead of OSS Insight; broad performance work and Markdown rendering fixes make scrolling, file browsing and detail pages noticeably faster and cleaner."
+    "zh": "Issues 列表新增页内搜索，全局搜索支持历史记录；修复 Trendshift 仓库详情页在部分仓库上闪退的问题，并让仓库名称卡片可以直接点击。",
+    "en": "Issues tab gets an in-place search and global search keeps your history; Trendshift repo pages no longer crash on certain repositories, and the repo name card is now tappable."
   },
   "items": [
     {
-      "type": "feat",
-      "zh": "精选页数据源替换为 Trendshift：支持日/周/月/年周期与 16 种语言筛选，点击进入 Trendshift 仓库详情页（排名、星标趋势、贡献者、猜你喜欢）。",
-      "en": "Featured feed now uses Trendshift: daily/weekly/monthly/yearly periods, 16 language filters, and a Trendshift repo page with rank, star trend, contributors and 'you might also like'."
+      "type": "fix",
+      "zh": "修复 Trendshift 仓库详情页闪退：部分仓库（如 morphe-manager）页面一帧内渲染内容过深导致崩溃，现已按块拆分懒加载；同时修复中文系统下「登上 GitHub Trending 第 N 名」徽章因格式串类型错位引发的崩溃。",
+      "en": "Trendshift repo page no longer crashes: pages for certain repositories (e.g. morphe-manager) rendered an overly deep subtree in a single frame and now lazy-load per block; also fixes a crash on Chinese devices where the '#N on GitHub Trending' badge had mismatched format argument types."
     },
     {
       "type": "feat",
-      "zh": "发现页「趋势 / 精选 / 关注」分段选中状态会被记住，重启 app 后保持上次选择。",
-      "en": "Explore remembers your last selected tab (Trending / Featured / Following) across app restarts."
+      "zh": "Issues 列表新增页内搜索框，输入即搜（350ms 防抖），复用现有分页加载更多。",
+      "en": "The Issues tab has an in-place search field with as-you-type filtering (350ms debounce) that reuses the existing load-more pagination."
     },
     {
-      "type": "perf",
-      "zh": "性能优化：列表分页与滚动更稳定，issue / PR / 提交 / Actions / 个人主页等详情页加载与渲染更轻量，文件树索引化加载，Markdown 与源码渲染结果缓存，下载进度节流。",
-      "en": "Performance: hardened pagination and scrolling, lighter loading and rendering for issue / PR / commit / Actions / profile details, indexed file trees, cached Markdown and source rendering, throttled download progress."
+      "type": "feat",
+      "zh": "全局搜索支持历史记录：保存最近 30 条搜索词，点击重新搜索、长按删除单条、一键清空。",
+      "en": "Global search keeps history: stores up to 30 recent queries — tap to search again, long-press to remove one, or clear all."
+    },
+    {
+      "type": "feat",
+      "zh": "Trendshift 详情页的仓库名称 / 描述 / 统计卡片可以直接点击，跳转到 GitHub 仓库详情页；「访问 GitHub / 点赞 / 收藏」按钮移到卡片外部避免误触。",
+      "en": "On Trendshift repo pages the name / description / stats card is now tappable and opens the GitHub repo page; Visit GitHub / Like / Bookmark buttons moved outside the card to avoid accidental taps."
     },
     {
       "type": "fix",
-      "zh": "Markdown/README 修复：保留文档结构、支持 HTML 链接/表格/SVG 主题配色、代码块与嵌套引用渲染正确、图片主题匹配、社会图标保持行内、翻译后结构不丢失。",
-      "en": "Markdown/README fixes: structure preserved, HTML links / tables / SVG theme palettes render correctly, code blocks and nested quotes are right, images match app theme, social icons stay inline, translation keeps structure."
+      "zh": "修复 issue 评论表情符号显示为对象字符串的问题（显示「👍 3」而不是「ReactionChip(...) 3」）。",
+      "en": "Issue comment reaction chips render correctly again (shows '👍 3' instead of a raw 'ReactionChip(...) 3' data-class string)."
     },
     {
-      "type": "fix",
-      "zh": "其他修复：图片加载超时重试与预览手势统一、文件树离线缓存与改名仓库重定向、构建产物点击区域扩大、搜索框光标稳定。",
-      "en": "Other fixes: image timeout retry and unified preview gestures, offline file tree cache and renamed-repo redirects, larger artifact tap targets, stable search cursor."
+      "type": "improve",
+      "zh": "稳定性加固：社区提及的 id 字段兼容数字与字符串两种格式；CI 新增多语言格式串类型校验，在编译期拦截翻译与原文参数类型不一致的问题。",
+      "en": "Hardening: social mention ids accept both numeric and string wire formats; CI now lints format-string argument types across locales to catch translation mismatches at build time."
     }
   ]
 }
