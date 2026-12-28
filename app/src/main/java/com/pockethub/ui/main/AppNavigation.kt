@@ -47,7 +47,6 @@ private val GUEST_BLOCKED_DEEP_LINKS = setOf("notifications")
 /** Per-identity holder for the pending login prompt reason. */
 private class LoginPromptHost {
     var reason by mutableStateOf<com.pockethub.ui.components.LoginReason?>(null)
-        private set
 }
 
 /**
