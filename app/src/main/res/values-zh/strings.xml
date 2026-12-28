@@ -448,7 +448,7 @@
     <string name="cache_cleared">缓存已清除</string>
     <string name="version_template">版本 %1$s</string>
     <string name="by_author_license">%1$s · %2$s</string>
-    <string name="pockethub_license">PocketHub 本身基于 MIT License 发布。</string>
+    <string name="pockethub_license">PocketHub 本身基于 MIT + No Claude（MITNC-1.0）协议发布，Anthropic, PBC 及其关联方不在授权范围内。</string>
 
     <!-- Notification cadence -->
     <string name="notification_cadence_manual">仅手动</string>

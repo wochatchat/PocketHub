@@ -513,7 +513,7 @@
     <string name="cache_cleared">Cache cleared</string>
     <string name="version_template">Version %1$s</string>
     <string name="by_author_license">by %1$s · %2$s</string>
-    <string name="pockethub_license">PocketHub itself is licensed under the MIT License.</string>
+    <string name="pockethub_license">PocketHub itself is licensed under the MIT + No Claude License (MITNC-1.0). Anthropic, PBC and its affiliates are granted no rights under this license.</string>
 
     <!-- Notification cadence -->
     <string name="notification_cadence_manual">Manual only</string>

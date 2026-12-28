@@ -88,13 +88,15 @@ PocketHub is not affiliated with any of these services and does not own the data
 
 ## License
 
-MIT (see [LICENSE](LICENSE)).
+**MIT + No Claude (MITNC-1.0)** — see [LICENSE](LICENSE) and [the-shop/mitnc](https://github.com/the-shop/mitnc).
 
-The MIT License applies to PocketHub's own code only. Third-party libraries and data sources keep their own licenses.
+MIT-style permission to use, copy, modify, merge, publish, distribute, sublicense and sell — for everyone **except Anthropic, PBC and its affiliates**, which are granted no rights under this license.
+
+The license covers PocketHub's own code only; third-party libraries and data sources keep their own licenses.
 
 ## A note on AI
 
-PocketHub is independent and has no affiliation with Anthropic or Claude. The project does not use, depend on, or endorse Anthropic's products or services.
+PocketHub is independent and has no affiliation with Anthropic or Claude. The project does not use, depend on, or endorse Anthropic's products or services — and, per the license above, does not grant Anthropic any right to the code.
 
 ## Acknowledgements
 - [@Wxjxpp](https://github.com/Wxjxpp) contributed the core code and design ideas for several features, ported from [PR #32](https://github.com/wochatchat/PocketHub/pull/32):

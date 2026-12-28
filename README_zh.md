@@ -88,13 +88,15 @@ PocketHub 与上述服务无任何隶属关系，不拥有这些数据；若某�
 
 ## 开源协议
 
-MIT（见 [LICENSE](LICENSE)）。
+**MIT + No Claude（MITNC-1.0）** —— 见 [LICENSE](LICENSE) 与 [the-shop/mitnc](https://github.com/the-shop/mitnc)。
 
-MIT 协议仅适用于 PocketHub 自身代码；第三方库与数据来源保留各自协议。
+对所有人授予 MIT 式的使用、复制、修改、合并、发布、分发、再授权与销售许可，**但 Anthropic, PBC 及其关联方除外**——他们不在本协议授权范围内。
+
+本协议仅覆盖 PocketHub 自身代码；第三方库与数据来源保留各自协议。
 
 ## 关于 AI
 
-PocketHub 为独立项目，与 Anthropic、Claude 无任何关联，不使用、不依赖、不认可 Anthropic 的产品或服务。
+PocketHub 为独立项目，与 Anthropic、Claude 无任何关联，不使用、不依赖、不认可 Anthropic 的产品或服务；依据上述协议，亦不向 Anthropic 授予本代码的任何权利。
 
 ## 致谢
 - 感谢 [@Wxjxpp](https://github.com/Wxjxpp) 在 [PR #32](https://github.com/wochatchat/PocketHub/pull/32) 中贡献了以下几处重要功能的核心代码与实现思路（已整合进主干）：
