@@ -139,6 +139,7 @@ fun PullRequestDetailScreen(
     val isSendingReview by vm.isSendingReview.collectAsStateWithLifecycle()
     val reviewResult by vm.reviewResult.collectAsStateWithLifecycle()
     val isSendingComment by vm.isSendingComment.collectAsStateWithLifecycle()
+    val guestGuard = com.pockethub.ui.components.rememberGuestGuard()
     val commentError by vm.commentError.collectAsStateWithLifecycle()
     val isTogglingState by vm.isTogglingState.collectAsStateWithLifecycle()
     val actionMessage by vm.actionMessage.collectAsStateWithLifecycle()
@@ -295,7 +296,7 @@ fun PullRequestDetailScreen(
             val p = pr
             if (p != null && p.state == "open" && !p.merged) {
                 FloatingActionButton(
-                    onClick = { showMergeDialog = true },
+                    onClick = { guestGuard(com.pockethub.ui.components.LoginReason.REVIEW) { showMergeDialog = true } },
                     containerColor = MaterialTheme.colorScheme.primary,
                 ) {
                     Icon(Icons.Outlined.Merge, contentDescription = stringResource(R.string.action_merge), tint = MaterialTheme.colorScheme.onPrimary)
@@ -575,7 +576,7 @@ item(key = "checks") {
                     }
                     Spacer(Modifier.width(6.dp))
                     AssistChip(
-                        onClick = { showAddReviewer = true },
+                        onClick = { guestGuard(com.pockethub.ui.components.LoginReason.REVIEW) { showAddReviewer = true } },
                         label = { Text(stringResource(R.string.pr_add_reviewer)) },
                         leadingIcon = { Icon(Icons.Outlined.PersonAdd, null, modifier = Modifier.size(16.dp)) },
                         enabled = !reviewerWorking,
@@ -684,8 +685,10 @@ item(key = "checks") {
                             reviews.any { it.user?.login == currentLogin && it.state in setOf("APPROVED", "CHANGES_REQUESTED", "COMMENTED") }
                         OutlinedButton(
                             onClick = {
-                                reviewEvent = if (alreadyReviewedByMe) ReviewEvent.COMMENT else ReviewEvent.APPROVE
-                                showReviewDialog = true
+                                guestGuard(com.pockethub.ui.components.LoginReason.REVIEW) {
+                                    reviewEvent = if (alreadyReviewedByMe) ReviewEvent.COMMENT else ReviewEvent.APPROVE
+                                    showReviewDialog = true
+                                }
                             },
                             enabled = !isSendingReview,
                             modifier = Modifier.fillMaxWidth(),
@@ -773,8 +776,8 @@ item(key = "checks") {
                                 },
                                 onEdit = { editingCommentId = state.comment.id; editingBody = state.comment.body },
                                 onDelete = { pendingDeleteId = state.comment.id },
-                                onAddReaction = { content -> vm.toggleReaction(state.comment.id, content) },
-                                onRemoveReaction = { content -> vm.toggleReaction(state.comment.id, content) },
+                                onAddReaction = { content -> guestGuard(com.pockethub.ui.components.LoginReason.REACTION) { vm.toggleReaction(state.comment.id, content) } },
+                                onRemoveReaction = { content -> guestGuard(com.pockethub.ui.components.LoginReason.REACTION) { vm.toggleReaction(state.comment.id, content) } },
                             )
                     }
                     commentsError?.let { err ->

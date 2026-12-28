@@ -106,6 +106,8 @@ fun UserDetailScreen(
     val error by vm.error.collectAsStateWithLifecycle()
     val isFollowing by vm.isFollowing.collectAsStateWithLifecycle()
     val isSelf by vm.isSelf.collectAsStateWithLifecycle()
+    val isGuest by vm.isGuest.collectAsStateWithLifecycle()
+    val guard = com.pockethub.ui.components.rememberGuestGuard()
     val isOrganization by vm.isOrganization.collectAsStateWithLifecycle()
     val followActionMessage by vm.followMessage.collectAsStateWithLifecycle()
     val followListsFailed by vm.followListsFailed.collectAsStateWithLifecycle()
@@ -196,7 +198,7 @@ fun UserDetailScreen(
                     isOrganization = isOrganization,
                     isFollowing = isFollowing,
                     followInProgress = followActionInProgress,
-                    onToggleFollow = { vm.toggleFollow() },
+                    onToggleFollow = { guard(com.pockethub.ui.components.LoginReason.FOLLOW) { vm.toggleFollow() } },
                 )
             }
 

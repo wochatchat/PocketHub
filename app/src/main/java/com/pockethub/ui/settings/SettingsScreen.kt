@@ -34,6 +34,7 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.RocketLaunch
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Login
 import androidx.compose.material.icons.outlined.Logout
 import androidx.compose.material.icons.outlined.ManageAccounts
 import androidx.compose.material.icons.outlined.Palette
@@ -213,9 +214,19 @@ fun SettingsScreen(
                 }
             }
 
-            SectionHeader(stringResource(R.string.section_account))
+            val isGuest = com.pockethub.ui.components.LocalGuestMode.current
+            val loginPrompt = com.pockethub.ui.components.LocalLoginPrompter.current
+            SectionHeader(stringResource(if (isGuest) R.string.guest_settings_signed_out else R.string.section_account))
             com.pockethub.ui.components.PhCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                 Column {
+            if (isGuest) {
+                // Guest mode: no accounts to list or switch — offer sign-in instead.
+                ListItem(
+                    leadingContent = { Icon(Icons.Outlined.Login, contentDescription = null) },
+                    headlineContent = { Text(stringResource(R.string.guest_login)) },
+                    modifier = Modifier.clickable { loginPrompt(com.pockethub.ui.components.LoginReason.MY_REPOS) },
+                )
+            } else {
             ListItem(
                 leadingContent = { Icon(Icons.Outlined.ManageAccounts, contentDescription = null) },
                 headlineContent = { Text(stringResource(R.string.accounts)) },
@@ -259,6 +270,7 @@ fun SettingsScreen(
                 supportingContent = { Text(stringResource(R.string.sign_out_summary)) },
                 modifier = Modifier.clickable { showSignOutDialog = true },
             )
+            }
                 }
             }
 

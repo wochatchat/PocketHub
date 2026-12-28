@@ -14,8 +14,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -27,7 +29,13 @@ class UserDetailViewModel @Inject constructor(
     private val cache: CachedRepository,
     private val publicApi: com.pockethub.data.remote.PublicEndpoints,
     @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
+    private val session: com.pockethub.data.remote.SessionState,
 ) : ViewModel() {
+
+    /** Guest mode: no follow button, no GET /user probe. */
+    val isGuest: StateFlow<Boolean> = session.isGuest.stateIn(
+        viewModelScope, SharingStarted.Eagerly, false,
+    )
 
     private val _user = MutableStateFlow<User?>(null)
     val user: StateFlow<User?> = _user
@@ -177,6 +185,9 @@ class UserDetailViewModel @Inject constructor(
                     }
                 }
                 launch {
+                    // Guest mode: GET /user and the following check both need
+                    // an account — skip them, the follow button stays hidden.
+                    if (session.isGuestNow()) return@launch
                     try {
                         val me = api.getAuthenticatedUser()
                         val self = me.login.equals(login, ignoreCase = true)

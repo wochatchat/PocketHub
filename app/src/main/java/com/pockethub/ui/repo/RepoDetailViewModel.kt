@@ -396,8 +396,12 @@ class RepoDetailViewModel @Inject constructor(
                         ),
                     )
                 }
-                checkStar(owner, repo)
-                checkWatch(owner, repo)
+                // Star / watch state is account-scoped: skip both in guest mode
+                // (they'd 401 and burn anonymous rate limit for nothing).
+                if (!accountRepository.isGuestNow()) {
+                    checkStar(owner, repo)
+                    checkWatch(owner, repo)
+                }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {

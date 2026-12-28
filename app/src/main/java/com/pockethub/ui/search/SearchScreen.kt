@@ -145,11 +145,15 @@ fun SearchScreen(
 
         // Tab selector
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-            SearchTab.entries.forEachIndexed { idx, current ->
+            // Code search needs an account (GitHub requirement) — hidden in guest mode.
+            val visibleTabs = if (com.pockethub.ui.components.LocalGuestMode.current) {
+                SearchTab.entries.filter { it != SearchTab.CODE }
+            } else SearchTab.entries
+            visibleTabs.forEachIndexed { idx, current ->
                 SegmentedButton(
                     selected = tab == current,
                     onClick = { vm.switchTab(current) },
-                    shape = SegmentedButtonDefaults.itemShape(idx, SearchTab.entries.size),
+                    shape = SegmentedButtonDefaults.itemShape(idx, visibleTabs.size),
                     label = { Text(searchTabLabel(current)) },
                 )
             }

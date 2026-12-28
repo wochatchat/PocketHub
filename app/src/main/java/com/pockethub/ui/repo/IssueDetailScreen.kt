@@ -110,6 +110,7 @@ fun IssueDetailScreen(
     val isLoading by vm.isLoading.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
     val isSendingComment by vm.isSendingComment.collectAsStateWithLifecycle()
+    val guestGuard = com.pockethub.ui.components.rememberGuestGuard()
     val isTogglingState by vm.isTogglingState.collectAsStateWithLifecycle()
     val isSaving by vm.isSaving.collectAsStateWithLifecycle()
     val isLocking by vm.isLocking.collectAsStateWithLifecycle()
@@ -399,8 +400,8 @@ fun IssueDetailScreen(
                         },
                         onEdit = { editingCommentId = state.comment.id; editingBody = state.comment.body },
                         onDelete = { pendingDeleteId = state.comment.id },
-                        onAddReaction = { content -> vm.toggleReaction(state.comment.id, content) },
-                        onRemoveReaction = { content -> vm.toggleReaction(state.comment.id, content) },
+                        onAddReaction = { content -> guestGuard(com.pockethub.ui.components.LoginReason.REACTION) { vm.toggleReaction(state.comment.id, content) } },
+                        onRemoveReaction = { content -> guestGuard(com.pockethub.ui.components.LoginReason.REACTION) { vm.toggleReaction(state.comment.id, content) } },
                     )
                 }
                 if (hasMoreComments || commentsError != null) {
@@ -446,7 +447,9 @@ fun IssueDetailScreen(
                 }
                 item(key = "comment-input-$owner/$repo#$issueNumber") {
                     val commentAttachments by vm.commentAttachments.collectAsStateWithLifecycle()
-                    CommentInputBox(
+                    if (com.pockethub.ui.components.LocalGuestMode.current) {
+                        com.pockethub.ui.components.GuestCommentHint()
+                    } else CommentInputBox(
                         isSending = isSendingComment,
                         attachments = commentAttachments,
                         onAddImage = vm::addCommentAttachment,

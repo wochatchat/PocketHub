@@ -44,6 +44,10 @@ private const val HOME_REPOS_TAB_REQUEST = "home_repos_tab_request"
 /** Deep-link hosts that need an account; dropped in guest mode instead of routed. */
 private val GUEST_BLOCKED_DEEP_LINKS = setOf("notifications")
 
+/** Per-identity holder for the pending login prompt reason. */private class LoginPromptHost {
+    var reason by mutableStateOf<com.pockethub.ui.components.LoginReason?>(null)
+}
+
 /** All top-level and detail routes used by the navigation graph. */
 object Routes {
     const val LOGIN = "login"
@@ -242,12 +246,32 @@ fun PocketHubApp(
                     }
                 }
             }
+            // Guest mode: any screen can request the login prompt through
+            // LocalLoginPrompter; the sheet and the LOGIN navigation live here.
+            val loginPrompt = remember { LoginPromptHost() }
+            val loginPrompter = remember(navController) {
+                { reason: com.pockethub.ui.components.LoginReason -> loginPrompt.reason = reason }
+            }
+            loginPrompt.reason?.let { reason ->
+                com.pockethub.ui.components.LoginPromptSheet(
+                    reason = reason,
+                    onLogin = {
+                        loginPrompt.reason = null
+                        navController.navigate(Routes.LOGIN)
+                    },
+                    onDismiss = { loginPrompt.reason = null },
+                )
+            }
             CompositionLocalProvider(
                 com.pockethub.ui.components.LocalImagePreviewer provides imagePreviewOpener,
+                com.pockethub.ui.components.LocalGuestMode provides isGuest,
+                com.pockethub.ui.components.LocalLoginPrompter provides loginPrompter,
             ) {
         NavHost(
             navController = navController,
-            startDestination = if (authState is AuthState.LoggedIn) Routes.HOME else Routes.LOGIN,
+            // Both signed-in and guest sessions start on HOME; LOGIN is a
+            // regular destination the guest reaches from a "登录" entry.
+            startDestination = Routes.HOME,
                 enterTransition = {
                     fadeIn(tween(240)) + slideIntoContainer(
                         AnimatedContentTransitionScope.SlideDirection.Start,

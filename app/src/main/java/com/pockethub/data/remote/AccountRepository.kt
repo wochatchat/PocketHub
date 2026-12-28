@@ -39,6 +39,9 @@ class AccountRepository @Inject constructor(
     suspend fun getActiveAccount(): AccountEntity? =
         accountDao.getActiveAccountSync()?.let { openAndReseal(it) }
 
+    /** True while no account is active (guest mode). */
+    suspend fun isGuestNow(): Boolean = accountDao.getActiveAccountSync() == null
+
     /** Resolve the row that owns [plainToken] — the refresher refreshes the
      *  RIGHT account when a stale in-flight request from a just-switched
      *  account 401s. Sealed storage can't be queried by ciphertext (GCM is

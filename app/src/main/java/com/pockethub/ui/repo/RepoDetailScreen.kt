@@ -120,6 +120,8 @@ fun RepoDetailScreen(
     val canDelete by vm.canDelete.collectAsState()
     val isDeleting by vm.isDeleting.collectAsState()
     val deleteMessage by vm.deleteMessage.collectAsState()
+    // Guest mode: write actions raise the login prompt instead of calling the API.
+    val guard = com.pockethub.ui.components.rememberGuestGuard()
     val deleteSuccess by vm.deleteSuccess.collectAsState()
     val isTogglingVisibility by vm.isTogglingVisibility.collectAsState()
     val visibilityMessage by vm.visibilityMessage.collectAsState()
@@ -326,7 +328,7 @@ fun RepoDetailScreen(
                                         null,
                                     )
                                 },
-                                onClick = { showActionsMenu = false; vm.toggleWatch(owner, repo) },
+                                onClick = { showActionsMenu = false; guard(com.pockethub.ui.components.LoginReason.WATCH) { vm.toggleWatch(owner, repo) } },
                                 enabled = watchState != WatchState.UNKNOWN,
                             )
                             if (canDelete) {
@@ -370,7 +372,7 @@ fun RepoDetailScreen(
                     Icon(Icons.Outlined.Share, contentDescription = stringResource(R.string.action_share))
                 }
                 RepoTab.ISSUES -> FloatingActionButton(
-                    onClick = { onNavigateToCreateIssue(owner, repo) },
+                    onClick = { guard(com.pockethub.ui.components.LoginReason.NEW_ISSUE) { onNavigateToCreateIssue(owner, repo) } },
                 ) {
                     Icon(Icons.Outlined.Add, contentDescription = stringResource(R.string.action_new_issue))
                 }
@@ -396,8 +398,8 @@ fun RepoDetailScreen(
                     onNavigateToUser = onNavigateToUser,
                     isStarred = isStarred,
                     isForking = isForking,
-                    onToggleStar = { vm.toggleStar(owner, repo) },
-                    onFork = { showForkDialog = true },
+                    onToggleStar = { guard(com.pockethub.ui.components.LoginReason.STAR) { vm.toggleStar(owner, repo) } },
+                    onFork = { guard(com.pockethub.ui.components.LoginReason.FORK) { showForkDialog = true } },
                 )
             }
 
