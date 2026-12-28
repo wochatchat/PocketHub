@@ -76,8 +76,25 @@
 - Coil（图片加载）
 - DataStore（偏好设置）
 
+## 数据来源
+
+PocketHub 的信息源采集自网络，均来自公开可访问的第三方服务，版权归各自维护者所有：
+
+- **[Komi Store](https://github.com/komi-store/komi-store)** —— 提供排行榜与每日发现（github-store.org）。发现页能做起来离不开它，觉得 PocketHub 好用的话，也推荐去试试 Komi Store 本体并给项目点个 star，在此表示感谢。
+- **[Trendshift](https://trendshift.io)** —— 仓库热度趋势、GitHub Trending 历史与社区讨论。
+- GitHub、Hacker News、npm、Lobsters、Reddit —— 通过各自的公开 API 获取。
+
+PocketHub 与上述服务无任何隶属关系，不拥有这些数据；若某个来源下线或更改接口，对应信息流可能随之失效。
+
 ## 开源协议
-Apache 2.0（见 [LICENSE](LICENSE)）。
+
+MIT（见 [LICENSE](LICENSE)）。
+
+MIT 协议仅适用于 PocketHub 自身代码；第三方库与数据来源保留各自协议。
+
+## 关于 AI
+
+PocketHub 为独立项目，与 Anthropic、Claude 无任何关联，不使用、不依赖、不认可 Anthropic 的产品或服务。
 
 ## 致谢
 - 感谢 [@Wxjxpp](https://github.com/Wxjxpp) 在 [PR #32](https://github.com/wochatchat/PocketHub/pull/32) 中贡献了以下几处重要功能的核心代码与实现思路（已整合进主干）：

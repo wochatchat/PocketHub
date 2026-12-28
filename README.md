@@ -76,8 +76,25 @@ Tabs: Overview (README) · Code (file tree) · Issues · PRs · Commits · Relea
 - Coil (image loading)
 - DataStore (preferences / settings)
 
+## Data sources
+
+PocketHub aggregates publicly available data from the internet. Explore feeds are provided by third-party services, each owned by their respective maintainers:
+
+- **[Komi Store](https://github.com/komi-store/komi-store)** — trending charts and daily discover feed (github-store.org). PocketHub's Explore page would not exist without it; if you like what you see here, go try the app and give the project a star. Thank you.
+- **[Trendshift](https://trendshift.io)** — repository momentum, GitHub Trending history and social mentions.
+- GitHub, Hacker News, npm, Lobsters, Reddit — via their public APIs.
+
+PocketHub is not affiliated with any of these services and does not own the data. If a source goes down or changes its API, the corresponding feed may stop working.
+
 ## License
-Apache 2.0 (see [LICENSE](LICENSE)).
+
+MIT (see [LICENSE](LICENSE)).
+
+The MIT License applies to PocketHub's own code only. Third-party libraries and data sources keep their own licenses.
+
+## A note on AI
+
+PocketHub is independent and has no affiliation with Anthropic or Claude. The project does not use, depend on, or endorse Anthropic's products or services.
 
 ## Acknowledgements
 - [@Wxjxpp](https://github.com/Wxjxpp) contributed the core code and design ideas for several features, ported from [PR #32](https://github.com/wochatchat/PocketHub/pull/32):
