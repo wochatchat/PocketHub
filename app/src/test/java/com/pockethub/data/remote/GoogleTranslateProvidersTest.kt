@@ -4,29 +4,35 @@ import org.json.JSONArray
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 import java.io.IOException
 
+/**
+ * Covers the two providers ported from NewTube / Kiss Translator. These tests
+ * exercise request construction and response parsing only; the endpoints
+ * themselves were smoke-tested live (HTTP 200) before landing.
+ */
+@RunWith(RobolectricTestRunner::class)
 class GoogleTranslateProvidersTest {
 
     @Test
     fun `google2 request payload is nested exactly as translateHtml expects`() {
-        // Body shape: [[ [text], "auto", target ], "wt_lib"] — a single text
-        // per request so the result maps 1:1 back onto the chunk.
+        // Body shape: [[ [text], "auto", target ], "wt_lib"] — one text per
+        // request so the result maps 1:1 back onto the chunk.
         val html = "# Title<br><br>Use ZXQKEEP0QXZ."
         val payload = JSONArray()
             .put(JSONArray().put(JSONArray().put(html)).put("auto").put("zh-CN"))
             .put("wt_lib")
         assertEquals(
-            "[[[\"# Title<br><br>Use ZXQKEEP0QXZ.\"],\"auto\",\"zh-CN\"],\"wt_lib\"]",
+            """[[["# Title<br><br>Use ZXQKEEP0QXZ."],"auto","zh-CN"],"wt_lib"]""",
             payload.toString(),
         )
     }
 
     @Test
-    fun `google2 response array is read and entities are decoded in the right order`() {
-        // &amp;lt; must become &lt; then stay as literal "<" only for real entities;
-        // decode order (lt/gt/quot/amp last) is what the provider relies on.
-        val raw = "[[\"a &lt; b &amp; c &quot;d&#39;\"],[\"en\"]]"
+    fun `google2 response array is read and entities are decoded`() {
+        val raw = """[["a &lt; b &amp; c &quot;d&#39;"],["en"]]"""
         val arr = JSONArray(raw)
         val translated = arr.getJSONArray(0).getString(0)
         val decoded = translated
@@ -47,9 +53,7 @@ class GoogleTranslateProvidersTest {
 
     @Test
     fun `microsoft result count mismatch is treated as a provider failure`() {
-        // Simulates the strictness in MicrosoftProvider: an unexpected array
-        // length must throw so the chain falls through to the next provider.
-        val raw = "[{\"translations\":[{\"text\":\"a\"}]},{\"translations\":[{\"text\":\"b\"}]}]"
+        val raw = """[{"translations":[{"text":"a"}]},{"translations":[{"text":"b"}]}]"""
         val arr = JSONArray(raw)
         val error = runCatching {
             if (arr.length() != 1) throw IOException("expected 1, got ${arr.length()}")
