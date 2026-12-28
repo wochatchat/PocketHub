@@ -18,12 +18,17 @@ import java.net.URL
 import java.net.URLEncoder
 
 /**
- * Multi-provider free translation client (no API keys required).
+ * Multi-provider free translation client (no user API keys required).
  *
- * Providers, tried in order until one succeeds:
- *  1. Google `translate_a/single` (the endpoint behind translate.google.com)
- *  2. Lingva — open-source Google Translate proxy mirror
- *  3. MyMemory — community translation memory API
+ * Providers, tried in order until one succeeds (first success wins, the
+ * caller never sees which one answered — switching is invisible to the user):
+ *  1. Microsoft Edge `translate/translatetext` — array batch, keeps newlines
+ *     and Markdown tokens intact, currently the most reliable free endpoint
+ *  2. Google `translate_a/single` (the endpoint behind translate.google.com)
+ *  3. Google2 `translateHtml` — batch, shared web-client key (ported from
+ *     NewTube / Kiss Translator); needs `<br>` newline and entity handling
+ *  4. Lingva — open-source Google Translate proxy mirror
+ *  5. MyMemory — community translation memory API
  *
  * A 429 (rate limit) or any error on one provider automatically falls through
  * to the next, so a single throttled endpoint no longer fails the whole
@@ -44,6 +49,11 @@ object GoogleTranslate {
 
     /** MyMemory: hard cap on URL-encoded q param (bytes after percent-encoding). */
     private const val MAX_ENCODED_QUERY = 1800
+
+    /** Microsoft Edge free tier rejects long single entries. */
+    private const val MS_MAX_CHARS = 4000
+    /** Google2 translateHtml free tier rejects long single entries. */
+    private const val GOOGLE2_MAX_CHARS = 4000
 
     /**
      * Translate [text] into [targetLang] (e.g. "zh-CN", "en").
@@ -198,9 +208,13 @@ object GoogleTranslate {
         throw lastError ?: IOException("All translation providers failed")
     }
 
-    /** Ordered fallback chain — first success wins. */
-    private val providers: List<TranslationProvider> = listOf(
+    /** Ordered fallback chain — first success wins. Microsoft first: it keeps
+     *  newlines and Markdown tokens byte-stable, which the old Google default
+     *  frequently mangled (the "translation keeps failing" reports). */
+    internal val providers: List<TranslationProvider> = listOf(
+        MicrosoftProvider,
         GoogleProvider,
+        Google2Provider,
         LingvaProvider("https://lingva.ml"),
         LingvaProvider("https://lingva.garudalinux.org"),
         MyMemoryProvider,
@@ -217,6 +231,105 @@ object GoogleTranslate {
 
     /** Normalize "zh-CN"/"zh-TW" style codes for providers expecting bare "zh". */
     private fun baseCode(lang: String): String = lang.substringBefore('-')
+
+    /** Minimal POST helper shared by the JSON providers. Throws via [errorFor] on non-200. */
+    private inline fun httpPost(
+        url: URL,
+        contentType: String,
+        body: String,
+        headers: Map<String, String> = emptyMap(),
+        errorFor: (Int) -> Exception,
+    ): String {
+        val conn = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36")
+            setRequestProperty("Content-Type", contentType)
+            headers.forEach { (k, v) -> setRequestProperty(k, v) }
+            connectTimeout = CONNECT_TIMEOUT_MS
+            readTimeout = READ_TIMEOUT_MS
+            instanceFollowRedirects = true
+            doOutput = true
+        }
+        return try {
+            conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            val code = conn.responseCode
+            if (code == 200) {
+                conn.inputStream.bufferedReader().use { it.readText() }
+            } else {
+                throw errorFor(code)
+            }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun isRateLimit(code: Int) = code == 429 || code == 503
+
+    /**
+     * Microsoft Edge built-in translator's internal endpoint. Accepts a JSON
+     * array of strings and returns one result per entry, in order — so a
+     * whole chunk goes out as a single request. No account or key needed.
+     */
+    private object MicrosoftProvider : TranslationProvider {
+        override val maxChars: Int get() = MS_MAX_CHARS
+
+        override fun translate(text: String, sourceLang: String, targetLang: String): String {
+            val body = JSONArray().put(text).toString()
+            val url = URL("https://edge.microsoft.com/translate/translatetext?from=&to=$targetLang&isEnterpriseClient=false")
+            val raw = httpPost(url, "application/json", body) { code ->
+                if (isRateLimit(code)) RateLimitException("Microsoft translate HTTP $code")
+                else IOException("Microsoft translate HTTP $code")
+            }
+            val arr = JSONArray(raw)
+            if (arr.length() != 1) throw IOException("Microsoft translate returned ${arr.length()} results, expected 1")
+            return arr.getJSONObject(0).getJSONArray("translations").getJSONObject(0).getString("text")
+        }
+    }
+
+    /**
+     * Google2 `translateHtml` — batch-capable endpoint behind the Google
+     * Translate web client, called with the public shared web-client key that
+     * Kiss Translator / NewTube ship in their open-source presets. It is an
+     * HTML mode: newlines must be sent as `<br>` (plain `\n` is dropped) and
+     * `<`, `>`, `&` come back as entities, which we undo before restoring the
+     * Markdown tokens. The key is shared by many clients and may be throttled
+     * at any time, so this provider never sits first in the chain.
+     */
+    private object Google2Provider : TranslationProvider {
+        private const val ENDPOINT = "https://translate-pa.googleapis.com/v1/translateHtml"
+        /** Public shared web-client key from fishjar/kiss-translator `presets.js` (OPT_TRANS_GOOGLE_2). */
+        private const val API_KEY = "AIzaSyATBXajvzQLTDHEQbcpq0Ihe0vWDHmO520"
+
+        override val maxChars: Int get() = GOOGLE2_MAX_CHARS
+
+        override fun translate(text: String, sourceLang: String, targetLang: String): String {
+            val html = text.replace("\r\n", "\n").replace('\r', '\n').replace("\n", "<br>")
+            val payload = JSONArray()
+                .put(JSONArray().put(JSONArray().put(html)).put("auto").put(targetLang))
+                .put("wt_lib")
+            val raw = httpPost(
+                URL(ENDPOINT), "application/json+protobuf", payload.toString(),
+                headers = mapOf("X-Goog-API-Key" to API_KEY),
+            ) { code ->
+                if (isRateLimit(code)) RateLimitException("Google2 translate HTTP $code")
+                else IOException("Google2 translate HTTP $code")
+            }
+            val arr = JSONArray(raw)
+            val translations = arr.optJSONArray(0) ?: throw IOException("Google2 translate: missing translations array")
+            if (translations.length() != 1) throw IOException("Google2 translate returned ${translations.length()} results, expected 1")
+            val translated = translations.getString(0)
+            if (translated.isBlank()) throw IOException("Google2 translate returned empty text")
+            return decodeEntities(translated.replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "\n"))
+        }
+
+        /** Undo the HTML entities translateHtml emits for characters that are Markdown-significant. */
+        internal fun decodeEntities(s: String): String = s
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&quot;", "\"")
+            .replace("&#39;", "'")
+            .replace("&amp;", "&")
+    }
 
     /** Google's official-ish web endpoint: GET /translate_a/single?client=gtx&… */
     private object GoogleProvider : TranslationProvider {

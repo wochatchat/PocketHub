@@ -47,6 +47,12 @@
 标签页：概览（README）· 代码（文件树）· Issues · PR · 提交记录 · Releases · Actions
 （Wiki / Projects 尚未支持，计划 V2 加入）
 
+### README 翻译
+- 一键把仓库 README 翻译成简体中文或英文（可在设置中开启打开时自动翻译）
+- 翻译前先把代码块、表格、链接、行内代码冻结为不透明占位符，翻译后原样还原，Markdown 排版不会被破坏
+- 使用免费公开翻译接口，无需登录账号、无需用户填写 API Key
+- 多接口自动兜底：Microsoft Edge → Google → Google2 → Lingva（2 个镜像）→ MyMemory。谁先成功用谁；某个接口限流或出错会静默切到下一个，只有全部接口都失败时用户才会看到错误提示
+
 ### 主题
 - **暗色（Linear 风格）** — 默认，紧凑、沉稳的配色
 - **亮色（GitHub Primer 风格）** — 通透、温暖的卡片感

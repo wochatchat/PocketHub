@@ -47,6 +47,12 @@ Global search is available from the top bar.
 Tabs: Overview (README) · Code (file tree) · Issues · PRs · Commits · Releases · Actions
 *(Wiki / Projects are not yet available — planned for V2.)*
 
+### README Translation
+- One tap translates a repository README to 简体中文 or English (auto-translate on open is optional, set in Settings)
+- Code blocks, tables, links and inline code are frozen as opaque tokens before translation and restored byte-for-byte afterwards, so the Markdown layout survives
+- Powered by free public translation endpoints — no account, no user API key
+- Multi-provider fallback chain: Microsoft Edge → Google → Google2 → Lingva (2 mirrors) → MyMemory. Whichever answers first wins; a throttled or failing endpoint silently moves on to the next, so the user never sees a provider error unless *all* of them fail
+
 ### Theming
 - **Dark (Linear-inspired)** — default, compact, calm accent
 - **Light (GitHub Primer-inspired)** — airy, warm cards
