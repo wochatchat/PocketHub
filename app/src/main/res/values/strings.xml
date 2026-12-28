@@ -24,6 +24,7 @@
     <string name="guest_reason_my_repos">Sign in to see your repositories</string>
     <string name="guest_reason_rate_limit">Anonymous access limit reached</string>
     <string name="guest_rate_limit_body">GitHub allows 60 requests per hour without an account. Sign in to raise it to 5,000.</string>
+    <string name="guest_private_hint">Not found. It may be a private repository — sign in to view it.</string>
     <string name="guest_login">Sign in</string>
     <string name="guest_settings_signed_out">You are browsing in guest mode</string>
     <string name="login_with_token">Sign in with Token</string>

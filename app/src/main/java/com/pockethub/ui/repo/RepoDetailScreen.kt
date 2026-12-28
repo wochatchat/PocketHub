@@ -492,7 +492,7 @@ fun RepoDetailScreen(
             // Inline error banner shown across all tabs except Overview (which has its own empty state).
             if (error != null && tab != RepoTab.OVERVIEW) {
                 Text(
-                    text = error!!,
+                    text = com.pockethub.util.guestErrorMessage(error!!, fallback = error!!),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),

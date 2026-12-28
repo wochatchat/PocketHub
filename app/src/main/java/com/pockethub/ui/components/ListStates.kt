@@ -46,7 +46,15 @@ fun ErrorState(
     message: String,
     onRetry: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    /** Original failure, when available: lets the guest session swap in rate-limit / private-repo copy. */
+    error: Throwable? = null,
 ) {
+    val shown = when {
+        error != null -> com.pockethub.util.guestErrorMessage(error, fallback = message)
+        // VMs expose error text, not the exception; GitHub's rate-limit body
+        // is distinctive enough to recognise from the message alone.
+        else -> com.pockethub.util.guestErrorMessage(message, fallback = message)
+    }
     val buttonScale by animateFloatAsState(
         targetValue = 1f,
         animationSpec = spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessLow),
@@ -76,7 +84,7 @@ fun ErrorState(
             color = MaterialTheme.colorScheme.onSurface,
         )
         Text(
-            message,
+            shown,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,

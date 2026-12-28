@@ -44,8 +44,40 @@ private const val HOME_REPOS_TAB_REQUEST = "home_repos_tab_request"
 /** Deep-link hosts that need an account; dropped in guest mode instead of routed. */
 private val GUEST_BLOCKED_DEEP_LINKS = setOf("notifications")
 
-/** Per-identity holder for the pending login prompt reason. */private class LoginPromptHost {
+/** Per-identity holder for the pending login prompt reason. */
+private class LoginPromptHost {
     var reason by mutableStateOf<com.pockethub.ui.components.LoginReason?>(null)
+        private set
+}
+
+/**
+ * Rebuilds a concrete navigation string ("repo/o/r?tab=issues") from a back
+ * stack entry: the destination pattern with every `{arg}` replaced by the
+ * entry's argument value. Query placeholders whose value is null/blank are
+ * dropped with their `?`/`&` prefix so optional params don't produce "tab=null".
+ */
+private fun androidx.navigation.NavBackStackEntry.routeWithArgs(): String? {
+    val pattern = destination.route ?: return null
+    val args = arguments ?: return pattern
+    val sb = StringBuilder()
+    val regex = Regex("([?&]?)([A-Za-z0-9_]+)=\\{([A-Za-z0-9_]+)\\}|\\{([A-Za-z0-9_]+)\\}")
+    var end = 0
+    for (m in regex.findAll(pattern)) {
+        sb.append(pattern, end, m.range.first)
+        val key = m.groupValues[3].ifEmpty { m.groupValues[4] }
+        val raw = args.get(key)?.toString().orEmpty()
+        val isQuery = m.groupValues[3].isNotEmpty()
+        if (raw.isBlank() && isQuery) {
+            // drop "tab={tab}" — and its separator
+        } else {
+            if (isQuery) sb.append(m.groupValues[1]).append(m.groupValues[2]).append('=')
+            sb.append(android.net.Uri.encode(raw))
+        }
+        end = m.range.last + 1
+    }
+    sb.append(pattern, end, pattern.length)
+    // "search?" with nothing after the '?' is not a valid route match
+    return sb.toString().removeSuffix("?")
 }
 
 /** All top-level and detail routes used by the navigation graph. */
@@ -187,6 +219,11 @@ fun PocketHubApp(
         else -> "guest"
     }
     val isGuest = authState !is AuthState.LoggedIn
+    // Login follow-up (guest → signed-in): the graph is rebuilt on auth
+    // change, so the screen the guest was on is lost. Snapshot its route
+    // before opening LOGIN and navigate back once the new graph exists.
+    // Survives the key(authKey) rebuild because it lives above it.
+    var pendingRouteAfterLogin by remember { mutableStateOf<String?>(null) }
     key(authKey) {
         // Loading: Room hasn't answered yet — neutral splash box.
         if (authState is AuthState.Loading) {
@@ -252,12 +289,29 @@ fun PocketHubApp(
             val loginPrompter = remember(navController) {
                 { reason: com.pockethub.ui.components.LoginReason -> loginPrompt.reason = reason }
             }
+            // Only the guest graph records a return route; the signed-in
+            // graph (rebuilt after login) consumes it exactly once.
+            androidx.compose.runtime.LaunchedEffect(authKey) {
+                if (!isGuest) pendingRouteAfterLogin?.let { route ->
+                    pendingRouteAfterLogin = null
+                    runCatching { navController.navigate(route) }
+                        .onFailure { pendingRouteAfterLogin = null }
+                }
+            }
+            fun openLogin() {
+                if (isGuest) {
+                    // HOME is the start destination — returning there needs no snapshot.
+                    pendingRouteAfterLogin = navController.currentBackStackEntry
+                        ?.routeWithArgs()?.takeIf { it != Routes.HOME && it != Routes.LOGIN }
+                }
+                navController.navigate(Routes.LOGIN)
+            }
             loginPrompt.reason?.let { reason ->
                 com.pockethub.ui.components.LoginPromptSheet(
                     reason = reason,
                     onLogin = {
                         loginPrompt.reason = null
-                        navController.navigate(Routes.LOGIN)
+                        openLogin()
                     },
                     onDismiss = { loginPrompt.reason = null },
                 )
@@ -323,7 +377,7 @@ fun PocketHubApp(
                         onNavigateToDownloads = { navController.navigate(Routes.downloads("done")) },
                         onNavigateToOfflineRepos = { navController.navigate(Routes.OFFLINE_REPOS) },
                         onNavigateToNotifications = { navController.navigate(Routes.NOTIFICATIONS) },
-                        onNavigateToLogin = { navController.navigate(Routes.LOGIN) },
+                        onNavigateToLogin = { openLogin() },
                     )
                 }
 

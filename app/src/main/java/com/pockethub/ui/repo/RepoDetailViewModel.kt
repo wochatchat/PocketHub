@@ -407,7 +407,13 @@ class RepoDetailViewModel @Inject constructor(
             } catch (e: Exception) {
                 if (requestId == repoLoadRequestId) {
                     issueReporter.reportError("RepoDetail", "loadRepo", e)
-                    _error.update { e.userMessage("Failed to load repo") }
+                    // Anonymous 404 = "Not Found" for both missing and private
+                    // repos; tell the guest that signing in may reveal it.
+                    val guestPrivate = e is retrofit2.HttpException && e.code() == 404 &&
+                        accountRepository.isGuestNow()
+                    _error.update {
+                        if (guestPrivate) com.pockethub.util.GUEST_PRIVATE_REPO_MARKER else e.userMessage("Failed to load repo")
+                    }
                 }
             } finally {
                 if (requestId == repoLoadRequestId) _isLoading.update { false }

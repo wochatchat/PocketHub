@@ -24,6 +24,7 @@
     <string name="guest_reason_my_repos">登录后才能查看你的仓库</string>
     <string name="guest_reason_rate_limit">游客访问次数已用完</string>
     <string name="guest_rate_limit_body">GitHub 对未登录请求限制为每小时 60 次。登录后提升到每小时 5,000 次。</string>
+    <string name="guest_private_hint">未找到该仓库。它可能是私有仓库，登录后即可查看。</string>
     <string name="guest_login">登录</string>
     <string name="guest_settings_signed_out">当前处于游客模式</string>
     <string name="login_with_token">使用 Token 登录</string>
