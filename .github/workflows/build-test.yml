@@ -34,6 +34,12 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      # AAPT2 does not compare a translation's format conversions with the
+      # default locale; a swapped %d/%s slot compiles and then throws
+      # IllegalFormatConversionException on devices in that locale.
+      - name: Lint string format conversions across locales
+        run: python3 scripts/lint_string_formats.py app/src/main/res
+
       # Same signing source as build.yml: keystore decoded from repo secrets
       # onto the runner only (never committed). Missing secret → unsigned APK.
       - name: Decode signing keystore from repo secrets

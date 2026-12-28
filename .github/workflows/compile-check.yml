@@ -4,7 +4,7 @@ name: Compile Check
 # No version bump, no APK archive, no release — those stay in build.yml (main).
 on:
   push:
-    branches: [fix, 'refactor/**', net, 'feature/**', 'perf/**']
+    branches: [fix, 'fix/**', 'refactor/**', net, 'feature/**', 'perf/**']
   pull_request:
   workflow_dispatch:
     inputs:
@@ -39,6 +39,12 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+
+      # AAPT2 does not compare a translation's format conversions with the
+      # default locale; a swapped %d/%s slot compiles and then throws
+      # IllegalFormatConversionException on devices in that locale.
+      - name: Lint string format conversions across locales
+        run: python3 scripts/lint_string_formats.py app/src/main/res
 
       - name: Compile release and run unit tests
         env:

@@ -35,6 +35,12 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      # AAPT2 does not compare a translation's format conversions with the
+      # default locale; a swapped %d/%s slot compiles and then throws
+      # IllegalFormatConversionException on devices in that locale.
+      - name: Lint string format conversions across locales
+        run: python3 scripts/lint_string_formats.py app/src/main/res
+
       # v0.4.1 hardening (issue #29): the keystore is no longer committed.
       # It is decoded from the KEYSTORE_BASE64 repo secret at build time;
       # signing.properties is materialized on the runner only and stays
