@@ -35,7 +35,14 @@ class ExploreViewModel @Inject constructor(
     private val accounts: AccountRepository,
     private val settings: com.pockethub.data.remote.SettingsRepository,
     private val trendshift: com.pockethub.data.remote.feed.TrendshiftRepository,
+    private val session: com.pockethub.data.remote.SessionState,
 ) : ViewModel() {
+
+    /** Guest mode has no account, so the Following section is hidden and
+     *  never restored as the active section. */
+    val isGuest: StateFlow<Boolean> = session.isGuest.stateIn(
+        viewModelScope, SharingStarted.Eagerly, false,
+    )
 
     /** Pinned repos (owner/repo slugs) shown at the top of the Explore tab. */
     val pinnedRepos: StateFlow<List<String>> = settings.pinnedRepos
@@ -65,6 +72,10 @@ class ExploreViewModel @Inject constructor(
             sourceRepo.exploreSection.first()
                 ?.let { runCatching { ExploreSection.valueOf(it) }.getOrNull() }
                 ?.let { _section.value = it }
+            // A signed-out user can't have a following feed: fall back to trending.
+            if (session.isGuestNow() && _section.value == ExploreSection.FOLLOWING) {
+                _section.value = ExploreSection.TRENDING
+            }
             sectionRestored.complete(Unit)
         }
     }

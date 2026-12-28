@@ -93,6 +93,8 @@ private fun oauthCloseIcon(context: android.content.Context): android.graphics.B
 @Composable
 fun LoginScreen(
     onLoginSuccess: () -> Unit,
+    onBack: (() -> Unit)? = null,
+    onContinueAsGuest: (() -> Unit)? = null,
 ) {
     // Activity-scoped VM: MainActivity exchanges the OAuth code on the SAME
     // instance, so the UI actually observes isLoading/success/error. The
@@ -297,6 +299,14 @@ fun LoginScreen(
                 onClick = { showSelfHostSheet = true },
             )
             Spacer(Modifier.height(40.dp))
+            // Guest mode: skip sign-in and browse public data. Only offered
+            // when there is somewhere to go back to (the guest HOME graph).
+            if (onContinueAsGuest != null) {
+                TextButton(
+                    onClick = onContinueAsGuest,
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                ) { Text(stringResource(R.string.login_continue_as_guest)) }
+            }
 
             if (showSelfHostSheet) {
                 OAuthClientSheet(

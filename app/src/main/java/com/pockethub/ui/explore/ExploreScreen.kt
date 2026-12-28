@@ -111,6 +111,7 @@ fun ExploreScreen(
     val featured by vm.featured.collectAsStateWithLifecycle()
     val feed by vm.feed.collectAsStateWithLifecycle()
     val feedAvailable by vm.feedAvailable.collectAsStateWithLifecycle()
+    val isGuest by vm.isGuest.collectAsStateWithLifecycle()
     val selectedLang by vm.trendingLang.collectAsStateWithLifecycle()
     val selectedRange by vm.trendingRange.collectAsStateWithLifecycle()
     val komiCategory by vm.komiCategory.collectAsStateWithLifecycle()
@@ -156,11 +157,12 @@ fun ExploreScreen(
                 SingleChoiceSegmentedButtonRow(
                     Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 ) {
-                    val sections = listOf(
-                        ExploreSection.TRENDING to stringResource(R.string.section_trending),
-                        ExploreSection.FEATURED to stringResource(R.string.section_featured),
-                        ExploreSection.FOLLOWING to stringResource(R.string.section_following),
-                    )
+                    val sections = buildList {
+                        add(ExploreSection.TRENDING to stringResource(R.string.section_trending))
+                        add(ExploreSection.FEATURED to stringResource(R.string.section_featured))
+                        // Following needs an account — hidden in guest mode.
+                        if (!isGuest) add(ExploreSection.FOLLOWING to stringResource(R.string.section_following))
+                    }
                     sections.forEachIndexed { idx, (value, label) ->
                         SegmentedButton(
                             selected = section == value,

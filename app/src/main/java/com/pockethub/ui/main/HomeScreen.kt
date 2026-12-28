@@ -73,7 +73,11 @@ fun HomeScreen(
     onReposTabRequestConsumed: () -> Unit = {},
     onNavigateToOfflineRepos: () -> Unit,
     onNavigateToNotifications: () -> Unit,
+    onNavigateToLogin: () -> Unit = {},
 ) {
+    // Guest mode: no active account. Account-only tabs show a sign-in gate
+    // and the notification bell is hidden; public tabs work unchanged.
+    val isGuest = com.pockethub.ui.components.LocalGuestMode.current
     // App restructure: notifications are off the bottom bar — the bell moved
     // to the profile tab's top-right corner.
     val items = BOTTOM_NAV_ITEMS
@@ -98,7 +102,7 @@ fun HomeScreen(
     val notifVm: NotificationsViewModel = hiltViewModel()
     val unreadCount by notifVm.unreadCount.collectAsStateWithLifecycle()
     LaunchedEffect(selectedTab, notifVm) {
-        if (selectedTab == 2) notifVm.loadUnreadCountIfNeeded()
+        if (selectedTab == 2 && !isGuest) notifVm.loadUnreadCountIfNeeded()
     }
 
     Scaffold(
@@ -128,7 +132,7 @@ fun HomeScreen(
                         }
                         // Profile tab: bell (with unread badge) + the three text
                         // entries live in-page now; only the bell stays up here.
-                        2 -> IconButton(onClick = onNavigateToNotifications) {
+                        2 -> if (!isGuest) IconButton(onClick = onNavigateToNotifications) {
                             if (unreadCount > 0) {
                                 // Pull the badge left — a wide count ("50"+) anchored at
                                 // the icon's top-right corner otherwise clips off-screen.
@@ -211,14 +215,24 @@ fun HomeScreen(
                 onNavigateToTrendshiftRepo = onNavigateToTrendshiftRepo,
                 refreshTrigger = exploreRefreshTrigger,
             )
-            1 -> ReposScreen(
+            1 -> if (isGuest) {
+                com.pockethub.ui.components.GuestGateScreen(
+                    onLogin = onNavigateToLogin,
+                    modifier = Modifier.padding(innerPadding),
+                )
+            } else ReposScreen(
                 modifier = Modifier.padding(innerPadding),
                 onNavigateToRepo = onNavigateToRepo,
                 onNavigateToUser = onNavigateToUser,
                 initialTab = if (reposTabIndex == 1) ReposTab.STARRED else ReposTab.MINE,
                 onTabChanged = { reposTabIndex = if (it == ReposTab.STARRED) 1 else 0 },
             )
-            else -> com.pockethub.ui.profile.ProfileScreen(
+            else -> if (isGuest) {
+                com.pockethub.ui.components.GuestGateScreen(
+                    onLogin = onNavigateToLogin,
+                    modifier = Modifier.padding(innerPadding),
+                )
+            } else com.pockethub.ui.profile.ProfileScreen(
                 modifier = Modifier.padding(innerPadding),
                 onNavigateToSettings = onNavigateToSettings,
                 onNavigateToUserDetail = onNavigateToUser,

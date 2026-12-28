@@ -41,6 +41,9 @@ import javax.inject.Inject
 
 private const val HOME_REPOS_TAB_REQUEST = "home_repos_tab_request"
 
+/** Deep-link hosts that need an account; dropped in guest mode instead of routed. */
+private val GUEST_BLOCKED_DEEP_LINKS = setOf("notifications")
+
 /** All top-level and detail routes used by the navigation graph. */
 object Routes {
     const val LOGIN = "login"
@@ -166,18 +169,20 @@ fun PocketHubApp(
     // AUTH GATE — the whole nav graph is keyed on the auth state. A key change
     // throws away the NavHost AND the navController, so login, sign-out and
     // account switches all start from a fresh, empty back stack:
-    //   LoggedOut → graph = [LOGIN]  (back from login exits the app — the old
-    //                popUpTo approach left [.., SETTINGS, LOGIN] and "back"
-    //                resurrected the signed-in UI)
-    //   LoggedIn(X) → graph = [HOME, ...] built fresh for account X; switching
+    //   Guest → graph = [HOME, ...] with LOGIN as a regular destination
+    //                (back on LOGIN returns to HOME; public data browsable,
+    //                account-only tabs show a sign-in gate)
+    //   LoggedIn(X) → same graph shape built fresh for account X; switching
     //                accounts rebuilds it for the new login, no stale screens.
     // The activeAccount collector in AppStartupViewModel is the ONLY reactor:
     // DB write → auth state → graph rebuild. No manual popUpTo choreography.
     val authKey = when (val s = authState) {
         AuthState.Loading -> "loading"
-        is AuthState.LoggedOut -> "out"
         is AuthState.LoggedIn -> "in:${s.login}"
+        // LoggedOut is a deprecated alias of Guest; both key to the guest graph.
+        else -> "guest"
     }
+    val isGuest = authState !is AuthState.LoggedIn
     key(authKey) {
         // Loading: Room hasn't answered yet — neutral splash box.
         if (authState is AuthState.Loading) {
@@ -209,7 +214,9 @@ fun PocketHubApp(
             androidx.compose.runtime.LaunchedEffect(deepLinkUri, authKey) {
                 val uri = deepLinkUri ?: return@LaunchedEffect
                 if (authState is AuthState.Loading) return@LaunchedEffect
-                if (authState !is AuthState.LoggedIn) {
+                // Guest mode: public deep links (repo / user / search …) are
+                // honored; account-only ones can't resolve without a login.
+                if (isGuest && uri.host in GUEST_BLOCKED_DEEP_LINKS) {
                     onDeepLinkConsumed()
                     return@LaunchedEffect
                 }
@@ -257,7 +264,14 @@ fun PocketHubApp(
                 },
             ) {
                 composable(Routes.LOGIN) {
-                    LoginScreen(onLoginSuccess = { /* auth flow rebuilds the gate — no navigation needed */ })
+                    LoginScreen(
+                        onLoginSuccess = { /* auth flow rebuilds the gate — no navigation needed */ },
+                        // From the guest graph the login page sits on top of HOME,
+                        // so it has somewhere to go back to. When it is the only
+                        // destination (no back stack) back exits the app as before.
+                        onBack = { navController.popBackStack() },
+                        onContinueAsGuest = { navController.popBackStack() },
+                    )
                 }
 
                 composable(Routes.HOME) { backStackEntry ->
@@ -285,6 +299,7 @@ fun PocketHubApp(
                         onNavigateToDownloads = { navController.navigate(Routes.downloads("done")) },
                         onNavigateToOfflineRepos = { navController.navigate(Routes.OFFLINE_REPOS) },
                         onNavigateToNotifications = { navController.navigate(Routes.NOTIFICATIONS) },
+                        onNavigateToLogin = { navController.navigate(Routes.LOGIN) },
                     )
                 }
 

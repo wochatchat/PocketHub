@@ -29,8 +29,15 @@ sealed interface AuthState {
     /** Room not read yet — cold start splash. */
     data object Loading : AuthState
 
-    /** No active account row → login gate. Back here exits the app. */
+    /** No active account row. The app now runs in GUEST MODE: public data is
+     *  browsable without signing in, write actions gate on login. Kept as a
+     *  deprecated alias so any remaining reference still compiles. */
+    @Deprecated("Use Guest — the login gate is now a browsable guest session")
     data object LoggedOut : AuthState
+
+    /** No active account row → guest mode: main graph (HOME start) with
+     *  write actions and account-scoped screens gated on login. */
+    data object Guest : AuthState
 
     /** Active account row → main app, keyed by login so an account switch
      *  rebuilds the whole nav graph into a fresh stack for that account. */
@@ -53,6 +60,7 @@ class AppStartupViewModel @Inject constructor(
     private val notifScheduler: NotifScheduler,
     private val settings: SettingsRepository,
     private val sessionBus: SessionEventBus,
+    private val session: com.pockethub.data.remote.SessionState,
 ) : ViewModel() {
 
     private val _auth = MutableStateFlow<AuthState>(AuthState.Loading)
@@ -72,8 +80,12 @@ class AppStartupViewModel @Inject constructor(
         }
 
         viewModelScope.launch {
-            // Schedule notification polling in sync with the user's saved setting
-            notifScheduler.schedule(settings.notifPollMinutes.first())
+            // Schedule notification polling in sync with the user's saved setting.
+            // Guest mode has no account to poll for — cancel any schedule left
+            // over from a previous signed-in session instead of running 401s.
+            val pollMinutes = settings.notifPollMinutes.first()
+            // schedule(0) = cancel only.
+            if (session.isGuestNow()) notifScheduler.schedule(0) else notifScheduler.schedule(pollMinutes)
         }
 
         // THE auth state machine. Room drives everything: a login, a sign-out,
@@ -89,7 +101,7 @@ class AppStartupViewModel @Inject constructor(
                 _auth.value = if (row != null) {
                     AuthState.LoggedIn(row.login)
                 } else {
-                    AuthState.LoggedOut
+                    AuthState.Guest
                 }
             }
         }

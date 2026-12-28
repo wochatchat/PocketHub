@@ -4,6 +4,11 @@
 
     <!-- Login -->
     <string name="login_subtitle">登录你的 GitHub 账号</string>
+    <!-- 游客模式 -->
+    <string name="login_continue_as_guest">以游客模式继续</string>
+    <string name="guest_gate_title">登录后使用此功能</string>
+    <string name="guest_gate_subtitle">游客模式下可以浏览公开的仓库、用户、Issue 和 Release。登录后可查看自己的仓库、Star、通知，并进行 Star、Watch 和评论。</string>
+    <string name="guest_gate_action">登录</string>
     <string name="login_with_token">使用 Token 登录</string>
     <string name="login_with_oauth">GitHub 授权登录</string>
     <string name="login_token_hint">Personal Access Token</string>
