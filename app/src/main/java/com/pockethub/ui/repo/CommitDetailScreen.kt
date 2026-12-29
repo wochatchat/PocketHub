@@ -94,6 +94,26 @@ fun CommitDetailScreen(
     vm: CommitDetailViewModel = hiltViewModel(),
     downloadVm: com.pockethub.ui.download.DownloadViewModel = hiltViewModel(),
 ) {
+    val curatedLook = com.pockethub.ui.theme.currentStyleLook()
+    if (curatedLook != null) {
+        com.pockethub.ui.curated.CuratedCommitDetailScreen(
+            owner = owner,
+            repo = repo,
+            sha = sha,
+            look = curatedLook,
+            onNavigateToUser = onNavigateToUser,
+            onNavigateToRepo = onNavigateToRepo,
+            onNavigateToFile = onNavigateToFile,
+            onNavigateToRepoTab = onNavigateToRepoTab,
+            onNavigateToIssue = onNavigateToIssue,
+            onNavigateToPR = onNavigateToPR,
+            onNavigateToCommit = onNavigateToCommit,
+            onBack = onBack,
+            vm = vm,
+            downloadVm = downloadVm,
+        )
+        return
+    }
     val commit by vm.commit.collectAsStateWithLifecycle()
     val isLoading by vm.isLoading.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
