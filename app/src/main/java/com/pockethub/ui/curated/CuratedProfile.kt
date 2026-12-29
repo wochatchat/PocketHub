@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -195,10 +197,10 @@ private fun InkProfile(
                         .padding(horizontal = 8.dp, vertical = 14.dp),
                 ) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        InkStat(curatedCount((user?.followers ?: 0).toLong()), stringResource(R.string.curated_profile_stat_followers), pal)
-                        InkStat(curatedCount((user?.following ?: 0).toLong()), stringResource(R.string.curated_profile_stat_following), pal)
-                        InkStat(curatedCount(starredTotal.toLong()), stringResource(R.string.curated_profile_stat_starred), pal)
-                        InkStat(curatedCount((user?.publicRepos ?: 0).toLong()), "Repos", pal)
+                        InkStat(curatedCount((user?.followers ?: 0).toLong()), stringResource(R.string.curated_profile_stat_followers), pal, Modifier.weight(1f))
+                        InkStat(curatedCount((user?.following ?: 0).toLong()), stringResource(R.string.curated_profile_stat_following), pal, Modifier.weight(1f))
+                        InkStat(curatedCount(starredTotal.toLong()), stringResource(R.string.curated_profile_stat_starred), pal, Modifier.weight(1f))
+                        InkStat(curatedCount((user?.publicRepos ?: 0).toLong()), stringResource(R.string.curated_profile_stat_repos), pal, Modifier.weight(1f))
                     }
                 }
                 Spacer(Modifier.height(16.dp))
@@ -278,8 +280,8 @@ private fun onAction(actions: List<ProfileAction>, index: Int, view: android.vie
 }
 
 @Composable
-private fun InkStat(value: String, label: String, pal: com.pockethub.ui.theme.StylePalette) {
-    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+private fun InkStat(value: String, label: String, pal: com.pockethub.ui.theme.StylePalette, modifier: Modifier = Modifier) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             value,
             style = TextStyle(fontFamily = LexendFamily, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, color = pal.ink, fontFeatureSettings = "tnum"),
@@ -454,9 +456,9 @@ private fun JewelProfile(
                     Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.16f)))
                     Spacer(Modifier.height(12.dp))
                     Row(Modifier.fillMaxWidth()) {
-                        JewelStat(curatedCount((user?.followers ?: 0).toLong()), stringResource(R.string.curated_profile_stat_followers))
-                        JewelStat(curatedCount((user?.following ?: 0).toLong()), stringResource(R.string.curated_profile_stat_following))
-                        JewelStat(curatedCount(starredTotal.toLong()), stringResource(R.string.curated_profile_stat_starred))
+                        JewelStat(curatedCount((user?.followers ?: 0).toLong()), stringResource(R.string.curated_profile_stat_followers), Modifier.weight(1f))
+                        JewelStat(curatedCount((user?.following ?: 0).toLong()), stringResource(R.string.curated_profile_stat_following), Modifier.weight(1f))
+                        JewelStat(curatedCount(starredTotal.toLong()), stringResource(R.string.curated_profile_stat_starred), Modifier.weight(1f))
                     }
                 }
                 CornerBlob(
@@ -519,8 +521,8 @@ private fun JewelProfile(
 }
 
 @Composable
-private fun JewelStat(value: String, label: String) {
-    Column(Modifier.weight(1f)) {
+private fun JewelStat(value: String, label: String, modifier: Modifier = Modifier) {
+    Column(modifier) {
         Text(
             value,
             style = TextStyle(fontFamily = LexendFamily, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, color = Color.White, fontFeatureSettings = "tnum"),

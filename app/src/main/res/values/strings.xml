@@ -779,4 +779,5 @@
     <string name="curated_profile_stat_following">Following</string>
     <string name="curated_profile_stat_starred">Starred</string>
     <string name="curated_profile_guest">Sign in to see your profile</string>
+    <string name="curated_profile_stat_repos">Repos</string>
 </resources>

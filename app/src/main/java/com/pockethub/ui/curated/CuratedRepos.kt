@@ -709,7 +709,7 @@ private fun JewelRepoCard(
     }
 }
 
-private fun curatedCount(value: Long): String = when {
+internal fun curatedCount(value: Long): String = when {
     value >= 1_000_000 -> "%.1fM".format(value / 1_000_000.0)
     value >= 10_000 -> "%.0fk".format(value / 1_000.0)
     value >= 1_000 -> "%.1fk".format(value / 1_000.0)
