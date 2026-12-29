@@ -216,7 +216,7 @@ fun CuratedCommitDetailScreen(
             )
         }
         notice?.let { message ->
-            CuratedIssueToast(look = look, message = message)
+            CuratedCommitToast(look = look, message = message)
         }
     }
 
@@ -848,5 +848,22 @@ private fun CuratedCommitLineCommentSheet(
                 onClick = { onSubmit(body.trim()) },
             )
         }
+    }
+}
+
+/** One-line action toast, pinned above the navigation bar. */
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.CuratedCommitToast(look: StyleLook, message: String) {
+    val pal = look.palette
+    val shape = RoundedCornerShape(look.shape.pill)
+    Box(Modifier.fillMaxSize().padding(bottom = 28.dp), contentAlignment = Alignment.BottomCenter) {
+        Text(
+            message,
+            style = TextStyle(fontFamily = LexendFamily, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = pal.onInverted),
+            modifier = Modifier
+                .clip(shape)
+                .background(pal.inverted)
+                .padding(horizontal = 16.dp, vertical = 9.dp),
+        )
     }
 }
