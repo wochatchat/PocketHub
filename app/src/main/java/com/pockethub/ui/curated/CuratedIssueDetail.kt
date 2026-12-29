@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -83,13 +84,13 @@ import com.pockethub.ui.markdown.GitHubLinkNav
 import com.pockethub.ui.markdown.MarkdownText
 import com.pockethub.ui.markdown.rememberGitHubLinkHandler
 import com.pockethub.ui.repo.AttachmentBar
+import com.pockethub.ui.components.rememberContrastColor
 import com.pockethub.ui.repo.IssueDetailViewModel
 import com.pockethub.ui.theme.CornerBlob
 import com.pockethub.ui.theme.Hairline
 import com.pockethub.ui.theme.LexendFamily
 import com.pockethub.ui.theme.StyleLook
 import com.pockethub.ui.theme.StyleSpec
-import com.pockethub.ui.theme.rememberContrastColor
 import kotlinx.coroutines.launch
 
 private val IssueInkBlue = Color(0xFF2563EB)
@@ -306,7 +307,7 @@ private fun CuratedIssueHeader(
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             CuratedIssueCircleButton(look, Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.action_back), onBack)
             Spacer(Modifier.weight(1f))
-            Eyebrow("$owner/$repo", pal.secondary, maxLines = 1)
+            Eyebrow("$owner/$repo", pal.secondary)
             Spacer(Modifier.width(10.dp))
             CuratedIssueCircleButton(
                 look,
@@ -790,8 +791,7 @@ private fun CuratedCommentEditSheet(
  * milestones. Metadata pickers stay the shared legacy composables (they are
  * Material and match the curated colour scheme); only the frame is curated.
  */
-@androidx.compose.material3.ExperimentalMaterial3Api
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun CuratedIssueEditSheet(
     look: StyleLook,
