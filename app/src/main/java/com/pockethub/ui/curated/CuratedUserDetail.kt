@@ -259,9 +259,11 @@ private fun CuratedUserBody(
             }
         }
 
-        when (look.spec) {
-            StyleSpec.InkStone -> InkUserHead(look, user, login, isOrganization, isSelf, isFollowing, followInProgress, onFollowersClick, onFollowingClick, onToggleFollow = onToggleFollow)
-            StyleSpec.JewelSerifNight -> JewelUserHead(look, user, login, isOrganization, isSelf, isFollowing, followInProgress, onFollowersClick, onFollowingClick, onToggleFollow = onToggleFollow)
+        item(key = "user_head") {
+            when (look.spec) {
+                StyleSpec.InkStone -> InkUserHead(look, user, login, isOrganization, isSelf, isFollowing, followInProgress, onFollowersClick, onFollowingClick, onToggleFollow)
+                StyleSpec.JewelSerifNight -> JewelUserHead(look, user, login, isOrganization, isSelf, isFollowing, followInProgress, onFollowersClick, onFollowingClick, onToggleFollow)
+            }
         }
 
         item(key = "user_section_tabs") {
