@@ -67,6 +67,7 @@ import com.pockethub.ui.explore.LANGUAGES
 import com.pockethub.ui.explore.TIME_RANGES
 import com.pockethub.ui.explore.komiCategoryLabel
 import com.pockethub.ui.explore.komiPlatformLabel
+import com.pockethub.ui.theme.CornerBlob
 import com.pockethub.ui.theme.LexendFamily
 import com.pockethub.ui.theme.Motion
 import com.pockethub.ui.theme.PlayfairFamily
