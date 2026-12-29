@@ -86,6 +86,7 @@ fun HomeScreen(
         com.pockethub.ui.curated.InkHomeScreen(
             onNavigateToSettings = onNavigateToSettings,
             onNavigateToFeedSources = onNavigateToFeedSources,
+            onNavigateToSearch = { onNavigateToSearch("") },
             onNavigateToTrendshiftRepo = onNavigateToTrendshiftRepo,
             onNavigateToRepo = onNavigateToRepo,
             onNavigateToIssue = onNavigateToIssue,

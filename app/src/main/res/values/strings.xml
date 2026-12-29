@@ -501,6 +501,13 @@
     <string name="style_neon">Neon Terminal</string>
     <string name="style_lavender">Lavender Dream</string>
     <string name="style_forest">Forest</string>
+    <string name="curated_style">Curated look</string>
+    <string name="curated_style_off">Off</string>
+    <string name="curated_style_off_hint">Keep the classic PocketHub look</string>
+    <string name="curated_style_ink_stone">Ink &amp; Stone</string>
+    <string name="curated_style_ink_stone_hint">Paper, ink and one electric-blue underline</string>
+    <string name="curated_style_jewel_serif_night">Jewel Serif Night</string>
+    <string name="curated_style_jewel_serif_night_hint">Deep-green gallery after closing time, serif headlines</string>
     <string name="section_notifications">Notifications</string>
     <string name="section_explore">Explore</string>
     <string name="polling_cadence">Polling cadence</string>

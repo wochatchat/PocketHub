@@ -436,6 +436,13 @@
     <string name="style_neon">霓虹终端</string>
     <string name="style_lavender">薰衣草梦境</string>
     <string name="style_forest">森林秘境</string>
+    <string name="curated_style">精选风格</string>
+    <string name="curated_style_off">关闭</string>
+    <string name="curated_style_off_hint">保持 PocketHub 经典外观</string>
+    <string name="curated_style_ink_stone">墨与石 Ink &amp; Stone</string>
+    <string name="curated_style_ink_stone_hint">纸张、墨色与一道电光蓝下划线</string>
+    <string name="curated_style_jewel_serif_night">宝石衬线夜 Jewel Serif Night</string>
+    <string name="curated_style_jewel_serif_night_hint">打烊后的深色画廊，衬线大字标题</string>
     <string name="section_notifications">通知</string>
     <string name="section_explore">发现</string>
     <string name="polling_cadence">轮询频率</string>

@@ -36,6 +36,7 @@ import com.pockethub.ui.theme.look
 fun InkHomeScreen(
     onNavigateToSettings: () -> Unit,
     onNavigateToFeedSources: () -> Unit,
+    onNavigateToSearch: () -> Unit = {},
     onNavigateToTrendshiftRepo: (Int) -> Unit,
     onNavigateToRepo: (String, String) -> Unit,
     onNavigateToIssue: (String, String, Int) -> Unit,
@@ -75,6 +76,8 @@ fun InkHomeScreen(
                 onNavigateToUser = onNavigateToUser,
                 onNavigateToFeedSources = onNavigateToFeedSources,
                 onNavigateToTrendshiftRepo = onNavigateToTrendshiftRepo,
+                onNavigateToSearch = onNavigateToSearch,
+                onNavigateToSettings = onNavigateToSettings,
             )
             1 -> if (isGuest) {
                 GuestGateScreen(onLogin = onNavigateToLogin, modifier = inset)

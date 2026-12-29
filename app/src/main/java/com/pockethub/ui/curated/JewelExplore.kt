@@ -31,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.CallSplit
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -104,6 +105,7 @@ fun JewelExploreScreen(
     onNavigateToFeedSources: () -> Unit,
     onNavigateToTrendshiftRepo: (Int) -> Unit,
     onNavigateToSearch: () -> Unit,
+    onNavigateToSettings: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val section by vm.section.collectAsStateWithLifecycle()
@@ -137,6 +139,10 @@ fun JewelExploreScreen(
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Eyebrow("pockethub showroom", pal.ink, tracking = 1.4f)
                     Spacer(Modifier.weight(1f))
+                    JewelIconButton(Icons.Outlined.Search) { onNavigateToSearch() }
+                    Spacer(Modifier.width(6.dp))
+                    JewelIconButton(Icons.Outlined.Settings) { onNavigateToSettings() }
+                    Spacer(Modifier.width(10.dp))
                     Eyebrow(jewelSourceName(
                         when (section) {
                             ExploreSection.TRENDING -> trendingSource
@@ -247,6 +253,30 @@ fun JewelExploreScreen(
                 )
             }
         }
+    }
+}
+
+/**
+ * Small ghost icon button for the Jewel masthead chrome: no fill, just a
+ * quiet glyph that ticks the cursor on tap. Sits beside the source eyebrow
+ * so search and settings are reachable without the legacy toolbar.
+ */
+@Composable
+private fun JewelIconButton(icon: ImageVector, onClick: () -> Unit) {
+    val view = LocalView.current
+    val tint = JewelPalette.ink
+    Box(
+        Modifier
+            .size(32.dp)
+            .clip(CircleShape)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = { Haptics.tick(view); onClick() },
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
     }
 }
 

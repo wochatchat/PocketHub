@@ -25,6 +25,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Brightness2
 import androidx.compose.material.icons.outlined.Brightness6
 import androidx.compose.material.icons.outlined.BugReport
@@ -85,6 +86,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import com.pockethub.ui.components.SectionHeader
+import com.pockethub.ui.theme.look
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -96,6 +98,7 @@ fun SettingsScreen(
 ) {
     val themeMode by vm.themeMode.collectAsState()
     val appStyle by vm.appStyle.collectAsState()
+    val curatedStyle by vm.curatedStyle.collectAsState()
     val followSystemTheme by vm.followSystemTheme.collectAsState()
     val appLocale by vm.appLocale.collectAsState()
     val downloadMirrorPrefix by vm.downloadMirrorPrefix.collectAsState()
@@ -105,6 +108,7 @@ fun SettingsScreen(
     val cacheSizeBytes by vm.cacheSizeBytes.collectAsState()
     val translateTarget by vm.translateTarget.collectAsState()
     var showStyleSheet by remember { mutableStateOf(false) }
+    var showCuratedStyleSheet by remember { mutableStateOf(false) }
     var showLanguageSheet by remember { mutableStateOf(false) }
     var showTranslateSheet by remember { mutableStateOf(false) }
     var showMirrorSheet by remember { mutableStateOf(false) }
@@ -147,6 +151,15 @@ fun SettingsScreen(
                 headlineContent = { Text(stringResource(R.string.app_style)) },
                 supportingContent = { Text(styleLabel(appStyle)) },
                 modifier = Modifier.clickable { showStyleSheet = true },
+            )
+            // Curated look (redesign v2). Independent of the legacy AppStyle
+            // above: while a curated style is active it overrides the palette,
+            // type and chrome; "Off" returns to the legacy style untouched.
+            ListItem(
+                leadingContent = { Icon(Icons.Outlined.AutoAwesome, contentDescription = null) },
+                headlineContent = { Text(stringResource(R.string.curated_style)) },
+                supportingContent = { Text(curatedStyleLabel(curatedStyle)) },
+                modifier = Modifier.clickable { showCuratedStyleSheet = true },
             )
             // Follow-system night mode: when on, the OS entering dark mode
             // forces the built-in dark style; leaving it restores the style
@@ -387,17 +400,38 @@ fun SettingsScreen(
                     // Null appStyle resolves to LinearDark under the default
                     // (Dark) theme mode — show that as selected so first-run
                     // users land on a highlighted row.
-                    val isSelected = appStyle == style || (appStyle == null && style == AppStyle.LinearDark)
+                    val isSelected = curatedStyle == null && (appStyle == style || (appStyle == null && style == AppStyle.LinearDark))
                     StyleOption(style, isSelected, followSystemTheme) {
                         vm.setAppStyle(style)
                         // Keep themeMode consistent: dark styles → Dark, light styles → Light,
                         // so the legacy status-bar / system-bar tint logic stays correct.
                         vm.setThemeMode(if (com.pockethub.ui.theme.styleDef(style).isDark) ThemeMode.Dark else ThemeMode.Light)
+                        // Picking a legacy style exits the curated look; otherwise the
+                        // choice would be invisible while curatedStyle is still set.
+                        vm.setCuratedStyle(null)
                         showStyleSheet = false
                     }
                 }
                 HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
                 FollowSystemOption(followSystemTheme) { vm.setFollowSystemTheme(it) }
+            }
+        }
+    }
+
+    if (showCuratedStyleSheet) {
+        ModalBottomSheet(onDismissRequest = { showCuratedStyleSheet = false }, sheetState = rememberModalBottomSheetState()) {
+            Column(Modifier.padding(bottom = 24.dp)) {
+                Text(stringResource(R.string.curated_style), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(16.dp))
+                // null = legacy AppStyle/ThemeMode untouched. Selecting a legacy
+                // style inside the sheet above clears curatedStyle (the two are
+                // mutually exclusive), and this row brings the curated look back.
+                CuratedStyleOption(null, curatedStyle == null) { vm.setCuratedStyle(null); showCuratedStyleSheet = false }
+                com.pockethub.ui.theme.StyleSpec.entries.forEach { spec ->
+                    CuratedStyleOption(spec, curatedStyle == spec) {
+                        vm.setCuratedStyle(spec)
+                        showCuratedStyleSheet = false
+                    }
+                }
             }
         }
     }
@@ -734,6 +768,68 @@ private fun styleLabel(style: AppStyle?): String = when (style) {
     AppStyle.Neon -> stringResource(R.string.style_neon)
     AppStyle.Lavender -> stringResource(R.string.style_lavender)
     AppStyle.Forest -> stringResource(R.string.style_forest)
+}
+
+/** Curated style row text: "Off" (legacy look) or the style's own name. */
+@Composable
+private fun curatedStyleLabel(style: com.pockethub.ui.theme.StyleSpec?): String = when (style) {
+    null -> stringResource(R.string.curated_style_off)
+    com.pockethub.ui.theme.StyleSpec.InkStone -> stringResource(R.string.curated_style_ink_stone)
+    com.pockethub.ui.theme.StyleSpec.JewelSerifNight -> stringResource(R.string.curated_style_jewel_serif_night)
+}
+
+/**
+ * Curated look picker row — palette swatches from the style's own look so the
+ * choice reads at a glance (Ink: paper/ink/blue; Jewel: black/jewel tones).
+ */
+@Composable
+private fun CuratedStyleOption(
+    spec: com.pockethub.ui.theme.StyleSpec?,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = onClick)
+        Row(Modifier.padding(start = 12.dp)) {
+            val swatches: List<androidx.compose.ui.graphics.Color> = when (spec) {
+                null -> listOf(
+                    MaterialTheme.colorScheme.background,
+                    MaterialTheme.colorScheme.surfaceVariant,
+                    MaterialTheme.colorScheme.primary,
+                    MaterialTheme.colorScheme.tertiary,
+                )
+                else -> {
+                    val p = spec.look.palette
+                    listOf(p.canvas, p.plate, p.accent, p.jewels.firstOrNull() ?: p.accent)
+                }
+            }
+            val fallback = MaterialTheme.colorScheme.outline
+            swatches.forEachIndexed { i, c ->
+                Box(
+                    Modifier
+                        .padding(start = if (i == 0) 0.dp else 4.dp)
+                        .size(20.dp)
+                        .background(c, androidx.compose.foundation.shape.RoundedCornerShape(6.dp))
+                        .border(1.dp, fallback.copy(alpha = 0.4f), androidx.compose.foundation.shape.RoundedCornerShape(6.dp))
+                )
+            }
+        }
+        Column(Modifier.padding(start = 16.dp)) {
+            Text(curatedStyleLabel(spec), style = MaterialTheme.typography.bodyLarge)
+            Text(
+                when (spec) {
+                    null -> stringResource(R.string.curated_style_off_hint)
+                    com.pockethub.ui.theme.StyleSpec.InkStone -> stringResource(R.string.curated_style_ink_stone_hint)
+                    com.pockethub.ui.theme.StyleSpec.JewelSerifNight -> stringResource(R.string.curated_style_jewel_serif_night_hint)
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
 }
 
 /** Visual style picker row — shows the style's palette as swatches plus a shape hint. */

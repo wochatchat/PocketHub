@@ -105,6 +105,8 @@ fun ExploreScreen(
     refreshTrigger: Int = 0,
     /** Optional: opens the global search page from the curated masthead. */
     onNavigateToSearch: () -> Unit = {},
+    /** Optional: opens settings from the curated masthead gear. */
+    onNavigateToSettings: () -> Unit = {},
     vm: ExploreViewModel = hiltViewModel(),
 ) {
     val section by vm.section.collectAsStateWithLifecycle()
@@ -113,6 +115,15 @@ fun ExploreScreen(
     // screen below stays the fallback for all other styles (and Jewel Serif
     // Night until its renderer lands).
     val curated = com.pockethub.ui.theme.LocalStyleSpec.current
+    // Curated renderers replace the legacy body, so they must also own the
+    // "first composition → load" and "tab re-tap → refresh" triggers that
+    // live below in the legacy path.
+    LaunchedEffect(curated) {
+        if (curated != null) vm.load()
+    }
+    LaunchedEffect(refreshTrigger) {
+        if (curated != null && refreshTrigger > 0) vm.refresh()
+    }
     if (curated == com.pockethub.ui.theme.StyleSpec.JewelSerifNight) {
         com.pockethub.ui.curated.JewelExploreScreen(
             vm = vm,
@@ -122,6 +133,7 @@ fun ExploreScreen(
             onNavigateToFeedSources = onNavigateToFeedSources,
             onNavigateToTrendshiftRepo = onNavigateToTrendshiftRepo,
             onNavigateToSearch = onNavigateToSearch,
+            onNavigateToSettings = onNavigateToSettings,
             modifier = modifier,
         )
         return
@@ -135,6 +147,7 @@ fun ExploreScreen(
             onNavigateToFeedSources = onNavigateToFeedSources,
             onNavigateToTrendshiftRepo = onNavigateToTrendshiftRepo,
             onNavigateToSearch = onNavigateToSearch,
+            onNavigateToSettings = onNavigateToSettings,
             modifier = modifier,
         )
         return

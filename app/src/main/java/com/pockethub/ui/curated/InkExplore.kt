@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.CallSplit
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -87,6 +88,7 @@ fun InkExploreScreen(
     onNavigateToFeedSources: () -> Unit,
     onNavigateToTrendshiftRepo: (Int) -> Unit,
     onNavigateToSearch: () -> Unit,
+    onNavigateToSettings: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val section by vm.section.collectAsStateWithLifecycle()
@@ -133,6 +135,18 @@ fun InkExploreScreen(
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(Icons.Outlined.Search, contentDescription = null, tint = pal.ink, modifier = Modifier.size(18.dp))
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        Modifier.size(34.dp).clip(CircleShape).background(pal.well)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = { Haptics.tick(view); onNavigateToSettings() },
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Outlined.Settings, contentDescription = null, tint = pal.ink, modifier = Modifier.size(18.dp))
                     }
                 }
                 Spacer(Modifier.height(22.dp))
