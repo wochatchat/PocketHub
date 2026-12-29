@@ -77,7 +77,7 @@ import com.pockethub.ui.components.PhAsyncImage
 import com.pockethub.ui.components.RefreshContainer
 import com.pockethub.ui.components.rememberRestorableListState
 import com.pockethub.ui.search.CodeFilterRow
-import com.pockethub.ui.search.IssueFilterRow
+import com.pockethub.ui.search.IssuesFilterRow
 import com.pockethub.ui.search.RepoFilterRow
 import com.pockethub.ui.search.SearchTab
 import com.pockethub.ui.search.SearchViewModel
@@ -234,7 +234,7 @@ fun CuratedSearchScreen(
                     SearchTab.REPOS -> RepoFilterRow(vm)
                     SearchTab.USERS -> UsersFilterRow(vm)
                     SearchTab.CODE -> CodeFilterRow(vm)
-                    SearchTab.ISSUES -> IssueFilterRow(vm)
+                    SearchTab.ISSUES -> IssuesFilterRow(vm)
                 }
                 Spacer(Modifier.height(6.dp))
             }
