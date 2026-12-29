@@ -222,7 +222,7 @@ private fun CuratedHistoryRow(
     val shape = RoundedCornerShape(look.shape.tile)
     val stars = entry.stars ?: 0
 
-    val body: @Composable () -> Unit = {
+    val body: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
         Column(Modifier.weight(1f)) {
             Text(
                 text = "${entry.owner}/${entry.repo}",

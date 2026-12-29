@@ -69,6 +69,18 @@ fun DownloadScreen(
     onBack: () -> Unit,
     vm: DownloadViewModel = hiltViewModel(),
 ) {
+    // Curated styles swap only the chrome; the ViewModel and download rows
+    // below stay the legacy implementation.
+    val curatedLook = com.pockethub.ui.theme.currentStyleLook()
+    if (curatedLook != null) {
+        com.pockethub.ui.curated.CuratedDownloadScreen(
+            look = curatedLook,
+            initialTab = initialTab,
+            onBack = onBack,
+            vm = vm,
+        )
+        return
+    }
     var selectedTab by rememberSaveable { mutableIntStateOf(if (initialTab == DownloadTab.DONE) 1 else 0) }
 
     val active by vm.activeList.collectAsState()
