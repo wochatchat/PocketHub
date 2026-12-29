@@ -103,7 +103,7 @@ private fun CuratedPrCircleButton(
     onClick: () -> Unit,
 ) {
     val pal = look.palette
-    val size = look.metrics.iconButton
+    val size = look.shape.iconButton
     Box(
         Modifier
             .size(size)
