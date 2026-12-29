@@ -272,6 +272,16 @@ fun PullRequestDetailScreen(
     }
 
     val curatedLook = com.pockethub.ui.theme.currentStyleLook()
+    if (curatedLook != null) {
+        com.pockethub.ui.curated.CuratedPullRequestScreen(
+            owner = owner, repo = repo, prNumber = prNumber, look = curatedLook,
+            onNavigateToRepo = onNavigateToRepo, onNavigateToUser = onNavigateToUser,
+            onNavigateToFile = onNavigateToFile, onNavigateToRepoTab = onNavigateToRepoTab,
+            onNavigateToIssue = onNavigateToIssue, onNavigateToPR = onNavigateToPR,
+            onNavigateToCommit = onNavigateToCommit, onBack = onBack, vm = vm, downloadVm = downloadVm,
+        )
+        return
+    }
     Scaffold(
         containerColor = curatedLook?.palette?.canvas ?: MaterialTheme.colorScheme.background,
         topBar = {
