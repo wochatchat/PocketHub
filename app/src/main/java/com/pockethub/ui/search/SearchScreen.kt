@@ -72,6 +72,22 @@ fun SearchScreen(
     onBack: () -> Unit,
     vm: SearchViewModel = hiltViewModel(),
 ) {
+    // Curated styles swap only the chrome; the ViewModel, filters and pagination
+    // below stay the legacy implementation.
+    val curatedLook = com.pockethub.ui.theme.currentStyleLook()
+    if (curatedLook != null) {
+        com.pockethub.ui.curated.CuratedSearchScreen(
+            vm = vm,
+            look = curatedLook,
+            initialQuery = initialQuery,
+            onNavigateToRepo = onNavigateToRepo,
+            onNavigateToUser = onNavigateToUser,
+            onNavigateToIssue = onNavigateToIssue,
+            onNavigateToPR = onNavigateToPR,
+            onBack = onBack,
+        )
+        return
+    }
     // Auto-focus the search field when the screen opens
     val focusRequester = remember { FocusRequester() }
 
