@@ -66,6 +66,9 @@ import com.pockethub.ui.components.Haptics
 import com.pockethub.ui.components.LocalGuestMode
 import com.pockethub.ui.components.LocalLoginPrompter
 import com.pockethub.ui.components.LoginReason
+import com.pockethub.ui.curated.CuratedDohSheet
+import com.pockethub.ui.curated.CuratedLegacyStyleSheet
+import com.pockethub.ui.curated.CuratedMirrorSheet
 import com.pockethub.ui.curated.CuratedPickRow
 import com.pockethub.ui.curated.CuratedPickSheet
 import com.pockethub.ui.curated.CuratedSheet
@@ -76,7 +79,6 @@ import com.pockethub.ui.curated.Eyebrow
 import com.pockethub.ui.curated.InkDisplay
 import com.pockethub.ui.curated.JewelHeadline
 import com.pockethub.ui.curated.curatedCount
-import com.pockethub.ui.theme.JewelColors
 import com.pockethub.ui.theme.LexendFamily
 import com.pockethub.ui.theme.PlayfairFamily
 import com.pockethub.ui.theme.StyleLook
@@ -191,7 +193,7 @@ fun CuratedSettingsScreen(
             }
 
             // ── Appearance ───────────────────────────────────────────────
-            settingsSection(look, stringResource(R.string.section_appearance))
+            item(key = "appearance_head") { settingsSection(look, stringResource(R.string.section_appearance)) }
             item(key = "appearance") {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     CuratedSettingRow(
@@ -213,7 +215,7 @@ fun CuratedSettingsScreen(
             }
 
             // ── Language ─────────────────────────────────────────────────
-            settingsSection(look, stringResource(R.string.section_language))
+            item(key = "language_head") { settingsSection(look, stringResource(R.string.section_language)) }
             item(key = "language") {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     CuratedSettingRow(
@@ -234,7 +236,7 @@ fun CuratedSettingsScreen(
             }
 
             // ── Notifications ────────────────────────────────────────────
-            settingsSection(look, stringResource(R.string.section_notifications))
+            item(key = "notifications_head") { settingsSection(look, stringResource(R.string.section_notifications)) }
             item(key = "notifications") {
                 CuratedSettingRow(
                     look, Icons.Outlined.Brightness2, stringResource(R.string.system_notification_settings),
@@ -243,7 +245,7 @@ fun CuratedSettingsScreen(
             }
 
             // ── Explore ──────────────────────────────────────────────────
-            settingsSection(look, stringResource(R.string.section_explore))
+            item(key = "explore_head") { settingsSection(look, stringResource(R.string.section_explore)) }
             item(key = "explore") {
                 CuratedSettingRow(
                     look, Icons.Outlined.Public, stringResource(R.string.feed_sources),
@@ -252,7 +254,7 @@ fun CuratedSettingsScreen(
             }
 
             // ── Account ──────────────────────────────────────────────────
-            settingsSection(look, stringResource(if (isGuest) R.string.guest_settings_signed_out else R.string.section_account))
+            item(key = "account_head") { settingsSection(look, stringResource(if (isGuest) R.string.guest_settings_signed_out else R.string.section_account)) }
             item(key = "account") {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (isGuest) {
@@ -288,7 +290,7 @@ fun CuratedSettingsScreen(
             }
 
             // ── Data ─────────────────────────────────────────────────────
-            settingsSection(look, stringResource(R.string.section_data))
+            item(key = "data_head") { settingsSection(look, stringResource(R.string.section_data)) }
             item(key = "data") {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     CuratedSettingRow(
@@ -316,7 +318,7 @@ fun CuratedSettingsScreen(
             }
 
             // ── Severe issues ────────────────────────────────────────────
-            settingsSection(look, stringResource(R.string.section_severe_issues))
+            item(key = "severe_head") { settingsSection(look, stringResource(R.string.section_severe_issues)) }
             item(key = "severe") {
                 CuratedSettingRow(
                     look, Icons.Outlined.BugReport, stringResource(R.string.severe_issues_send_now),
@@ -336,7 +338,7 @@ fun CuratedSettingsScreen(
             }
 
             // ── About ────────────────────────────────────────────────────
-            settingsSection(look, stringResource(R.string.section_about))
+            item(key = "about_head") { settingsSection(look, stringResource(R.string.section_about)) }
             item(key = "about") {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     CuratedSettingRow(
