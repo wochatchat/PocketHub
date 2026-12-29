@@ -193,6 +193,7 @@ fun CuratedPullRequestScreen(
     val reviewResult by vm.reviewResult.collectAsStateWithLifecycle()
     val isSendingComment by vm.isSendingComment.collectAsStateWithLifecycle()
     val commentError by vm.commentError.collectAsStateWithLifecycle()
+    val inlineCommentError by vm.inlineCommentError.collectAsStateWithLifecycle()
     val isTogglingState by vm.isTogglingState.collectAsStateWithLifecycle()
     val actionMessage by vm.actionMessage.collectAsStateWithLifecycle()
     val reviewerWorking by vm.reviewerWorking.collectAsStateWithLifecycle()
