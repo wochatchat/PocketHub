@@ -1,0 +1,298 @@
+package com.pockethub.ui.repo
+
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.pockethub.R
+import com.pockethub.data.model.Issue
+import com.pockethub.data.model.Repository
+import com.pockethub.data.remote.GitHubApi
+import com.pockethub.ui.components.RefreshContainer
+import com.pockethub.ui.curated.CuratedRepoHeader
+import com.pockethub.ui.download.DownloadViewModel
+import com.pockethub.ui.markdown.LocalPagerPageActive
+import com.pockethub.ui.theme.StyleLook
+
+/**
+ * Curated chrome host for the repo detail screen (redesign v2).
+ *
+ * The legacy [RepoDetailScreen] builds this same shell out of a Material
+ * Scaffold; the curated styles only replace the chrome. Everything below the
+ * tab strip — the pager, the tab composables, the pull-to-refresh wrapper and
+ * all data pipes — is the same code, so behaviour does not fork.
+ */
+@Composable
+internal fun CuratedRepoChrome(
+    look: StyleLook,
+    owner: String,
+    repo: String,
+    vm: RepoDetailViewModel,
+    repoData: Repository?,
+    isStarred: Boolean,
+    isForking: Boolean,
+    isPinned: Boolean,
+    canDelete: Boolean,
+    isBusy: Boolean,
+    snackbarHostState: SnackbarHostState,
+    onBack: () -> Unit,
+    onShare: () -> Unit,
+    onNavigateToIssue: (Int) -> Unit,
+    onNavigateToPR: (Int) -> Unit,
+    onNavigateToCommit: (String) -> Unit,
+    onNavigateToCreateIssue: (String, String) -> Unit,
+    onNavigateToRepo: (String, String) -> Unit,
+    onNavigateToRepoTab: (String, String, String?) -> Unit,
+    onNavigateToFile: (String, String, String, String?) -> Unit,
+    onNavigateToUser: (String) -> Unit,
+    onNavigateToIssueFull: (String, String, Int) -> Unit,
+    onNavigateToPRFull: (String, String, Int) -> Unit,
+    onNavigateToSearch: (String) -> Unit,
+    onNavigateToDownloads: (String) -> Unit,
+    onNavigateToWorkflowRun: (Long) -> Unit,
+    downloadVm: DownloadViewModel,
+    codeBrowserVm: CodeBrowserViewModel,
+    readme: String?,
+    isLoadingReadme: Boolean,
+    readmeMissing: Boolean,
+    translatedReadme: String?,
+    showTranslated: Boolean,
+    isTranslating: Boolean,
+    translateTarget: String?,
+    onToggleTranslation: () -> Unit,
+    issues: List<Issue>,
+    pulls: List<Issue>,
+    releases: List<GitHubApi.Release>,
+    workflowRuns: List<GitHubApi.WorkflowRun>,
+    workflows: List<GitHubApi.Workflow>,
+    branches: List<GitHubApi.Branch>,
+    commitsRefreshTick: Int,
+    codeBrowserRef: String?,
+    isLoading: Boolean,
+    issueStateFilter: IssueStateFilter,
+    issueSearchQuery: String,
+    prStateFilter: PRStateFilter,
+    isLoadingPulls: Boolean,
+    isLoadingMorePulls: Boolean,
+    isLoadingMoreIssues: Boolean,
+    isLoadingIssues: Boolean,
+    isLoadingReleases: Boolean,
+    canManageReleases: Boolean,
+    isDeletingRelease: Boolean,
+    isLoadingWorkflowRuns: Boolean,
+    workflowFilterId: Long?,
+    workflowFilterBranch: String?,
+    error: String?,
+    isWatching: Boolean,
+    onTogglePin: () -> Unit,
+    onToggleWatch: () -> Unit,
+    onFork: () -> Unit,
+    onToggleVisibility: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val tabs = RepoTab.entries
+    val tabLabels = listOf(
+        stringResource(R.string.tab_overview),
+        stringResource(R.string.tab_code),
+        stringResource(R.string.tab_issues),
+        stringResource(R.string.tab_prs),
+        stringResource(R.string.tab_releases),
+        stringResource(R.string.tab_commits),
+        stringResource(R.string.tab_workflows),
+    )
+    val current by vm.currentTab.collectAsState()
+    val pagerState = rememberPagerState(initialPage = tabs.indexOf(current), pageCount = { tabs.size })
+    val context = LocalContext.current
+
+    LaunchedEffect(current) {
+        val target = tabs.indexOf(current)
+        if (target >= 0 && pagerState.currentPage != target) pagerState.animateScrollToPage(target)
+    }
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.settledPage }.collect { page ->
+            val newTab = tabs[page]
+            if (vm.currentTab.value != newTab) vm.currentTab.value = newTab
+        }
+    }
+
+    val linkHandler = rememberMarkdownLinkHandler(
+        owner, repo, onNavigateToRepo, onNavigateToRepoTab, onNavigateToFile, onNavigateToUser,
+        onNavigateToIssue, onNavigateToIssueFull, onNavigateToPRFull, onNavigateToCommit,
+        onNavigateToWorkflowRun, onNavigateToCreateIssue, downloadVm = downloadVm,
+        onNavigateToDownloads = onNavigateToDownloads,
+        onSameRepoTab = { target ->
+            RepoTab.entries.firstOrNull { it.name.equals(target.name, ignoreCase = true) }
+                ?.let { vm.currentTab.value = it }
+        },
+    )
+
+    Column(Modifier.fillMaxSize()) {
+        CuratedRepoHeader(
+            look = look,
+            owner = owner,
+            repo = repo,
+            data = repoData,
+            isStarred = isStarred,
+            isForking = isForking,
+            isPinned = isPinned,
+            isWatching = isWatching,
+            canDelete = canDelete,
+            isBusy = isBusy,
+            tabs = tabLabels,
+            selectedIndex = tabs.indexOf(current),
+            onSelectTab = { vm.currentTab.value = tabs[it] },
+            onBack = onBack,
+            onTogglePin = onTogglePin,
+            onToggleWatch = onToggleWatch,
+            onToggleStar = { vm.toggleStar(owner, repo) },
+            onFork = onFork,
+            onShare = onShare,
+            onToggleVisibility = onToggleVisibility,
+            onDelete = onDelete,
+        )
+
+        if (error != null && current != RepoTab.OVERVIEW) {
+            Text(
+                text = com.pockethub.util.guestErrorMessage(error, fallback = error),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+            )
+        }
+
+        val isRefreshing by vm.isRefreshing.collectAsState()
+        RefreshContainer(
+            isRefreshing = isRefreshing,
+            onRefresh = { vm.refreshCurrentTab(owner, repo) },
+            modifier = Modifier.weight(1f),
+        ) {
+            HorizontalPager(
+                state = pagerState,
+                beyondViewportPageCount = 1,
+                modifier = Modifier.fillMaxSize(),
+            ) { page ->
+                CompositionLocalProvider(LocalPagerPageActive provides (pagerState.currentPage == page)) {
+                    when (tabs[page]) {
+                        RepoTab.OVERVIEW -> OverviewTab(
+                            owner,
+                            repo,
+                            repoData,
+                            readme,
+                            isLoading,
+                            isLoadingReadme = isLoadingReadme,
+                            readmeMissing = readmeMissing,
+                            translatedReadme = translatedReadme,
+                            showTranslated = showTranslated,
+                            isTranslating = isTranslating,
+                            translateTarget = translateTarget,
+                            onToggleTranslation = onToggleTranslation,
+                            onTopicClick = { topic -> onNavigateToSearch(topic) },
+                            onNavigateToRepo = onNavigateToRepo,
+                            onLinkClick = linkHandler,
+                        )
+                        RepoTab.CODE -> CodeTab(
+                            owner = owner,
+                            repo = repo,
+                            defaultBranch = repoData?.defaultBranch,
+                            vm = codeBrowserVm,
+                            onOpenInBrowser = {
+                                val url = "https://github.com/$owner/$repo/tree/${repoData?.defaultBranch ?: "main"}"
+                                runCatching {
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                }
+                            },
+                            downloadVm = downloadVm,
+                            onNavigateToDownloads = onNavigateToDownloads,
+                        )
+                        RepoTab.ISSUES -> IssuesTab(
+                            issues,
+                            stateFilter = issueStateFilter,
+                            isLoading = isLoadingIssues,
+                            isLoadingMore = isLoadingMoreIssues,
+                            onSelectFilter = { filter -> vm.setIssueStateFilter(owner, repo, filter) },
+                            onLoadMore = { vm.loadMoreIssues(owner, repo) },
+                            onClick = onNavigateToIssue,
+                            onNavigateToUser = onNavigateToUser,
+                            searchQuery = issueSearchQuery,
+                            onSearchQueryChange = { q -> vm.setIssueSearchQuery(owner, repo, q) },
+                        )
+                        RepoTab.PRS -> PullsTab(
+                            pulls,
+                            stateFilter = prStateFilter,
+                            isLoading = isLoadingPulls,
+                            isLoadingMore = isLoadingMorePulls,
+                            onSelectFilter = { filter -> vm.setPrStateFilter(owner, repo, filter) },
+                            onLoadMore = { vm.loadMorePulls(owner, repo) },
+                            onClick = onNavigateToPR,
+                            onNavigateToUser = onNavigateToUser,
+                        )
+                        RepoTab.RELEASES -> ReleasesTab(
+                            releases,
+                            repoContext = "$owner/$repo",
+                            defaultBranch = repoData?.defaultBranch,
+                            canDelete = canManageReleases,
+                            isDeletingRelease = isDeletingRelease,
+                            isLoading = isLoadingReleases,
+                            onLinkClick = linkHandler,
+                            onNavigateToUser = onNavigateToUser,
+                            onDownloadAsset = { asset ->
+                                if (asset.name.lowercase().endsWith(".apk")) {
+                                    downloadVm.installWhenDone(asset.browserDownloadUrl)
+                                }
+                                downloadVm.enqueue(
+                                    com.pockethub.data.download.DownloadManager.EnqueueRequest(
+                                        url = asset.browserDownloadUrl,
+                                        fileName = asset.name,
+                                        contentType = guessAssetMime(asset.name),
+                                        sizeBytes = asset.size,
+                                        repoKey = "$owner/$repo",
+                                        releaseTag = "",
+                                    ),
+                                )
+                                onNavigateToDownloads("active")
+                            },
+                            onDeleteRelease = { releaseId -> vm.deleteRelease(owner, repo, releaseId) },
+                        )
+                        RepoTab.COMMITS -> CommitsTab(
+                            owner = owner,
+                            repo = repo,
+                            refreshTick = commitsRefreshTick,
+                            ref = codeBrowserRef,
+                            onNavigateToUser = onNavigateToUser,
+                            onCommitClick = onNavigateToCommit,
+                        )
+                        RepoTab.WORKFLOWS -> WorkflowsTab(
+                            workflowRuns,
+                            isLoading = isLoadingWorkflowRuns,
+                            workflows = workflows,
+                            branches = branches,
+                            selectedWorkflowId = workflowFilterId,
+                            selectedBranch = workflowFilterBranch,
+                            onFilterChange = { wfId, branch -> vm.setWorkflowFilter(owner, repo, wfId, branch) },
+                            onNavigateToUser = onNavigateToUser,
+                            onNavigateToWorkflowRun = onNavigateToWorkflowRun,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

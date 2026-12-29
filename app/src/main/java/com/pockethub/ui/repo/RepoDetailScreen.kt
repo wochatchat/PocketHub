@@ -66,6 +66,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pockethub.ui.markdown.RepoTabTarget
+import com.pockethub.ui.curated.CuratedRepoChrome
+import com.pockethub.ui.curated.CuratedRepoDialogs
 import androidx.hilt.navigation.compose.hiltViewModel
 import java.util.Locale
 
@@ -285,6 +287,103 @@ fun RepoDetailScreen(
                 vm.clearDispatchMessage()
             }
         }
+    }
+
+    val curatedLook = com.pockethub.ui.theme.currentStyleLook()
+    val watchStateNow by vm.watchState.collectAsState()
+    if (curatedLook != null) {
+        CuratedRepoChrome(
+            look = curatedLook,
+            owner = owner,
+            repo = repo,
+            vm = vm,
+            repoData = repoData,
+            isStarred = isStarred,
+            isForking = isForking,
+            isPinned = isPinned,
+            canDelete = canDelete,
+            isBusy = isDeleting || isTogglingVisibility,
+            snackbarHostState = snackbarHostState,
+            onBack = onBack,
+            onShare = {
+                val url = repoData?.htmlUrl ?: "https://github.com/$owner/$repo"
+                val intent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, url)
+                }
+                context.startActivity(Intent.createChooser(intent, context.getString(R.string.action_share)))
+            },
+            onNavigateToIssue = onNavigateToIssue,
+            onNavigateToPR = onNavigateToPR,
+            onNavigateToCommit = onNavigateToCommit,
+            onNavigateToCreateIssue = onNavigateToCreateIssue,
+            onNavigateToRepo = onNavigateToRepo,
+            onNavigateToRepoTab = onNavigateToRepoTab,
+            onNavigateToFile = onNavigateToFile,
+            onNavigateToUser = onNavigateToUser,
+            onNavigateToIssueFull = onNavigateToIssueFull,
+            onNavigateToPRFull = onNavigateToPRFull,
+            onNavigateToSearch = onNavigateToSearch,
+            onNavigateToDownloads = onNavigateToDownloads,
+            onNavigateToWorkflowRun = onNavigateToWorkflowRun,
+            downloadVm = downloadVm,
+            codeBrowserVm = codeBrowserVm,
+            readme = readme,
+            isLoadingReadme = isLoadingReadme,
+            readmeMissing = readmeMissing,
+            translatedReadme = translatedReadme,
+            showTranslated = showTranslated,
+            isTranslating = isTranslating,
+            translateTarget = translateTarget,
+            onToggleTranslation = { vm.toggleTranslation() },
+            issues = issues,
+            pulls = pulls,
+            releases = releases,
+            workflowRuns = workflowRuns,
+            workflows = workflows,
+            branches = branches,
+            isLoading = isLoading,
+            commitsRefreshTick = commitsRefreshTick,
+            codeBrowserRef = codeBrowserRef,
+            issueStateFilter = issueStateFilter,
+            issueSearchQuery = issueSearchQuery,
+            prStateFilter = prStateFilter,
+            isLoadingPulls = isLoadingPulls,
+            isLoadingMorePulls = isLoadingMorePulls,
+            isLoadingMoreIssues = isLoadingMoreIssues,
+            isLoadingIssues = isLoadingIssues,
+            isLoadingReleases = isLoadingReleases,
+            canManageReleases = canManageReleases,
+            isDeletingRelease = isDeletingRelease,
+            isLoadingWorkflowRuns = isLoadingWorkflowRuns,
+            workflowFilterId = workflowFilterId,
+            workflowFilterBranch = workflowFilterBranch,
+            error = error,
+            isWatching = watchStateNow == WatchState.WATCHING,
+            onTogglePin = { vm.togglePin() },
+            onToggleWatch = { guard(com.pockethub.ui.components.LoginReason.WATCH) { vm.toggleWatch(owner, repo) } },
+            onFork = { guard(com.pockethub.ui.components.LoginReason.FORK) { showForkDialog = true } },
+            onToggleVisibility = { showVisibilityDialog = true },
+            onDelete = {
+                deleteInput = "$owner/$repo"
+                showDeleteDialog = true
+            },
+        )
+        CuratedRepoDialogs(
+            owner = owner,
+            repo = repo,
+            vm = vm,
+            repoData = repoData,
+            showForkDialog = showForkDialog,
+            onDismissFork = { showForkDialog = false },
+            showVisibilityDialog = showVisibilityDialog,
+            onDismissVisibility = { showVisibilityDialog = false },
+            showDeleteDialog = showDeleteDialog,
+            onDismissDelete = { showDeleteDialog = false },
+            showDispatchDialog = showDispatchDialog,
+            onDismissDispatch = { showDispatchDialog = false },
+        )
+        return
     }
 
     Scaffold(
@@ -636,149 +735,8 @@ fun RepoDetailScreen(
         }
     }
 
-    if (showForkDialog) {
-        // Pre-fill with the source repo name — GitHub forks default to the same
-        // name, and the user can edit it to rename the fork at creation time.
-        var forkName by remember { mutableStateOf(repo) }
-        AlertDialog(
-            onDismissRequest = { if (!isForking) showForkDialog = false },
-            title = { Text(stringResource(R.string.fork_dialog_title)) },
-            text = {
-                Column {
-                    Text(stringResource(R.string.fork_dialog_message, "$owner/$repo"))
-                    Spacer(Modifier.height(12.dp))
-                    OutlinedTextField(
-                        value = forkName,
-                        onValueChange = { forkName = it },
-                        singleLine = true,
-                        enabled = !isForking,
-                        label = { Text(stringResource(R.string.fork_dialog_name_label)) },
-                        isError = forkName.trim().isEmpty(),
-                        supportingText = {
-                            if (forkName.trim().isEmpty()) {
-                                Text(stringResource(R.string.fork_dialog_name_required))
-                            }
-                        },
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showForkDialog = false
-                        vm.fork(owner, repo, newName = forkName)
-                    },
-                    enabled = !isForking && forkName.trim().isNotEmpty(),
-                ) {
-                    if (isForking) {
-                        CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 1.5.dp)
-                    } else {
-                        Text(stringResource(R.string.action_fork))
-                    }
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showForkDialog = false }, enabled = !isForking) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
-        )
-    }
 
-    if (showVisibilityDialog) {
-        val goingPrivate = repoData?.private != true
-        AlertDialog(
-            onDismissRequest = { if (!isTogglingVisibility) showVisibilityDialog = false },
-            title = { Text(stringResource(R.string.visibility_dialog_title)) },
-            text = {
-                Text(
-                    stringResource(
-                        if (goingPrivate) R.string.visibility_to_private_warning
-                        else R.string.visibility_to_public_warning,
-                        "$owner/$repo",
-                    ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showVisibilityDialog = false
-                        vm.toggleVisibility(owner, repo)
-                    },
-                    enabled = !isTogglingVisibility,
-                ) {
-                    Text(
-                        if (goingPrivate) stringResource(R.string.visibility_action_private)
-                        else stringResource(R.string.visibility_action_public),
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showVisibilityDialog = false }, enabled = !isTogglingVisibility) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
-        )
-    }
 
-    if (showDeleteDialog) {
-        val expected = "$owner/$repo"
-        AlertDialog(
-            onDismissRequest = { if (!isDeleting) showDeleteDialog = false },
-            title = { Text(stringResource(R.string.delete_repo_title)) },
-            text = {
-                Column {
-                    Text(
-                        stringResource(R.string.delete_repo_warning, expected),
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    // Verification field — pre-filled with the repo full name so the
-                    // user only needs to tap DELETE (no typing required).
-                    OutlinedTextField(
-                        value = deleteInput,
-                        onValueChange = { deleteInput = it },
-                        label = { Text(stringResource(R.string.delete_repo_confirm_label, expected)) },
-                        singleLine = true,
-                        enabled = !isDeleting,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showDeleteDialog = false
-                        vm.deleteRepository(owner, repo)
-                    },
-                    enabled = deleteInput.trim() == expected && !isDeleting,
-                ) { Text(stringResource(R.string.delete_repo_confirm), color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteDialog = false }, enabled = !isDeleting) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
-        )
-    }
-
-    if (showDispatchDialog) {
-        WorkflowDispatchDialog(
-            workflows = workflows,
-            branches = branches,
-            isLoading = isLoadingWorkflows,
-            isLoadingBranches = isLoadingBranches,
-            defaultBranch = repoData?.defaultBranch,
-            isDispatching = isDispatching,
-            currentBranch = vm.workflowBranch.value,
-            onDismiss = { if (!isDispatching) showDispatchDialog = false },
-            onDispatch = { workflowId, ref ->
-                vm.dispatchWorkflow(owner, repo, workflowId, ref)
-            },
-        )
-    }
 }
 
 
