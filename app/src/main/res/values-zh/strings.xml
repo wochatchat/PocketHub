@@ -757,4 +757,25 @@
     <string name="ts_likes">%1$d 个赞</string>
     <string name="ts_bookmarks">%1$d 个收藏</string>
     <string name="ts_momentum_subtitle">增长速度一览</string>
+    <string name="curated_ago_now">刚刚</string>
+    <string name="curated_ago_minutes">%1$d分钟前</string>
+    <string name="curated_ago_hours">%1$d小时前</string>
+    <string name="curated_ago_days">%1$d天前</string>
+    <string name="curated_repo_mine">你的仓库</string>
+    <string name="curated_repo_starred">已标星</string>
+    <string name="curated_repo_empty">这里还没有内容</string>
+    <string name="curated_repo_view_github">在 GitHub 上查看</string>
+    <string name="curated_profile_action_issues">议题</string>
+    <string name="curated_profile_action_prs">合并请求</string>
+    <string name="curated_profile_action_starred">已标星</string>
+    <string name="curated_profile_action_downloads">下载</string>
+    <string name="curated_profile_action_history">历史</string>
+    <string name="curated_profile_action_notifications">通知</string>
+    <string name="curated_profile_action_settings">设置</string>
+    <string name="curated_profile_first_issues">新手议题</string>
+    <string name="curated_profile_first_issues_hint">来自全 GitHub 的待认领任务</string>
+    <string name="curated_profile_stat_followers">关注者</string>
+    <string name="curated_profile_stat_following">正在关注</string>
+    <string name="curated_profile_stat_starred">已标星</string>
+    <string name="curated_profile_guest">登录后查看你的个人主页</string>
 </resources>

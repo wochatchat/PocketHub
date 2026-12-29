@@ -20,8 +20,6 @@ import androidx.compose.ui.unit.dp
 import com.pockethub.ui.components.GuestGateScreen
 import com.pockethub.ui.components.LocalGuestMode
 import com.pockethub.ui.explore.ExploreScreen
-import com.pockethub.ui.profile.ProfileScreen
-import com.pockethub.ui.repos.ReposScreen
 import com.pockethub.ui.repos.ReposTab
 import com.pockethub.ui.theme.StyleSpec
 import com.pockethub.ui.theme.look
@@ -51,7 +49,9 @@ fun InkHomeScreen(
     onNavigateToNotifications: () -> Unit = {},
     onNavigateToLogin: () -> Unit = {},
 ) {
-    val look = StyleSpec.InkStone.look
+    // The shell is shared by both curated styles: read the active one instead
+    // of assuming Ink so Jewel's stroke/bottom pill stay in its own palette.
+    val look = com.pockethub.ui.theme.LocalStyleSpec.current?.look ?: StyleSpec.InkStone.look
     val pal = look.palette
     val isGuest = LocalGuestMode.current
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
@@ -82,22 +82,24 @@ fun InkHomeScreen(
             1 -> if (isGuest) {
                 GuestGateScreen(onLogin = onNavigateToLogin, modifier = inset)
             } else {
-                ReposScreen(
-                    modifier = inset,
-                    onNavigateToRepo = onNavigateToRepo,
-                    onNavigateToUser = onNavigateToUser,
+                CuratedReposScreen(
+                    look = look,
+                    vm = androidx.hilt.navigation.compose.hiltViewModel(),
                     initialTab = if (reposTabIndex == 1) ReposTab.STARRED else ReposTab.MINE,
                     onTabChanged = { reposTabIndex = if (it == ReposTab.STARRED) 1 else 0 },
+                    onNavigateToRepo = onNavigateToRepo,
+                    onNavigateToUser = onNavigateToUser,
+                    onNavigateToSettings = onNavigateToSettings,
+                    modifier = inset,
                 )
             }
             else -> if (isGuest) {
                 GuestGateScreen(onLogin = onNavigateToLogin, modifier = inset)
             } else {
-                ProfileScreen(
-                    modifier = inset,
+                CuratedProfileScreen(
+                    look = look,
                     onNavigateToSettings = onNavigateToSettings,
                     onNavigateToUserDetail = onNavigateToUser,
-                    onNavigateToUser = onNavigateToUserTab,
                     onNavigateToIssue = onNavigateToIssue,
                     onNavigateToPR = onNavigateToPR,
                     onNavigateToReposTab = { tab ->
@@ -106,10 +108,9 @@ fun InkHomeScreen(
                     },
                     onNavigateToDownloads = onNavigateToDownloads,
                     onNavigateToHistory = onNavigateToHistory,
-                    onNavigateToOfflineRepos = onNavigateToOfflineRepos,
                     onNavigateToNotifications = onNavigateToNotifications,
-                    onBack = {},
-                    showTopBar = false,
+                    onNavigateToLogin = onNavigateToLogin,
+                    modifier = inset,
                 )
             }
         }

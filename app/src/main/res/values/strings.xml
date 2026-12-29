@@ -758,4 +758,25 @@
     <string name="ts_likes">%1$d likes</string>
     <string name="ts_bookmarks">%1$d bookmarks</string>
     <string name="ts_momentum_subtitle">How fast it is gaining traction</string>
+    <string name="curated_ago_now">just now</string>
+    <string name="curated_ago_minutes">%1$dm</string>
+    <string name="curated_ago_hours">%1$dh</string>
+    <string name="curated_ago_days">%1$dd</string>
+    <string name="curated_repo_mine">Your repositories</string>
+    <string name="curated_repo_starred">Starred</string>
+    <string name="curated_repo_empty">Nothing here yet</string>
+    <string name="curated_repo_view_github">View on GitHub</string>
+    <string name="curated_profile_action_issues">Issues</string>
+    <string name="curated_profile_action_prs">Pull requests</string>
+    <string name="curated_profile_action_starred">Starred</string>
+    <string name="curated_profile_action_downloads">Downloads</string>
+    <string name="curated_profile_action_history">History</string>
+    <string name="curated_profile_action_notifications">Notifications</string>
+    <string name="curated_profile_action_settings">Settings</string>
+    <string name="curated_profile_first_issues">Good first issues</string>
+    <string name="curated_profile_first_issues_hint">Open asks from across GitHub</string>
+    <string name="curated_profile_stat_followers">Followers</string>
+    <string name="curated_profile_stat_following">Following</string>
+    <string name="curated_profile_stat_starred">Starred</string>
+    <string name="curated_profile_guest">Sign in to see your profile</string>
 </resources>

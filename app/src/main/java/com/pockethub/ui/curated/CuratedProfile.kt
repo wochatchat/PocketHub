@@ -1,0 +1,637 @@
+package com.pockethub.ui.curated
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Merge
+import androidx.compose.material.icons.outlined.TaskAlt
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Star
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pockethub.R
+import com.pockethub.data.model.User as GhUser
+import com.pockethub.ui.components.GuestGateScreen
+import com.pockethub.ui.components.Haptics
+import com.pockethub.ui.components.LocalGuestMode
+import com.pockethub.ui.components.PhAsyncImage
+import com.pockethub.ui.repos.ReposTab
+import com.pockethub.ui.theme.CornerBlob
+import com.pockethub.ui.theme.LexendFamily
+import com.pockethub.ui.theme.PlayfairFamily
+import com.pockethub.ui.theme.StyleLook
+import com.pockethub.ui.theme.StyleSpec
+
+/**
+ * Curated Profile tab for both styles. Data comes from the existing
+ * ProfileViewModel (user + starred total); the task shelf comes from
+ * CuratedTaskViewModel (good-first-issues search).
+ */
+@Composable
+fun CuratedProfileScreen(
+    look: StyleLook,
+    onNavigateToSettings: () -> Unit,
+    onNavigateToUserDetail: (String) -> Unit,
+    onNavigateToIssue: (String, String, Int) -> Unit,
+    onNavigateToPR: (String, String, Int) -> Unit,
+    onNavigateToReposTab: (ReposTab) -> Unit,
+    onNavigateToDownloads: () -> Unit,
+    onNavigateToHistory: () -> Unit,
+    onNavigateToNotifications: () -> Unit,
+    onNavigateToLogin: () -> Unit,
+    modifier: Modifier = Modifier,
+    vm: com.pockethub.ui.profile.ProfileViewModel = hiltViewModel(),
+    tasksVm: CuratedTaskViewModel = hiltViewModel(),
+) {
+    val isGuest = LocalGuestMode.current
+    if (isGuest) {
+        Box(modifier.fillMaxSize().background(look.palette.canvas)) {
+            GuestGateScreen(onLogin = onNavigateToLogin, modifier = Modifier.fillMaxSize())
+        }
+        return
+    }
+    val user by vm.user.collectAsStateWithLifecycle()
+    val starredTotal by vm.starredTotal.collectAsStateWithLifecycle()
+    val tasks by tasksVm.tasks.collectAsStateWithLifecycle()
+    val tasksLoading by tasksVm.isLoading.collectAsStateWithLifecycle()
+    val tasksFailed by tasksVm.failed.collectAsStateWithLifecycle()
+
+    LaunchedEffect(Unit) { tasksVm.load() }
+
+    val actions = listOf(
+        ProfileAction(stringResource(R.string.curated_profile_action_issues), Icons.Outlined.TaskAlt) { user?.login?.let { onNavigateToUserDetail(it) } ?: onNavigateToSettings() },
+        ProfileAction(stringResource(R.string.curated_profile_action_prs), Icons.Outlined.Merge, onNavigateToHistory),
+        ProfileAction(stringResource(R.string.curated_profile_action_starred), Icons.Outlined.Star) { onNavigateToReposTab(ReposTab.STARRED) },
+        ProfileAction(stringResource(R.string.curated_profile_action_downloads), Icons.Outlined.Download, onNavigateToDownloads),
+        ProfileAction(stringResource(R.string.curated_profile_action_history), Icons.Outlined.History, onNavigateToHistory),
+        ProfileAction(stringResource(R.string.curated_profile_action_notifications), Icons.Outlined.Notifications, onNavigateToNotifications),
+        ProfileAction(stringResource(R.string.curated_profile_action_settings), Icons.Outlined.Settings, onNavigateToSettings),
+    )
+
+    when (look.spec) {
+        StyleSpec.JewelSerifNight -> JewelProfile(
+            look = look, user = user, starredTotal = starredTotal, actions = actions,
+            tasks = tasks, tasksLoading = tasksLoading, tasksFailed = tasksFailed,
+            onRetryTasks = { tasksVm.load(force = true) },
+            onTask = { t -> onNavigateToIssue(t.owner, t.repo, t.number) },
+            modifier = modifier,
+        )
+        StyleSpec.InkStone -> InkProfile(
+            look = look, user = user, starredTotal = starredTotal, actions = actions,
+            tasks = tasks, tasksLoading = tasksLoading, tasksFailed = tasksFailed,
+            onRetryTasks = { tasksVm.load(force = true) },
+            onTask = { t -> onNavigateToIssue(t.owner, t.repo, t.number) },
+            modifier = modifier,
+        )
+    }
+}
+
+private data class ProfileAction(val label: String, val icon: ImageVector, val onClick: () -> Unit)
+
+// ── Ink & Stone ───────────────────────────────────────────────────────────────
+
+@Composable
+private fun InkProfile(
+    look: StyleLook,
+    user: GhUser?,
+    starredTotal: Int,
+    actions: List<ProfileAction>,
+    tasks: List<CuratedTask>,
+    tasksLoading: Boolean,
+    tasksFailed: Boolean,
+    onRetryTasks: () -> Unit,
+    onTask: (CuratedTask) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val pal = look.palette
+    val view = LocalView.current
+    LazyColumn(modifier = modifier.fillMaxSize().background(pal.canvas)) {
+        item(key = "profile_ink_header") {
+            Column(Modifier.statusBarsPadding().padding(horizontal = 22.dp)) {
+                Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Eyebrow("pockethub · notebook", pal.secondary, tracking = 1.2f)
+                    Spacer(Modifier.weight(1f))
+                    Box(
+                        Modifier.size(34.dp).clip(CircleShape).background(pal.well)
+                            .clickable { Haptics.tick(view); onAction(actions, actions.lastIndex, view) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Outlined.Settings, contentDescription = null, tint = pal.ink, modifier = Modifier.size(18.dp))
+                    }
+                }
+                Spacer(Modifier.height(20.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Avatar(user, 64.dp, RoundedCornerShape(18.dp), pal.well, pal.ink)
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            user?.name?.takeIf { it.isNotBlank() } ?: user?.login ?: "—",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = TextStyle(
+                                fontFamily = LexendFamily, fontWeight = FontWeight.ExtraBold,
+                                fontSize = 24.sp, letterSpacing = (-0.6).sp, color = pal.ink,
+                            ),
+                        )
+                        Text(
+                            user?.login?.let { "@$it" } ?: "",
+                            style = TextStyle(fontFamily = LexendFamily, fontSize = 13.sp, color = pal.secondary),
+                        )
+                    }
+                }
+                if (!user?.bio.isNullOrBlank()) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        user?.bio ?: "",
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        style = TextStyle(fontFamily = LexendFamily, fontSize = 13.sp, lineHeight = 19.sp, color = pal.secondary),
+                    )
+                }
+                Spacer(Modifier.height(16.dp))
+                Box(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(pal.plate)
+                        .padding(horizontal = 8.dp, vertical = 14.dp),
+                ) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        InkStat(curatedCount((user?.followers ?: 0).toLong()), stringResource(R.string.curated_profile_stat_followers), pal)
+                        InkStat(curatedCount((user?.following ?: 0).toLong()), stringResource(R.string.curated_profile_stat_following), pal)
+                        InkStat(curatedCount(starredTotal.toLong()), stringResource(R.string.curated_profile_stat_starred), pal)
+                        InkStat(curatedCount((user?.publicRepos ?: 0).toLong()), "Repos", pal)
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+            }
+        }
+        item(key = "profile_ink_actions_label") {
+            Column(Modifier.padding(horizontal = 22.dp)) {
+                Eyebrow("shortcuts", pal.tertiary, tracking = 1.2f)
+                Spacer(Modifier.height(8.dp))
+                InkActionFlow(actions, look)
+                Spacer(Modifier.height(22.dp))
+            }
+        }
+        item(key = "profile_ink_tasks_header") {
+            Column(Modifier.padding(horizontal = 22.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        stringResource(R.string.curated_profile_first_issues),
+                        style = TextStyle(fontFamily = LexendFamily, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = pal.ink),
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        stringResource(R.string.curated_profile_first_issues_hint),
+                        style = TextStyle(fontFamily = LexendFamily, fontSize = 11.sp, color = pal.tertiary),
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+            }
+        }
+        when {
+            tasksLoading && tasks.isEmpty() -> items(4, key = { "profile_ink_task_sk_$it" }) {
+                Box(
+                    Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 4.dp)
+                        .height(64.dp).clip(RoundedCornerShape(16.dp)).background(pal.plate),
+                )
+            }
+            tasksFailed && tasks.isEmpty() -> item(key = "profile_ink_tasks_err") {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 12.dp)) {
+                    Text("Couldn't load first issues.", color = pal.secondary, fontSize = 13.sp)
+                    Text(
+                        "Try again",
+                        color = pal.ink,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clickable { onRetryTasks() }.padding(top = 8.dp),
+                    )
+                }
+            }
+            tasks.isEmpty() -> item(key = "profile_ink_tasks_empty") {
+                Text(
+                    "No open first issues right now.",
+                    color = pal.secondary,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp),
+                )
+            }
+            else -> itemsIndexed(tasks, key = { _, t -> "profile_ink_task_${t.id}" }) { _, task ->
+                InkTaskRow(task, look) { Haptics.tick(view); onTask(task) }
+            }
+        }
+        item(key = "profile_ink_footer") {
+            Column(
+                Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 110.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    "— that's the whole desk —",
+                    style = TextStyle(fontFamily = LexendFamily, fontStyle = FontStyle.Italic, fontSize = 13.sp, color = pal.tertiary),
+                )
+            }
+        }
+    }
+}
+
+private fun onAction(actions: List<ProfileAction>, index: Int, view: android.view.View) {
+    Haptics.tick(view)
+    actions.getOrNull(index)?.onClick?.invoke()
+}
+
+@Composable
+private fun InkStat(value: String, label: String, pal: com.pockethub.ui.theme.StylePalette) {
+    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            value,
+            style = TextStyle(fontFamily = LexendFamily, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, color = pal.ink, fontFeatureSettings = "tnum"),
+        )
+        Text(
+            label,
+            maxLines = 1,
+            style = TextStyle(fontFamily = LexendFamily, fontSize = 11.sp, color = pal.secondary),
+        )
+    }
+}
+
+@Composable
+private fun InkActionFlow(actions: List<ProfileAction>, look: StyleLook) {
+    val pal = look.palette
+    // Simple two-row flow: first four in a row, rest in a wrapping row.
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(actions.take(4), actions.drop(4)).forEach { rowItems ->
+            if (rowItems.isEmpty()) return@forEach
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                rowItems.forEach { action ->
+                    Row(
+                        Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(pal.plate)
+                            .clickable { action.onClick() }
+                            .padding(horizontal = 10.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(action.icon, contentDescription = null, tint = pal.ink, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            action.label,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = TextStyle(fontFamily = LexendFamily, fontWeight = FontWeight.Medium, fontSize = 11.sp, color = pal.ink),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InkTaskRow(task: CuratedTask, look: StyleLook, onClick: () -> Unit) {
+    val pal = look.palette
+    Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp)) {
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(pal.plate)
+                .clickable(onClick = onClick).padding(14.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    task.repoFullName,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = TextStyle(fontFamily = LexendFamily, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = pal.secondary),
+                    modifier = Modifier.weight(1f),
+                )
+                if (task.createdAt != null) {
+                    Text(
+                        curatedAgo(task.createdAt),
+                        style = TextStyle(fontFamily = LexendFamily, fontSize = 11.sp, color = pal.tertiary),
+                    )
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                task.title,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                style = TextStyle(fontFamily = LexendFamily, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 19.sp, color = pal.ink),
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (!task.labelName.isNullOrBlank()) {
+                    val labelColor = com.pockethub.ui.components.parseColorHex(task.labelColor)
+                    Box(Modifier.size(7.dp).clip(CircleShape).background(labelColor ?: pal.tertiary))
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        task.labelName,
+                        maxLines = 1,
+                        style = TextStyle(fontFamily = LexendFamily, fontSize = 11.sp, color = pal.secondary),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                }
+                Text(
+                    "#${task.number}",
+                    style = TextStyle(fontFamily = LexendFamily, fontSize = 11.sp, color = pal.tertiary),
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+// ── Jewel Serif Night ────────────────────────────────────────────────────────
+
+private val JewelProfileTeal = Color(0xFF0F4A47)
+private val JewelProfileViolet = Color(0xFF6B4FA3)
+private val JewelProfilePlum = Color(0xFF7A3858)
+private val JewelProfileNavy = Color(0xFF0B294A)
+private val JewelProfileTones = listOf(JewelProfileTeal, JewelProfileViolet, JewelProfilePlum, JewelProfileNavy)
+
+@Composable
+private fun JewelProfile(
+    look: StyleLook,
+    user: GhUser?,
+    starredTotal: Int,
+    actions: List<ProfileAction>,
+    tasks: List<CuratedTask>,
+    tasksLoading: Boolean,
+    tasksFailed: Boolean,
+    onRetryTasks: () -> Unit,
+    onTask: (CuratedTask) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val pal = look.palette
+    val view = LocalView.current
+    LazyColumn(
+        modifier = modifier.fillMaxSize().background(pal.canvas),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 0.dp, bottom = 132.dp),
+    ) {
+        item(key = "profile_jewel_header") {
+            Column(Modifier.statusBarsPadding().padding(top = 10.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Eyebrow("pockethub · portrait", pal.ink, tracking = 1.4f)
+                    Spacer(Modifier.weight(1f))
+                    Box(
+                        Modifier.size(32.dp).clip(CircleShape).clickable { Haptics.tick(view); onAction(actions, actions.lastIndex, view) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Outlined.Settings, contentDescription = null, tint = pal.ink, modifier = Modifier.size(18.dp))
+                    }
+                }
+                Spacer(Modifier.height(22.dp))
+                JewelHeadline("Yours, ", "in full", pal.accent, pal.ink, tail = ", at the wall", size = 34)
+                Spacer(Modifier.height(20.dp))
+            }
+        }
+        item(key = "profile_jewel_card") {
+            Box(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp)).background(JewelProfileTeal).padding(20.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Avatar(user, 56.dp, CircleShape, Color.White.copy(alpha = 0.15f), Color.White)
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                user?.name?.takeIf { it.isNotBlank() } ?: user?.login ?: "—",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = TextStyle(fontFamily = PlayfairFamily, fontWeight = FontWeight.SemiBold, fontSize = 24.sp, color = Color.White),
+                            )
+                            Text(
+                                user?.login?.let { "@$it" } ?: "",
+                                style = TextStyle(fontFamily = LexendFamily, fontSize = 13.sp, color = Color.White.copy(alpha = 0.8f)),
+                            )
+                        }
+                    }
+                    if (!user?.bio.isNullOrBlank()) {
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            user?.bio ?: "",
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                            style = TextStyle(fontFamily = PlayfairFamily, fontSize = 15.sp, lineHeight = 21.sp, color = Color.White.copy(alpha = 0.86f)),
+                        )
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.16f)))
+                    Spacer(Modifier.height(12.dp))
+                    Row(Modifier.fillMaxWidth()) {
+                        JewelStat(curatedCount((user?.followers ?: 0).toLong()), stringResource(R.string.curated_profile_stat_followers))
+                        JewelStat(curatedCount((user?.following ?: 0).toLong()), stringResource(R.string.curated_profile_stat_following))
+                        JewelStat(curatedCount(starredTotal.toLong()), stringResource(R.string.curated_profile_stat_starred))
+                    }
+                }
+                CornerBlob(
+                    style = look.blobs.first(),
+                    size = 44.dp,
+                    modifier = Modifier.align(Alignment.TopEnd).graphicsLayer { translationX = 12.dp.toPx(); translationY = (-14).dp.toPx() },
+                )
+            }
+        }
+        item(key = "profile_jewel_actions") {
+            JewelActionFlow(actions)
+        }
+        item(key = "profile_jewel_tasks_label") {
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Eyebrow(stringResource(R.string.curated_profile_first_issues), pal.ink, tracking = 1.4f)
+                Spacer(Modifier.weight(1f))
+                Eyebrow(stringResource(R.string.curated_profile_first_issues_hint), pal.tertiary, tracking = 1.2f)
+            }
+        }
+        when {
+            tasksLoading && tasks.isEmpty() -> items(3, key = { "profile_jewel_task_sk_$it" }) {
+                Box(Modifier.fillMaxWidth().height(96.dp).clip(RoundedCornerShape(24.dp)).background(Color(0xFF1F1F1F)))
+            }
+            tasksFailed && tasks.isEmpty() -> item(key = "profile_jewel_tasks_err") {
+                Column {
+                    Text(
+                        "The shelf is out of reach for a moment.",
+                        color = pal.ink,
+                        style = TextStyle(fontFamily = PlayfairFamily, fontSize = 20.sp, lineHeight = 26.sp),
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        "Try again",
+                        color = pal.accent,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clickable { onRetryTasks() },
+                    )
+                }
+            }
+            tasks.isEmpty() -> item(key = "profile_jewel_tasks_empty") {
+                Text(
+                    "No open first issues on the wall right now.",
+                    color = pal.secondary,
+                    style = TextStyle(fontFamily = PlayfairFamily, fontSize = 18.sp),
+                )
+            }
+            else -> itemsIndexed(tasks, key = { _, t -> "profile_jewel_task_${t.id}" }) { index, task ->
+                JewelTaskCard(task, index, look) { Haptics.tick(view); onTask(task) }
+            }
+        }
+        item(key = "profile_jewel_footer") {
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.Center) {
+                Text(
+                    "— end of the portrait —",
+                    style = TextStyle(fontFamily = PlayfairFamily, fontSize = 14.sp, color = pal.tertiary),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun JewelStat(value: String, label: String) {
+    Column(Modifier.weight(1f)) {
+        Text(
+            value,
+            style = TextStyle(fontFamily = LexendFamily, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, color = Color.White, fontFeatureSettings = "tnum"),
+        )
+        Text(
+            label,
+            maxLines = 1,
+            style = TextStyle(fontFamily = LexendFamily, fontSize = 11.sp, color = Color.White.copy(alpha = 0.72f)),
+        )
+    }
+}
+
+@Composable
+private fun JewelActionFlow(actions: List<ProfileAction>) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(actions.take(4), actions.drop(4)).forEach { rowItems ->
+            if (rowItems.isEmpty()) return@forEach
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                rowItems.forEach { action ->
+                    Row(
+                        Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
+                            .background(Color(0xFF1F1F1F)).border(1.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(16.dp))
+                            .clickable { action.onClick() }
+                            .padding(horizontal = 10.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(action.icon, contentDescription = null, tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            action.label,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = TextStyle(fontFamily = LexendFamily, fontWeight = FontWeight.Medium, fontSize = 11.sp, color = Color.White.copy(alpha = 0.9f)),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun JewelTaskCard(task: CuratedTask, index: Int, look: StyleLook, onClick: () -> Unit) {
+    val tone = JewelProfileTones[index % JewelProfileTones.size]
+    val blob = look.blobs[index % look.blobs.size]
+    Box(Modifier.fillMaxWidth().padding(top = 14.dp)) {
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(tone)
+                .clickable(onClick = onClick).padding(18.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    task.repoFullName,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = TextStyle(fontFamily = LexendFamily, fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.78f)),
+                    modifier = Modifier.weight(1f),
+                )
+                if (task.createdAt != null) {
+                    Text(
+                        curatedAgo(task.createdAt),
+                        style = TextStyle(fontFamily = LexendFamily, fontSize = 11.sp, color = Color.White.copy(alpha = 0.7f)),
+                    )
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                task.title,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                style = TextStyle(fontFamily = PlayfairFamily, fontWeight = FontWeight.SemiBold, fontSize = 19.sp, lineHeight = 24.sp, color = Color.White),
+                modifier = Modifier.padding(end = 36.dp),
+            )
+            Spacer(Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (!task.labelName.isNullOrBlank()) {
+                    val labelColor = com.pockethub.ui.components.parseColorHex(task.labelColor) ?: Color.White.copy(alpha = 0.6f)
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(labelColor))
+                    Spacer(Modifier.width(6.dp))
+                    Text(task.labelName, style = TextStyle(fontFamily = LexendFamily, fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.86f)))
+                    Spacer(Modifier.width(12.dp))
+                }
+                Text("#${task.number}", style = TextStyle(fontFamily = LexendFamily, fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.7f)))
+            }
+        }
+        CornerBlob(
+            style = blob,
+            size = 36.dp,
+            modifier = Modifier.align(Alignment.TopEnd).graphicsLayer { translationX = 10.dp.toPx(); translationY = (-12).dp.toPx() },
+        )
+    }
+}
+
+// ── shared helpers ───────────────────────────────────────────────────────────
+
+@Composable
+private fun Avatar(user: GhUser?, size: androidx.compose.ui.unit.Dp, shape: androidx.compose.foundation.shape.Shape, bg: Color, ink: Color) {
+    val url = user?.avatarUrl
+    Box(Modifier.size(size).clip(shape).background(bg), contentAlignment = Alignment.Center) {
+        if (!url.isNullOrBlank()) {
+            PhAsyncImage(
+                model = url,
+                contentDescription = user?.login,
+                modifier = Modifier.size(size).clip(shape),
+                contentScale = ContentScale.Crop,
+            )
+        } else {
+            Text(
+                (user?.login?.firstOrNull() ?: '·').uppercase(),
+                style = TextStyle(fontFamily = LexendFamily, fontWeight = FontWeight.Bold, fontSize = 22.sp, color = ink),
+            )
+        }
+    }
+}
