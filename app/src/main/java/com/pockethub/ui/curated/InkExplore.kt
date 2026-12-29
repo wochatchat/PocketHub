@@ -424,7 +424,7 @@ fun InkRepoCard(
     )
     val elevation by animateDpAsState(
         targetValue = if (pressed) 1.dp else 4.dp,
-        animationSpec = Motion.Release,
+        animationSpec = androidx.compose.animation.core.tween(180),
         label = "ink_card_lift",
     )
     val lift by androidx.compose.animation.animateColorAsState(

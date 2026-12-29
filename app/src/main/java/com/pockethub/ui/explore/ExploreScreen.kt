@@ -1,5 +1,6 @@
 package com.pockethub.ui.explore
 
+import com.pockethub.ui.theme.look
 import com.pockethub.R
 
 import androidx.compose.ui.res.stringResource
@@ -102,6 +103,8 @@ fun ExploreScreen(
      * the active section through [ExploreViewModel.refresh].
      */
     refreshTrigger: Int = 0,
+    /** Optional: opens the global search page from the curated masthead. */
+    onNavigateToSearch: () -> Unit = {},
     vm: ExploreViewModel = hiltViewModel(),
 ) {
     val section by vm.section.collectAsStateWithLifecycle()
@@ -118,6 +121,7 @@ fun ExploreScreen(
             onNavigateToUser = onNavigateToUser,
             onNavigateToFeedSources = onNavigateToFeedSources,
             onNavigateToTrendshiftRepo = onNavigateToTrendshiftRepo,
+            onNavigateToSearch = onNavigateToSearch,
             modifier = modifier,
         )
         return
