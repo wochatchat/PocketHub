@@ -111,18 +111,15 @@ fun ExploreScreen(
     // Night until its renderer lands).
     val curated = com.pockethub.ui.theme.LocalStyleSpec.current
     if (curated == com.pockethub.ui.theme.StyleSpec.InkStone) {
-        com.pockethub.ui.theme.StyleSpec.InkStone.look.let { look ->
-            com.pockethub.ui.curated.InkExploreScreen(
-                vm = vm,
-                look = look,
-                onNavigateToRepo = onNavigateToRepo,
-                onNavigateToUser = onNavigateToUser,
-                onNavigateToFeedSources = onNavigateToFeedSources,
-                onNavigateToTrendshiftRepo = onNavigateToTrendshiftRepo,
-                onNavigateToSearch = onNavigateToSearch,
-                modifier = modifier,
-            )
-        }
+        com.pockethub.ui.curated.InkExploreScreen(
+            vm = vm,
+            look = com.pockethub.ui.theme.StyleSpec.InkStone.look,
+            onNavigateToRepo = onNavigateToRepo,
+            onNavigateToUser = onNavigateToUser,
+            onNavigateToFeedSources = onNavigateToFeedSources,
+            onNavigateToTrendshiftRepo = onNavigateToTrendshiftRepo,
+            modifier = modifier,
+        )
         return
     }
     val error by vm.error.collectAsStateWithLifecycle()

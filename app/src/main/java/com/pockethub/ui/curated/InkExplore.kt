@@ -59,11 +59,10 @@ import com.pockethub.ui.components.languageColorHex
 import com.pockethub.ui.components.parseColorHex
 import com.pockethub.ui.explore.komiCategoryLabel
 import com.pockethub.ui.explore.komiPlatformLabel
-import com.pockethub.ui.theme.Eyebrow
-import com.pockethub.ui.theme.InkDisplay
 import com.pockethub.ui.theme.LexendFamily
 import com.pockethub.ui.theme.Motion
 import com.pockethub.ui.theme.StyleLook
+import com.pockethub.ui.theme.look
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
@@ -420,7 +419,7 @@ fun InkRepoCard(
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (pressed) 0.982f else 1f,
-        animationSpec = Motion.Press,
+        animationSpec = Motion.PressIn,
         label = "ink_card_press",
     )
     val elevation by animateDpAsState(

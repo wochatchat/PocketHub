@@ -81,7 +81,6 @@ fun HomeScreen(
 ) {
     if (com.pockethub.ui.theme.LocalStyleSpec.current == com.pockethub.ui.theme.StyleSpec.InkStone) {
         com.pockethub.ui.curated.InkHomeScreen(
-            onNavigateToSearch = onNavigateToSearch,
             onNavigateToSettings = onNavigateToSettings,
             onNavigateToFeedSources = onNavigateToFeedSources,
             onNavigateToTrendshiftRepo = onNavigateToTrendshiftRepo,
@@ -89,11 +88,14 @@ fun HomeScreen(
             onNavigateToIssue = onNavigateToIssue,
             onNavigateToPR = onNavigateToPR,
             onNavigateToUser = onNavigateToUser,
+            onNavigateToUserTab = onNavigateToUserTab,
             onNavigateToHistory = onNavigateToHistory,
             onNavigateToDownloads = onNavigateToDownloads,
-            onNavigateToOfflineRepos = onNavigateToOfflineRepos,
             requestedReposTab = requestedReposTab,
             onReposTabRequestConsumed = onReposTabRequestConsumed,
+            onNavigateToOfflineRepos = onNavigateToOfflineRepos,
+            onNavigateToNotifications = onNavigateToNotifications,
+            onNavigateToLogin = onNavigateToLogin,
         )
         return
     }
