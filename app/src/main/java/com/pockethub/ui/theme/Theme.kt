@@ -339,10 +339,9 @@ const val CURATED_STYLE_KEY = "curated_style"
 /** Resolve the curated style from its stored key. Unknown / missing → null. */
 fun resolveCuratedStyle(key: String?): StyleSpec? = StyleSpec.fromKey(key)
 
-/** Style specs for the active curated style, or null when legacy theming is on. */
+/** Style look for the active curated style, or null when legacy theming is on. */
 @Composable
-fun currentStyleSpecs(): StyleSpecs? =
-    LocalStyleSpec.current?.let { StyleSpecs.of(it) }
+fun currentStyleLook(): StyleLook? = LocalStyleSpec.current?.look()
 
 /**
  * Curated-theme wrapper. When [curated] is non-null the whole app is themed by
@@ -363,7 +362,7 @@ fun CuratedTheme(
         PocketHubTheme(mode = mode, styleOverride = styleOverride, forceDark = forceDark, content = content)
         return
     }
-    val specs = StyleSpecs.of(curated)
+    val look = curated.look()
     val view = androidx.compose.ui.platform.LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
@@ -377,25 +376,25 @@ fun CuratedTheme(
     CompositionLocalProvider(
         LocalDarkTheme provides curated.isDark,
         LocalSemanticColors provides semanticForDark(curated.isDark),
-        LocalStyleTokens provides curatedTokens(curated, specs),
+        LocalStyleTokens provides curatedTokens(curated, look),
         LocalAppStyle provides if (curated.isDark) AppStyle.LinearDark else AppStyle.PrimerLight,
         LocalStyleSpec provides curated,
     ) {
         MaterialTheme(
-            colorScheme = curatedColorScheme(curated, specs),
+            colorScheme = curatedColorScheme(curated, look),
             typography = curatedTypography(curated),
-            shapes = curatedShapes(specs),
+            shapes = curatedShapes(look),
             content = content,
         )
     }
 }
 
-private fun curatedTokens(spec: StyleSpec, s: StyleSpecs): StyleTokens = when (spec) {
+private fun curatedTokens(spec: StyleSpec, s: StyleLook): StyleTokens = when (spec) {
     StyleSpec.InkStone -> StyleTokens(0.8f, MonoFamily, LexendFamily, s.palette.inverted, s.palette.inverted)
     StyleSpec.JewelSerifNight -> StyleTokens(1.6f, MonoFamily, PlayfairFamily, s.palette.inverted, s.palette.inverted)
 }
 
-private fun curatedColorScheme(spec: StyleSpec, s: StyleSpecs): ColorScheme {
+private fun curatedColorScheme(spec: StyleSpec, s: StyleLook): ColorScheme {
     val p = s.palette
     val light = !spec.isDark
     val base = if (light) {
@@ -459,7 +458,7 @@ private fun curatedTypography(spec: StyleSpec): Typography {
     )
 }
 
-private fun curatedShapes(s: StyleSpecs) = Shapes(
+private fun curatedShapes(s: StyleLook) = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
     small = RoundedCornerShape(12.dp),
     medium = RoundedCornerShape(s.shape.tile),
