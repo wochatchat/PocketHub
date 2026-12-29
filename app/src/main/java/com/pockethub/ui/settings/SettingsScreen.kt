@@ -96,6 +96,18 @@ fun SettingsScreen(
     onSignOut: () -> Unit = {},
     vm: SettingsViewModel = hiltViewModel(),
 ) {
+    // Curated look: swap the whole settings chrome; the legacy screen below
+    // (same VM, same sheets) is untouched for classic themes and curated Off.
+    com.pockethub.ui.theme.currentStyleLook()?.let { curatedLook ->
+        CuratedSettingsScreen(
+            look = curatedLook,
+            onBack = onBack,
+            onNavigateToFeedSources = onNavigateToFeedSources,
+            onSignOut = onSignOut,
+            vm = vm,
+        )
+        return
+    }
     val themeMode by vm.themeMode.collectAsState()
     val appStyle by vm.appStyle.collectAsState()
     val curatedStyle by vm.curatedStyle.collectAsState()
@@ -529,10 +541,10 @@ fun SettingsScreen(
     }
 }
 /** A selectable built-in DoH provider shown in [DohSettingsSheet]. */
-private data class DohOption(val name: String, val url: String)
+internal data class DohOption(val name: String, val url: String)
 
 // CN-reachable providers first (unpoisoned, no account), then global ones.
-private val builtInDoh = listOf(
+internal val builtInDoh = listOf(
     DohOption("AliDNS", "https://dns.alidns.com/dns-query"),
     DohOption("DNSPod", "https://doh.pub/dns-query"),
     DohOption("360 DNS", "https://doh.360.cn"),
@@ -550,16 +562,21 @@ private val builtInDoh = listOf(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DohSettingsSheet(
+internal fun DohSettingsSheet(
     initial: String,
     onDismiss: () -> Unit,
     onSave: (String) -> Unit,
+    look: com.pockethub.ui.theme.StyleLook? = null,
 ) {
     var selected by rememberSaveable { mutableStateOf(initial) }
     var custom by rememberSaveable {
         mutableStateOf(if (builtInDoh.none { it.url == initial }) initial else "")
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState()) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(),
+        containerColor = look?.palette?.canvas ?: MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
         Column(
             Modifier
                 .fillMaxWidth()
@@ -624,15 +641,15 @@ private fun DohSettingsSheet(
  * stays on the user's own repository. Swap [SAMPLE_URL] to any single file
  * URL if you prefer another target (a release asset is the most realistic).
  */
-private const val SAMPLE_URL = "https://github.com/wochatchat/PocketHub/archive/refs/heads/main.zip"
+internal const val SAMPLE_URL = "https://github.com/wochatchat/PocketHub/archive/refs/heads/main.zip"
 
 /** Hard per-mirror download cap so the speed test never pulls big data on metered networks. */
-private const val SPEED_TEST_MAX_BYTES = 8L * 1024 * 1024
+internal const val SPEED_TEST_MAX_BYTES = 8L * 1024 * 1024
 
-private data class MirrorOption(val name: String, val prefix: String)
-private data class MirrorSpeed(val option: MirrorOption, val bytesPerSecond: Long, val code: Int)
+internal data class MirrorOption(val name: String, val prefix: String)
+internal data class MirrorSpeed(val option: MirrorOption, val bytesPerSecond: Long, val code: Int)
 
-private val builtInMirrors = listOf(
+internal val builtInMirrors = listOf(
     MirrorOption("gh-proxy.com", "https://gh-proxy.com/"),
     MirrorOption("v6.gh-proxy.org", "https://v6.gh-proxy.org/"),
     MirrorOption("gh.1s.fan", "https://gh.1s.fan/"),
@@ -641,16 +658,21 @@ private val builtInMirrors = listOf(
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
-private fun MirrorPrefixSheet(
+internal fun MirrorPrefixSheet(
     initial: String,
     onDismiss: () -> Unit,
     onSave: (String) -> Unit,
+    look: com.pockethub.ui.theme.StyleLook? = null,
 ) {
     var selected by rememberSaveable { mutableStateOf(initial) }
     var testing by remember { mutableStateOf(false) }
     var results by remember { mutableStateOf<List<MirrorSpeed>>(emptyList()) }
     val scope = rememberCoroutineScope()
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState()) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(),
+        containerColor = look?.palette?.canvas ?: MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
         Column(
             Modifier
                 .fillMaxWidth()
@@ -718,7 +740,7 @@ private fun MirrorPrefixSheet(
 }
 
 /** Download [SAMPLE_URL] through the mirror for at most 5 s / [SPEED_TEST_MAX_BYTES], report throughput. */
-private fun testMirror(option: MirrorOption): MirrorSpeed {
+internal fun testMirror(option: MirrorOption): MirrorSpeed {
     val started = System.nanoTime()
     var bytes = 0L
     var code = 0
@@ -742,7 +764,7 @@ private fun testMirror(option: MirrorOption): MirrorSpeed {
     return MirrorSpeed(option, (bytes / seconds).toLong(), code)
 }
 
-private fun formatSpeed(bytesPerSecond: Long): String = when {
+internal fun formatSpeed(bytesPerSecond: Long): String = when {
     bytesPerSecond >= 1_048_576 -> "%.1f MB/s".format(bytesPerSecond / 1_048_576.0)
     bytesPerSecond >= 1024 -> "%.0f KB/s".format(bytesPerSecond / 1024.0)
     else -> "$bytesPerSecond B/s"
@@ -975,18 +997,18 @@ internal const val DEVELOPER_EMAIL = "wochatchat@gmail.com"
  * Returns null when there is nothing to report (caller shows a reminder).
  */
 
-private fun appCacheSize(cacheDir: File): Long {
+internal fun appCacheSize(cacheDir: File): Long {
     if (!cacheDir.exists()) return 0
     return cacheDir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
 }
 
 /** Best-effort cache clear — must run on a background thread. */
-private suspend fun clearCache(dir: File): Long {
+internal suspend fun clearCache(dir: File): Long {
     if (dir.exists()) dir.walkTopDown().forEach { runCatching { it.delete() } }
     return 0L
 }
 
-private fun formatBytes(bytes: Long): String = when {
+internal fun formatBytes(bytes: Long): String = when {
     bytes >= 1_073_741_824L -> "%.1f GB".format(bytes / 1_073_741_824.0)
     bytes >= 1_048_576L     -> "%.1f MB".format(bytes / 1_048_576.0)
     bytes >= 1024L          -> "%.1f KB".format(bytes / 1024.0)
