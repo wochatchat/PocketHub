@@ -98,6 +98,22 @@ fun UserDetailScreen(
     onBack: () -> Unit,
     vm: UserDetailViewModel = hiltViewModel(),
 ) {
+    val curatedLook = com.pockethub.ui.theme.currentStyleLook()
+    if (curatedLook != null) {
+        com.pockethub.ui.curated.CuratedUserDetailScreen(
+            login = login,
+            initialFollowTab = initialFollowTab,
+            look = curatedLook,
+            onNavigateToRepo = onNavigateToRepo,
+            onNavigateToUser = onNavigateToUser,
+            onNavigateToIssue = onNavigateToIssue,
+            onNavigateToPR = onNavigateToPR,
+            onNavigateToCommit = onNavigateToCommit,
+            onBack = onBack,
+            vm = vm,
+        )
+        return
+    }
     val user by vm.user.collectAsStateWithLifecycle()
     val repos by vm.repos.collectAsStateWithLifecycle()
     // Belt-and-suspenders scroll restore (see ProfileScreen).
