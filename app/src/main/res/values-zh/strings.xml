@@ -771,6 +771,8 @@
     <string name="curated_offline_payload">代码库</string>
     <string name="curated_offline_empty_title">还没有离线内容</string>
     <string name="curated_offline_empty_hint">先下载一个仓库 zip 包</string>
+    <string name="curated_feed_lead">挑选你的</string>
+    <string name="curated_feed_payload">信息来源</string>
     <string name="curated_ago_now">刚刚</string>
     <string name="curated_ago_minutes">%1$d分钟前</string>
     <string name="curated_ago_hours">%1$d小时前</string>

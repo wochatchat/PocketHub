@@ -21,6 +21,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -79,7 +82,7 @@ fun CuratedOfflineReposScreen(
         // ── Masthead ──────────────────────────────────────────────────────────
         Column(Modifier.fillMaxWidth().padding(horizontal = look.metrics.margin).padding(top = 10.dp, bottom = 6.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                CuratedOfflineCircleButton(look, androidx.compose.material.icons.Icons.AutoMirrored.Outlined.ArrowBack) { Haptics.tick(view); onBack() }
+                CuratedOfflineCircleButton(look, Icons.AutoMirrored.Outlined.ArrowBack) { Haptics.tick(view); onBack() }
                 Spacer(Modifier.width(10.dp))
                 if (jewel) {
                     Eyebrow("pockethub · offline", pal.tertiary)
@@ -247,7 +250,7 @@ private fun CuratedOfflineEmpty(look: StyleLook) {
             Modifier.size(52.dp).background(if (jewel) pal.plate else pal.well, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(androidx.compose.material.icons.Icons.Outlined.FolderZip, null, tint = pal.secondary, modifier = Modifier.size(22.dp))
+            Icon(Icons.Outlined.FolderZip, null, tint = pal.secondary, modifier = Modifier.size(22.dp))
         }
         Text(
             text = stringResource(R.string.curated_offline_empty_title),
