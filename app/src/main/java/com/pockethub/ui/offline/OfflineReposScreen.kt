@@ -70,6 +70,17 @@ fun OfflineReposScreen(
     onOpenRepo: (url: String, fileName: String) -> Unit,
     vm: OfflineReposViewModel = hiltViewModel(),
 ) {
+    // Curated styles swap only the chrome; the ViewModel stays the legacy one.
+    val curatedLook = com.pockethub.ui.theme.currentStyleLook()
+    if (curatedLook != null) {
+        com.pockethub.ui.curated.CuratedOfflineReposScreen(
+            look = curatedLook,
+            vm = vm,
+            onOpenRepo = onOpenRepo,
+            onBack = onBack,
+        )
+        return
+    }
     val repos by vm.repos.collectAsState()
 
     Scaffold(

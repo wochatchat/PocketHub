@@ -767,6 +767,10 @@
     <string name="curated_history_clear_message">本机上所有浏览过的仓库都会被移除，且无法撤销。</string>
     <string name="curated_download_lead">你的</string>
     <string name="curated_download_counts">%1$d 个进行中 · %2$d 个已完成</string>
+    <string name="curated_offline_lead">离线</string>
+    <string name="curated_offline_payload">代码库</string>
+    <string name="curated_offline_empty_title">还没有离线内容</string>
+    <string name="curated_offline_empty_hint">先下载一个仓库 zip 包</string>
     <string name="curated_ago_now">刚刚</string>
     <string name="curated_ago_minutes">%1$d分钟前</string>
     <string name="curated_ago_hours">%1$d小时前</string>

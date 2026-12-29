@@ -768,6 +768,10 @@
     <string name="curated_history_clear_message">This removes every visited repository from this device. It cannot be undone.</string>
     <string name="curated_download_lead">"Your "</string>
     <string name="curated_download_counts">%1$d in progress · %2$d done</string>
+    <string name="curated_offline_lead">"Your offline "</string>
+    <string name="curated_offline_payload">repositories</string>
+    <string name="curated_offline_empty_title">Nothing downloaded yet</string>
+    <string name="curated_offline_empty_hint">Download a repo zip first</string>
     <string name="curated_ago_now">just now</string>
     <string name="curated_ago_minutes">%1$dm</string>
     <string name="curated_ago_hours">%1$dh</string>

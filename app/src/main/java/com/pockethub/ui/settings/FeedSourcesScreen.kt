@@ -68,6 +68,17 @@ fun FeedSourcesScreen(
     onBack: () -> Unit,
     vm: FeedSourcesViewModel = hiltViewModel(),
 ) {
+    // Curated styles swap only the chrome; the config state and save calls
+    // below stay the legacy implementation.
+    val curatedLook = com.pockethub.ui.theme.currentStyleLook()
+    if (curatedLook != null) {
+        com.pockethub.ui.curated.CuratedFeedSourcesScreen(
+            look = curatedLook,
+            onBack = onBack,
+            vm = vm,
+        )
+        return
+    }
     val trendingCfg by vm.trendingConfig.collectAsState()
     val featuredCfg by vm.featuredConfig.collectAsState()
 
@@ -324,7 +335,7 @@ private fun GithubSourceOptions(
 }
 
 @Composable
-private fun optionDisplayName(option: FeedSourceOption): String = when (option) {
+internal fun optionDisplayName(option: FeedSourceOption): String = when (option) {
     FeedSourceOption.GITHUB_SEARCH         -> stringResource(R.string.source_name_github_search)
     FeedSourceOption.GITHUB_TRENDING_API   -> stringResource(R.string.source_name_github_trending_api)
     FeedSourceOption.TRENDSHIFT            -> stringResource(R.string.source_name_trendshift)
@@ -338,7 +349,7 @@ private fun optionDisplayName(option: FeedSourceOption): String = when (option) 
 }
 
 @Composable
-private fun optionDescription(option: FeedSourceOption): String = when (option) {
+internal fun optionDescription(option: FeedSourceOption): String = when (option) {
     FeedSourceOption.GITHUB_SEARCH         -> stringResource(R.string.source_desc_github_search)
     FeedSourceOption.GITHUB_TRENDING_API   -> stringResource(R.string.source_desc_github_trending_api)
     FeedSourceOption.TRENDSHIFT            -> stringResource(R.string.source_desc_trendshift)
