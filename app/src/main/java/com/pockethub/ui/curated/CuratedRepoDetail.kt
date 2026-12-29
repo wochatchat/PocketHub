@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pockethub.R
 import com.pockethub.data.model.Repository
+import com.pockethub.ui.repo.RepoDetailViewModel
 import com.pockethub.ui.components.Haptics
 import com.pockethub.ui.theme.GlyphDisc
 import com.pockethub.ui.theme.LexendFamily
@@ -285,21 +286,21 @@ private fun InkMasthead(look: StyleLook, owner: String, repo: String, data: Repo
         Spacer(Modifier.height(14.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.Bottom) {
             Metric(
-                value = curatedCount(data?.stars ?: 0),
+                value = curatedCount((data?.stars ?: 0).toLong()),
                 unit = "stars",
                 color = DetailStarBlue,
                 valueSize = 20,
                 unitSize = 11,
             )
             Metric(
-                value = curatedCount(data?.forks ?: 0),
+                value = curatedCount((data?.forks ?: 0).toLong()),
                 unit = "forks",
                 color = DetailForkAmber,
                 valueSize = 20,
                 unitSize = 11,
             )
             Metric(
-                value = curatedCount(data?.openIssues ?: 0),
+                value = curatedCount((data?.openIssues ?: 0).toLong()),
                 unit = "issues",
                 color = pal.ink,
                 valueSize = 20,
@@ -349,13 +350,13 @@ private fun JewelMasthead(look: StyleLook, owner: String, repo: String, data: Re
                         Icon(Icons.Outlined.Star, null, tint = Color.Black, modifier = Modifier.size(10.dp))
                     }
                     Spacer(Modifier.width(6.dp))
-                    MonoLabel(curatedCount(data?.stars ?: 0), pal.ink)
+                    MonoLabel(curatedCount((data?.stars ?: 0).toLong()), pal.ink)
                     Spacer(Modifier.width(14.dp))
                     GlyphDisc(hue, size = 18.dp) {
                         Icon(Icons.Outlined.Share, null, tint = Color.Black, modifier = Modifier.size(10.dp))
                     }
                     Spacer(Modifier.width(6.dp))
-                    MonoLabel(curatedCount(data?.forks ?: 0), pal.ink)
+                    MonoLabel(curatedCount((data?.forks ?: 0).toLong()), pal.ink)
                 }
                 MonoLabel(data?.language ?: "", pal.secondary)
             }
