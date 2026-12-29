@@ -79,7 +79,10 @@ fun HomeScreen(
     onNavigateToNotifications: () -> Unit,
     onNavigateToLogin: () -> Unit = {},
 ) {
-    if (com.pockethub.ui.theme.LocalStyleSpec.current == com.pockethub.ui.theme.StyleSpec.InkStone) {
+    val curatedStyle = com.pockethub.ui.theme.LocalStyleSpec.current
+    if (curatedStyle == com.pockethub.ui.theme.StyleSpec.InkStone ||
+        curatedStyle == com.pockethub.ui.theme.StyleSpec.JewelSerifNight
+    ) {
         com.pockethub.ui.curated.InkHomeScreen(
             onNavigateToSettings = onNavigateToSettings,
             onNavigateToFeedSources = onNavigateToFeedSources,

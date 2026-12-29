@@ -113,6 +113,19 @@ fun ExploreScreen(
     // screen below stays the fallback for all other styles (and Jewel Serif
     // Night until its renderer lands).
     val curated = com.pockethub.ui.theme.LocalStyleSpec.current
+    if (curated == com.pockethub.ui.theme.StyleSpec.JewelSerifNight) {
+        com.pockethub.ui.curated.JewelExploreScreen(
+            vm = vm,
+            look = com.pockethub.ui.theme.StyleSpec.JewelSerifNight.look,
+            onNavigateToRepo = onNavigateToRepo,
+            onNavigateToUser = onNavigateToUser,
+            onNavigateToFeedSources = onNavigateToFeedSources,
+            onNavigateToTrendshiftRepo = onNavigateToTrendshiftRepo,
+            onNavigateToSearch = onNavigateToSearch,
+            modifier = modifier,
+        )
+        return
+    }
     if (curated == com.pockethub.ui.theme.StyleSpec.InkStone) {
         com.pockethub.ui.curated.InkExploreScreen(
             vm = vm,
