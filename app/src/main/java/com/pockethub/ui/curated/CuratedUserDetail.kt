@@ -177,7 +177,7 @@ fun CuratedUserDetailScreen(
                 onRetry = { vm.refresh() },
                 onFollowersClick = { followSheetTab = 0 },
                 onFollowingClick = { followSheetTab = 1 },
-                onToggleFollow = { guard(LoginReason.FOLLOW) { vm.toggleFollow() } },
+                onToggleFollow = onToggleFollow,
                 onNavigateToRepo = onNavigateToRepo,
                 onNavigateToIssue = onNavigateToIssue,
                 onNavigateToPR = onNavigateToPR,
@@ -260,9 +260,10 @@ private fun CuratedUserBody(
             }
         }
 
+        val onToggle: () -> Unit = { guard(LoginReason.FOLLOW) { onToggleFollow() } }
         when (look.spec) {
-            StyleSpec.InkStone -> InkUserHead(look, user, login, isOrganization, isSelf, isFollowing, followInProgress, onFollowersClick, onFollowingClick, onToggleFollow)
-            StyleSpec.JewelSerifNight -> JewelUserHead(look, user, login, isOrganization, isSelf, isFollowing, followInProgress, onFollowersClick, onFollowingClick, onToggleFollow)
+            StyleSpec.InkStone -> InkUserHead(look, user, login, isOrganization, isSelf, isFollowing, followInProgress, onFollowersClick, onFollowingClick, onToggleFollow = onToggle)
+            StyleSpec.JewelSerifNight -> JewelUserHead(look, user, login, isOrganization, isSelf, isFollowing, followInProgress, onFollowersClick, onFollowingClick, onToggleFollow = onToggle)
         }
 
         item(key = "user_section_tabs") {
