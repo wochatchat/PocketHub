@@ -55,9 +55,71 @@ private val BOTTOM_NAV_ITEMS = listOf(
     BottomNavItem(R.string.tab_profile, Icons.Outlined.Person, Icons.Outlined.Person),
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Redesign v2 entry. Ink & Stone gets the curated shell (floating capsule
+ * bottom bar, no top bar); every other style keeps the legacy screen below
+ * untouched.
+ */
 @Composable
 fun HomeScreen(
+    onNavigateToSearch: (String) -> Unit,
+    onNavigateToSettings: () -> Unit,
+    onNavigateToFeedSources: () -> Unit,
+    onNavigateToTrendshiftRepo: (Int) -> Unit,
+    onNavigateToRepo: (String, String) -> Unit,
+    onNavigateToIssue: (String, String, Int) -> Unit,
+    onNavigateToPR: (String, String, Int) -> Unit,
+    onNavigateToUser: (String) -> Unit = {},
+    onNavigateToUserTab: (String, Int) -> Unit = { _, _ -> },
+    onNavigateToHistory: () -> Unit,
+    onNavigateToDownloads: () -> Unit,
+    requestedReposTab: ReposTab? = null,
+    onReposTabRequestConsumed: () -> Unit = {},
+    onNavigateToOfflineRepos: () -> Unit,
+    onNavigateToNotifications: () -> Unit,
+    onNavigateToLogin: () -> Unit = {},
+) {
+    if (com.pockethub.ui.theme.LocalStyleSpec.current == com.pockethub.ui.theme.StyleSpec.InkStone) {
+        com.pockethub.ui.curated.InkHomeScreen(
+            onNavigateToSearch = onNavigateToSearch,
+            onNavigateToSettings = onNavigateToSettings,
+            onNavigateToFeedSources = onNavigateToFeedSources,
+            onNavigateToTrendshiftRepo = onNavigateToTrendshiftRepo,
+            onNavigateToRepo = onNavigateToRepo,
+            onNavigateToIssue = onNavigateToIssue,
+            onNavigateToPR = onNavigateToPR,
+            onNavigateToUser = onNavigateToUser,
+            onNavigateToHistory = onNavigateToHistory,
+            onNavigateToDownloads = onNavigateToDownloads,
+            onNavigateToOfflineRepos = onNavigateToOfflineRepos,
+            requestedReposTab = requestedReposTab,
+            onReposTabRequestConsumed = onReposTabRequestConsumed,
+        )
+        return
+    }
+    HomeScreenLegacy(
+        onNavigateToSearch = onNavigateToSearch,
+        onNavigateToSettings = onNavigateToSettings,
+        onNavigateToFeedSources = onNavigateToFeedSources,
+        onNavigateToTrendshiftRepo = onNavigateToTrendshiftRepo,
+        onNavigateToRepo = onNavigateToRepo,
+        onNavigateToIssue = onNavigateToIssue,
+        onNavigateToPR = onNavigateToPR,
+        onNavigateToUser = onNavigateToUser,
+        onNavigateToUserTab = onNavigateToUserTab,
+        onNavigateToHistory = onNavigateToHistory,
+        onNavigateToDownloads = onNavigateToDownloads,
+        requestedReposTab = requestedReposTab,
+        onReposTabRequestConsumed = onReposTabRequestConsumed,
+        onNavigateToOfflineRepos = onNavigateToOfflineRepos,
+        onNavigateToNotifications = onNavigateToNotifications,
+        onNavigateToLogin = onNavigateToLogin,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun HomeScreenLegacy(
     onNavigateToSearch: (String) -> Unit,
     onNavigateToSettings: () -> Unit,
     onNavigateToFeedSources: () -> Unit,

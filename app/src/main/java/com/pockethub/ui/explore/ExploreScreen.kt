@@ -106,6 +106,25 @@ fun ExploreScreen(
 ) {
     val section by vm.section.collectAsStateWithLifecycle()
     val isLoading by vm.isLoading.collectAsStateWithLifecycle()
+    // Redesign v2: Ink & Stone gets its own explore composition. The legacy
+    // screen below stays the fallback for all other styles (and Jewel Serif
+    // Night until its renderer lands).
+    val curated = com.pockethub.ui.theme.LocalStyleSpec.current
+    if (curated == com.pockethub.ui.theme.StyleSpec.InkStone) {
+        com.pockethub.ui.theme.StyleSpec.InkStone.look().let { look ->
+            com.pockethub.ui.curated.InkExploreScreen(
+                vm = vm,
+                look = look,
+                onNavigateToRepo = onNavigateToRepo,
+                onNavigateToUser = onNavigateToUser,
+                onNavigateToFeedSources = onNavigateToFeedSources,
+                onNavigateToTrendshiftRepo = onNavigateToTrendshiftRepo,
+                onNavigateToSearch = onNavigateToSearch,
+                modifier = modifier,
+            )
+        }
+        return
+    }
     val error by vm.error.collectAsStateWithLifecycle()
     val trending by vm.trending.collectAsStateWithLifecycle()
     val featured by vm.featured.collectAsStateWithLifecycle()
