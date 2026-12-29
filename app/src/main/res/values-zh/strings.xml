@@ -775,6 +775,7 @@
     <string name="curated_feed_payload">信息来源</string>
     <string name="curated_login_lead">登录</string>
     <string name="curated_login_eyebrow">你的 GitHub，你做主</string>
+    <string name="curated_issue_lead">议题</string>
     <string name="curated_login_or">或</string>
     <string name="curated_ago_now">刚刚</string>
     <string name="curated_ago_minutes">%1$d分钟前</string>

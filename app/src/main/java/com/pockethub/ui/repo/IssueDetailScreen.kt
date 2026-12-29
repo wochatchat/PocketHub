@@ -105,6 +105,26 @@ fun IssueDetailScreen(
     vm: IssueDetailViewModel = hiltViewModel(),
     downloadVm: com.pockethub.ui.download.DownloadViewModel = hiltViewModel(),
 ) {
+    val curatedLook = com.pockethub.ui.theme.currentStyleLook()
+    if (curatedLook != null) {
+        com.pockethub.ui.curated.CuratedIssueDetailScreen(
+            owner = owner,
+            repo = repo,
+            issueNumber = issueNumber,
+            look = curatedLook,
+            onNavigateToRepo = onNavigateToRepo,
+            onNavigateToUser = onNavigateToUser,
+            onNavigateToFile = onNavigateToFile,
+            onNavigateToRepoTab = onNavigateToRepoTab,
+            onNavigateToIssue = onNavigateToIssue,
+            onNavigateToPR = onNavigateToPR,
+            onNavigateToCommit = onNavigateToCommit,
+            onBack = onBack,
+            vm = vm,
+            downloadVm = downloadVm,
+        )
+        return
+    }
     val issue by vm.issue.collectAsStateWithLifecycle()
     val comments by vm.comments.collectAsStateWithLifecycle()
     val isLoading by vm.isLoading.collectAsStateWithLifecycle()
