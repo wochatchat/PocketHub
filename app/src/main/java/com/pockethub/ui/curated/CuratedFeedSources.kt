@@ -37,6 +37,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalView
@@ -58,6 +59,7 @@ import com.pockethub.ui.settings.FeedSourcesViewModel
 import com.pockethub.ui.settings.optionDescription
 import com.pockethub.ui.settings.optionDisplayName
 import com.pockethub.ui.theme.CornerBlob
+import com.pockethub.ui.theme.Hairline
 import com.pockethub.ui.theme.LexendFamily
 import com.pockethub.ui.theme.PlayfairFamily
 import com.pockethub.ui.theme.StyleLook
