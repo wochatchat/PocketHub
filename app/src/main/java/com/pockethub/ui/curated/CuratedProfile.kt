@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -619,7 +618,7 @@ private fun JewelTaskCard(task: CuratedTask, index: Int, look: StyleLook, onClic
 // ── shared helpers ───────────────────────────────────────────────────────────
 
 @Composable
-private fun Avatar(user: GhUser?, size: androidx.compose.ui.unit.Dp, shape: androidx.compose.foundation.shape.Shape, bg: Color, ink: Color) {
+private fun Avatar(user: GhUser?, size: androidx.compose.ui.unit.Dp, shape: androidx.compose.ui.graphics.Shape, bg: Color, ink: Color) {
     val url = user?.avatarUrl
     Box(Modifier.size(size).clip(shape).background(bg), contentAlignment = Alignment.Center) {
         if (!url.isNullOrBlank()) {
