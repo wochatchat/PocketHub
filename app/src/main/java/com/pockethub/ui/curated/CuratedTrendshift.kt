@@ -98,6 +98,9 @@ fun CuratedTrendshiftScreen(
     val detail = state.detail
     val pal = look.palette
     val openUrl: (String) -> Unit = { url -> runCatching { uriHandler.openUri(url) } }
+    val openRepo: () -> Unit = {
+        detail?.full_name?.split("/")?.takeIf { it.size == 2 }?.let { (o, r) -> onNavigateToRepo(o, r) }
+    }
 
     Box(Modifier.fillMaxSize().background(pal.canvas)) {
         when {
@@ -133,6 +136,7 @@ fun CuratedTrendshiftScreen(
                 detail = detail,
                 onBack = onBack,
                 onOpenUrl = openUrl,
+                onOpenRepo = openRepo,
                 onNavigateToRepo = onNavigateToRepo,
             )
         }
@@ -153,9 +157,6 @@ private fun CuratedTrendshiftBody(
     val margin = look.metrics.margin
     val view = LocalView.current
     val githubUrl = detail.github_url.takeIf { it.isNotBlank() }
-    val openRepo: () -> Unit = {
-        detail.full_name.split("/").takeIf { it.size == 2 }?.let { (o, r) -> onNavigateToRepo(o, r) }
-    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
