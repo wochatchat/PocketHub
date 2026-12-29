@@ -309,6 +309,8 @@ fun Hairline(modifier: Modifier = Modifier, color: Color) {
 fun animatedInk(target: Color, spec: StyleSpec): Color =
     animateColorAsState(
         targetValue = target,
-        animationSpec = if (spec is StyleSpec.InkStone) Motion.Release else Motion.Capsule,
+        animationSpec = androidx.compose.animation.core.tween(
+            durationMillis = if (spec is StyleSpec.InkStone) 180 else 220,
+        ),
         label = "ph_color",
     ).value

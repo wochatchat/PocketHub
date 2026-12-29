@@ -96,7 +96,7 @@ fun CuratedBottomCapsule(
             val slotWidth = maxWidth / count
             val indicatorOffset by animateDpAsState(
                 targetValue = slotWidth * selectedIndex,
-                animationSpec = Motion.Capsule,
+                animationSpec = Motion.CapsuleDp,
                 label = "capsule_indicator",
             )
             Box(

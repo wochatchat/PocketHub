@@ -50,6 +50,9 @@ object Motion {
     /** Pill morph (tab capsule) — morphing-search-filter-pill letters (0.30, 0.72). */
     val Capsule: SpringSpec<Float> = tuned(0.30f, 0.72f)
 
+    /** [Capsule] at Dp precision (the tab indicator slides on Dp values). */
+    val CapsuleDp: SpringSpec<androidx.compose.ui.unit.Dp> = tuned(0.30f, 0.72f)
+
     /** Integer-position sibling of [Selection] for offset animations. */
     val OffsetSnap: SpringSpec<IntOffset> = tuned(0.34f, 0.78f)
     /** Integer-position sibling of [Pop]. */
