@@ -40,6 +40,7 @@ import com.pockethub.ui.theme.StyleLook
  * tab strip — the pager, the tab composables, the pull-to-refresh wrapper and
  * all data pipes — is the same code, so behaviour does not fork.
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 internal fun CuratedRepoChrome(
     look: StyleLook,

@@ -64,6 +64,12 @@ import androidx.compose.ui.unit.sp
 import com.pockethub.R
 import com.pockethub.data.model.Repository
 import com.pockethub.ui.repo.RepoDetailViewModel
+import com.pockethub.ui.repo.deleteRelease
+import com.pockethub.ui.repo.dispatchWorkflow
+import com.pockethub.ui.repo.fork
+import com.pockethub.ui.repo.deleteRepository
+import com.pockethub.ui.repo.toggleVisibility
+import com.pockethub.ui.repo.WorkflowDispatchDialog
 import com.pockethub.ui.components.Haptics
 import com.pockethub.ui.theme.GlyphDisc
 import com.pockethub.ui.theme.LexendFamily

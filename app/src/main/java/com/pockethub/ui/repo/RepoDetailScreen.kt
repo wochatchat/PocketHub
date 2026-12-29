@@ -741,7 +741,7 @@ fun RepoDetailScreen(
 
 
 @Composable
-private fun rememberMarkdownLinkHandler(
+internal fun rememberMarkdownLinkHandler(
     owner: String,
     repo: String,
     onNavigateToRepo: (String, String) -> Unit,
