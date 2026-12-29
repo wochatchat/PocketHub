@@ -3,6 +3,8 @@ package com.pockethub.ui.theme
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -15,6 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
@@ -318,3 +321,148 @@ fun PocketHubTheme(
         )
     }
 }
+
+// ── Curated styles (redesign v2) ─────────────────────────────────────────────
+//
+// The six legacy AppStyle entries above stay as-is so existing colours, dialogs
+// and file-level Material colors keep working. The second redesign layers two
+// curated, fully-specified identities on top: whichever is active is exposed
+// through [LocalStyleSpec]; screens built for the redesign branch on it.
+// No curated style active (legacy users) → null → screens fall back to the
+// legacy look untouched.
+
+val LocalStyleSpec = compositionLocalOf<StyleSpec?> { null }
+
+/** DataStore key for the curated style; `null` = legacy theme mode applies. */
+const val CURATED_STYLE_KEY = "curated_style"
+
+/** Resolve the curated style from its stored key. Unknown / missing → null. */
+fun resolveCuratedStyle(key: String?): StyleSpec? = StyleSpec.fromKey(key)
+
+/** Style specs for the active curated style, or null when legacy theming is on. */
+@Composable
+fun currentStyleSpecs(): StyleSpecs? =
+    LocalStyleSpec.current?.let { StyleSpecs.of(it) }
+
+/**
+ * Curated-theme wrapper. When [curated] is non-null the whole app is themed by
+ * the curated [StyleSpec] (Ink & Stone / Jewel Serif Night): a hand-built
+ * ColorScheme, the style's type scale and shape scale, and [LocalStyleSpec]
+ * for redesign screens. When null this is an exact pass-through to the legacy
+ * [PocketHubTheme], so users on the six legacy styles see zero change.
+ */
+@Composable
+fun CuratedTheme(
+    curated: StyleSpec?,
+    mode: ThemeMode,
+    styleOverride: AppStyle?,
+    forceDark: Boolean,
+    content: @Composable () -> Unit,
+) {
+    if (curated == null) {
+        PocketHubTheme(mode = mode, styleOverride = styleOverride, forceDark = forceDark, content = content)
+        return
+    }
+    val specs = StyleSpecs.of(curated)
+    val view = androidx.compose.ui.platform.LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as? android.app.Activity)?.window
+            window?.let {
+                WindowCompat.getInsetsController(it, view).isAppearanceLightStatusBars = !curated.isDark
+                WindowCompat.getInsetsController(it, view).isAppearanceLightNavigationBars = !curated.isDark
+            }
+        }
+    }
+    CompositionLocalProvider(
+        LocalDarkTheme provides curated.isDark,
+        LocalSemanticColors provides semanticForDark(curated.isDark),
+        LocalStyleTokens provides curatedTokens(curated, specs),
+        LocalAppStyle provides if (curated.isDark) AppStyle.LinearDark else AppStyle.PrimerLight,
+        LocalStyleSpec provides curated,
+    ) {
+        MaterialTheme(
+            colorScheme = curatedColorScheme(curated, specs),
+            typography = curatedTypography(curated),
+            shapes = curatedShapes(specs),
+            content = content,
+        )
+    }
+}
+
+private fun curatedTokens(spec: StyleSpec, s: StyleSpecs): StyleTokens = when (spec) {
+    StyleSpec.InkStone -> StyleTokens(0.8f, MonoFamily, LexendFamily, s.palette.inverted, s.palette.inverted)
+    StyleSpec.JewelSerifNight -> StyleTokens(1.6f, MonoFamily, PlayfairFamily, s.palette.inverted, s.palette.inverted)
+}
+
+private fun curatedColorScheme(spec: StyleSpec, s: StyleSpecs): ColorScheme {
+    val p = s.palette
+    val light = !spec.isDark
+    val base = if (light) {
+        lightColorScheme(
+            primary = p.inverted, onPrimary = p.onInverted, primaryContainer = p.well, onPrimaryContainer = p.ink,
+            secondary = p.secondary, onSecondary = Color.White, secondaryContainer = p.well, onSecondaryContainer = p.ink,
+            tertiary = p.accent, onTertiary = Color.White, tertiaryContainer = p.well, onTertiaryContainer = p.ink,
+            background = p.canvas, onBackground = p.ink,
+            surface = p.plate, onSurface = p.ink, surfaceVariant = p.well, onSurfaceVariant = p.secondary,
+            outline = p.tertiary, outlineVariant = p.rule,
+            error = Color(0xFFC62828), onError = Color.White, errorContainer = Color(0xFFF9DEDC), onErrorContainer = Color(0xFF410E0B),
+            scrim = Color(0xFF000000),
+        )
+    } else {
+        darkColorScheme(
+            primary = p.inverted, onPrimary = p.onInverted, primaryContainer = p.well, onPrimaryContainer = p.ink,
+            secondary = p.secondary, onSecondary = Color.Black, secondaryContainer = p.well, onSecondaryContainer = p.ink,
+            tertiary = p.accent, onTertiary = Color.Black, tertiaryContainer = p.well, onTertiaryContainer = p.ink,
+            background = p.canvas, onBackground = p.ink,
+            surface = p.plate, onSurface = p.ink, surfaceVariant = p.well, onSurfaceVariant = p.secondary,
+            outline = p.tertiary, outlineVariant = p.rule,
+            error = Color(0xFFFF8A80), onError = Color.Black, errorContainer = Color(0xFF5C1A15), onErrorContainer = Color(0xFFFFDAD6),
+            scrim = Color(0xFF000000),
+        )
+    }
+    return deriveSurfaceContainers(base, spec.isDark)
+}
+
+private fun curatedTypography(spec: StyleSpec): Typography {
+    // Legacy weights: Ink & Stone sets display type at 600–700 grotesk with tight
+    // tracking; body sits at 400. Jewel uses the serif for titles only — body
+    // stays grotesk for counts and controls.
+    val sans = LexendFamily
+    val serif = PlayfairFamily
+    val mono = MonoFamily
+    fun t(
+        family: FontFamily, size: Int, weight: FontWeight, line: Int,
+        tracking: Float = 0f, italic: FontStyle = FontStyle.Normal,
+    ) = TextStyle(
+        fontFamily = family, fontSize = size.sp, fontWeight = weight,
+        lineHeight = line.sp, letterSpacing = tracking.sp, fontStyle = italic,
+    )
+    val titleFamily = if (spec is StyleSpec.JewelSerifNight) serif else sans
+    val bodyFamily = sans
+    return Typography(
+        displayLarge = t(titleFamily, 34, FontWeight.Bold, 40, -0.6f),
+        displayMedium = t(titleFamily, 28, FontWeight.SemiBold, 34, -0.4f),
+        displaySmall = t(titleFamily, 24, FontWeight.SemiBold, 30, -0.3f),
+        headlineLarge = t(titleFamily, 24, FontWeight.SemiBold, 30, -0.3f),
+        headlineMedium = t(titleFamily, 21, FontWeight.SemiBold, 27, -0.2f),
+        headlineSmall = t(titleFamily, 19, FontWeight.SemiBold, 25, -0.1f),
+        titleLarge = t(if (spec is StyleSpec.JewelSerifNight) serif else sans, 19, FontWeight.SemiBold, 24, -0.1f),
+        titleMedium = t(bodyFamily, 16, FontWeight.SemiBold, 22, -0.1f),
+        titleSmall = t(bodyFamily, 14, FontWeight.SemiBold, 20, 0f),
+        bodyLarge = t(bodyFamily, 16, FontWeight.Normal, 24, 0f),
+        bodyMedium = t(bodyFamily, 14, FontWeight.Normal, 21, 0f),
+        bodySmall = t(bodyFamily, 12, FontWeight.Normal, 17, 0.1f),
+        labelLarge = t(bodyFamily, 14, FontWeight.SemiBold, 18, 0.1f),
+        labelMedium = t(bodyFamily, 12, FontWeight.SemiBold, 16, 0.5f),
+        labelSmall = t(bodyFamily, 11, FontWeight.Medium, 14, 1.2f),
+    )
+}
+
+private fun curatedShapes(s: StyleSpecs) = Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(s.shape.tile),
+    large = RoundedCornerShape(s.shape.plate),
+    extraLarge = RoundedCornerShape(s.shape.hero),
+)

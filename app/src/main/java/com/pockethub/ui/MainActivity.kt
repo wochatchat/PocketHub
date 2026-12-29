@@ -66,6 +66,7 @@ class MainActivity : AppCompatActivity() {
                 val settingsVm: SettingsViewModel = hiltViewModel()
                 val themeMode by settingsVm.themeMode.collectAsState()
                 val appStyle by settingsVm.appStyle.collectAsState()
+                val curatedStyle by settingsVm.curatedStyle.collectAsState()
                 val followSystemTheme by settingsVm.followSystemTheme.collectAsState()
                 // Recomposes on uiMode configuration change (covers both the
                 // default activity recreation and brands that handle uiMode
@@ -103,6 +104,7 @@ class MainActivity : AppCompatActivity() {
                 PocketHubApp(
                     themeMode = themeMode,
                     appStyle = appStyle,
+                    curatedStyle = curatedStyle,
                     forceDark = followSystemTheme && systemDark,
                     deepLinkUri = deepLinkUri.value,
                     onDeepLinkConsumed = { deepLinkUri.value = null },

@@ -172,6 +172,7 @@ object Routes {
 fun PocketHubApp(
     themeMode: ThemeMode,
     appStyle: AppStyle? = null,
+    curatedStyle: com.pockethub.ui.theme.StyleSpec? = null,
     forceDark: Boolean = false,
     deepLinkUri: Uri? = null,
     onDeepLinkConsumed: () -> Unit = {},
@@ -196,7 +197,12 @@ fun PocketHubApp(
         updateVm.maybeAutoCheck()
     }
 
-    PocketHubTheme(mode = themeMode, styleOverride = appStyle, forceDark = forceDark) {
+    com.pockethub.ui.theme.CuratedTheme(
+        curated = curatedStyle,
+        mode = themeMode,
+        styleOverride = appStyle,
+        forceDark = forceDark,
+    ) {
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.background,

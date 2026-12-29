@@ -41,6 +41,10 @@ class SettingsViewModel @Inject constructor(
     val appStyle: StateFlow<AppStyle?> = settings.appStyle
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    /** Curated style (redesign v2); null = legacy theme mode applies. */
+    val curatedStyle: StateFlow<com.pockethub.ui.theme.StyleSpec?> = settings.curatedStyle
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
     val followSystemTheme: StateFlow<Boolean> = settings.followSystemTheme
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
@@ -122,6 +126,11 @@ class SettingsViewModel @Inject constructor(
 
     fun setAppStyle(style: AppStyle?) {
         viewModelScope.launch { settings.setAppStyle(style) }
+    }
+
+    /** Curated style selector; null returns to the legacy theme mode. */
+    fun setCuratedStyle(style: com.pockethub.ui.theme.StyleSpec?) {
+        viewModelScope.launch { settings.setCuratedStyle(style) }
     }
 
     fun setAppLocale(locale: AppLocale) {

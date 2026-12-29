@@ -35,6 +35,7 @@ class SettingsRepository @Inject constructor(
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val APP_STYLE = stringPreferencesKey("app_style")
+        val CURATED_STYLE = stringPreferencesKey("curated_style")
         val APP_LOCALE = stringPreferencesKey("app_locale")
         val CUSTOM_CLIENT_ID = stringPreferencesKey("custom_client_id")
         val CUSTOM_CLIENT_SECRET = stringPreferencesKey("custom_client_secret")
@@ -83,6 +84,18 @@ class SettingsRepository @Inject constructor(
     suspend fun setAppStyle(style: AppStyle?) {
         context.dataStore.edit { prefs ->
             if (style == null) prefs.remove(Keys.APP_STYLE) else prefs[Keys.APP_STYLE] = style.key
+        }
+    }
+
+    // ── Curated style (redesign v2: Ink & Stone / Jewel Serif Night) ──
+    /** null = legacy AppStyle / ThemeMode applies untouched. */
+    val curatedStyle: Flow<com.pockethub.ui.theme.StyleSpec?> = context.dataStore.data.map { prefs ->
+        com.pockethub.ui.theme.StyleSpec.fromKey(prefs[Keys.CURATED_STYLE])
+    }
+
+    suspend fun setCuratedStyle(style: com.pockethub.ui.theme.StyleSpec?) {
+        context.dataStore.edit { prefs ->
+            if (style == null) prefs.remove(Keys.CURATED_STYLE) else prefs[Keys.CURATED_STYLE] = style.key
         }
     }
 
