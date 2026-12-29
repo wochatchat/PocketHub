@@ -96,7 +96,7 @@ fun CuratedPrTopBar(
 }
 
 @Composable
-private fun CuratedPrCircleButton(
+internal fun CuratedPrCircleButton(
     look: StyleLook,
     icon: ImageVector,
     label: String,
@@ -118,7 +118,7 @@ private fun CuratedPrCircleButton(
 }
 
 @Composable
-private fun CuratedPrStatePill(look: StyleLook, state: String?, merged: Boolean) {
+internal fun CuratedPrStatePill(look: StyleLook, state: String?, merged: Boolean) {
     val pal = look.palette
     val label = when {
         merged -> "merged"
