@@ -993,6 +993,7 @@ private fun LazyListScope.curatedIssueItems(
     isGuest: Boolean,
 ) {
     val pal = look.palette
+    val margin = look.metrics.margin
 
     item(key = "ci_header") {
         val view = LocalView.current
