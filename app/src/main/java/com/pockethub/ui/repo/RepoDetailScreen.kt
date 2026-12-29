@@ -66,7 +66,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pockethub.ui.markdown.RepoTabTarget
-import com.pockethub.ui.curated.CuratedRepoChrome
+import com.pockethub.ui.repo.CuratedRepoChrome
 import com.pockethub.ui.curated.CuratedRepoDialogs
 import androidx.hilt.navigation.compose.hiltViewModel
 import java.util.Locale
