@@ -66,6 +66,17 @@ fun HistoryScreen(
     onBack: () -> Unit,
     vm: HistoryViewModel = hiltViewModel(),
 ) {
+    // Curated styles swap only the chrome; the ViewModel stays the legacy one.
+    val curatedLook = com.pockethub.ui.theme.currentStyleLook()
+    if (curatedLook != null) {
+        com.pockethub.ui.curated.CuratedHistoryScreen(
+            look = curatedLook,
+            vm = vm,
+            onNavigateToRepo = onNavigateToRepo,
+            onBack = onBack,
+        )
+        return
+    }
     val history by vm.history.collectAsState()
 
     Scaffold(

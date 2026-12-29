@@ -79,6 +79,7 @@ import com.pockethub.ui.theme.StyleSpec
  * strip, jewel-tinted reason chips, and jewel tiles (hue per row) with a
  * corner blob marking the notification kind.
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun CuratedNotificationsScreen(
     look: StyleLook,
@@ -178,7 +179,6 @@ fun CuratedNotificationsScreen(
                     Spacer(Modifier.weight(1f))
                     if (tab == NotifTab.UNREAD && notifications.isNotEmpty()) {
                         CuratedNotifTextAction(
-                            look = look,
                             label = stringResource(R.string.action_mark_all_read),
                             tint = if (jewel) pal.jewels[0] else InkBlue,
                             onClick = { Haptics.tick(view); vm.markAllRead() },

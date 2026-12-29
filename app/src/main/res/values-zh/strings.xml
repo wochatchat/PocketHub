@@ -760,6 +760,11 @@
     <string name="notifications_unread_eyebrow">未读</string>
     <string name="notifications_caught_up">已全部读完</string>
     <string name="curated_notif_inbox_lead">你的</string>
+    <string name="curated_history_lead">你浏览过的</string>
+    <string name="curated_history_payload">代码库</string>
+    <string name="curated_history_count">已浏览</string>
+    <string name="curated_history_clear_title">清空浏览记录？</string>
+    <string name="curated_history_clear_message">本机上所有浏览过的仓库都会被移除，且无法撤销。</string>
     <string name="curated_ago_now">刚刚</string>
     <string name="curated_ago_minutes">%1$d分钟前</string>
     <string name="curated_ago_hours">%1$d小时前</string>
