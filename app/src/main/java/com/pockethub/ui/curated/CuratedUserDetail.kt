@@ -241,7 +241,6 @@ private fun CuratedUserBody(
     val view = LocalView.current
     val margin = look.metrics.margin
     val isRefreshing = isLoading && user != null
-    val guard = rememberGuestGuard()
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
@@ -260,10 +259,9 @@ private fun CuratedUserBody(
             }
         }
 
-        val onToggle: () -> Unit = { guard(LoginReason.FOLLOW) { onToggleFollow() } }
         when (look.spec) {
-            StyleSpec.InkStone -> InkUserHead(look, user, login, isOrganization, isSelf, isFollowing, followInProgress, onFollowersClick, onFollowingClick, onToggleFollow = onToggle)
-            StyleSpec.JewelSerifNight -> JewelUserHead(look, user, login, isOrganization, isSelf, isFollowing, followInProgress, onFollowersClick, onFollowingClick, onToggleFollow = onToggle)
+            StyleSpec.InkStone -> InkUserHead(look, user, login, isOrganization, isSelf, isFollowing, followInProgress, onFollowersClick, onFollowingClick, onToggleFollow = onToggleFollow)
+            StyleSpec.JewelSerifNight -> JewelUserHead(look, user, login, isOrganization, isSelf, isFollowing, followInProgress, onFollowersClick, onFollowingClick, onToggleFollow = onToggleFollow)
         }
 
         item(key = "user_section_tabs") {
@@ -359,6 +357,7 @@ private fun InkUserHead(
     onToggleFollow: () -> Unit,
 ) {
     val pal = look.palette
+    val guard = rememberGuestGuard()
     Column(Modifier.fillMaxWidth().padding(horizontal = look.metrics.margin)) {
         Spacer(Modifier.height(16.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -468,6 +467,7 @@ private fun JewelUserHead(
 ) {
     val pal = look.palette
     val margin = look.metrics.margin
+    val guard = rememberGuestGuard()
     Column(Modifier.fillMaxWidth().padding(horizontal = margin)) {
         Spacer(Modifier.height(14.dp))
         // Editorial headline: "@login" in the accent hue, mirroring the explore masthead.
