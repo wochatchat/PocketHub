@@ -26,9 +26,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Apartment
+import androidx.compose.material.icons.outlined.CallSplit
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -144,7 +146,13 @@ fun CuratedUserDetailScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                Text(stringResource(R.string.loading_failed), style = com.pockethub.ui.theme.displayStyle(look, 22), color = pal.ink)
+                Text(
+                    stringResource(R.string.loading_failed),
+                    style = TextStyle(
+                        fontFamily = if (look.spec == StyleSpec.JewelSerifNight) PlayfairFamily else LexendFamily,
+                        fontWeight = FontWeight.SemiBold, fontSize = 22.sp, color = pal.ink,
+                    ),
+                )
                 Spacer(Modifier.height(8.dp))
                 Text(error ?: "", style = TextStyle(fontFamily = LexendFamily, fontSize = 13.sp, color = pal.secondary), textAlign = TextAlign.Center)
                 Spacer(Modifier.height(14.dp))
@@ -169,7 +177,7 @@ fun CuratedUserDetailScreen(
                 onRetry = { vm.refresh() },
                 onFollowersClick = { followSheetTab = 0 },
                 onFollowingClick = { followSheetTab = 1 },
-                onToggleFollow = onToggleFollow,
+                onToggleFollow = { guard(LoginReason.FOLLOW) { vm.toggleFollow() } },
                 onNavigateToRepo = onNavigateToRepo,
                 onNavigateToIssue = onNavigateToIssue,
                 onNavigateToPR = onNavigateToPR,
@@ -407,7 +415,7 @@ private fun InkUserHead(
                 .padding(vertical = 14.dp),
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                InkStatCell(curatedCount((user?.followers ?: 0).toLong()), stringResource(R.string.curated_profile_stat_followers), pal, Modifier.weight(1f)) { Haptics.tickNoop(); onFollowersClick() }
+                InkStatCell(curatedCount((user?.followers ?: 0).toLong()), stringResource(R.string.curated_profile_stat_followers), pal, Modifier.weight(1f)) { onFollowersClick() }
                 if (!isOrganization) {
                     InkStatCell(curatedCount((user?.following ?: 0).toLong()), stringResource(R.string.curated_profile_stat_following), pal, Modifier.weight(1f)) { onFollowingClick() }
                 }
