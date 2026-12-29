@@ -271,25 +271,43 @@ fun PullRequestDetailScreen(
         }
     }
 
+    val curatedLook = com.pockethub.ui.theme.currentStyleLook()
     Scaffold(
+        containerColor = curatedLook?.palette?.canvas ?: MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = { Text("PR #$prNumber", style = MaterialTheme.typography.titleMedium) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.action_back))
-                    }
-                },
-                actions = {
-                    IconButton(onClick = {
+            if (curatedLook != null) {
+                com.pockethub.ui.curated.CuratedPrTopBar(
+                    look = curatedLook,
+                    title = pr?.title ?: "PR #$prNumber",
+                    number = prNumber,
+                    state = pr?.state,
+                    merged = pr?.merged == true,
+                    onBack = onBack,
+                    onOpenBrowser = {
                         pr?.htmlUrl?.let { url ->
                             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                         }
-                    }) {
-                        Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = stringResource(R.string.cd_open_in_browser))
-                    }
-                },
-            )
+                    },
+                )
+            } else {
+                TopAppBar(
+                    title = { Text("PR #$prNumber", style = MaterialTheme.typography.titleMedium) },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.action_back))
+                        }
+                    },
+                    actions = {
+                        IconButton(onClick = {
+                            pr?.htmlUrl?.let { url ->
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                            }
+                        }) {
+                            Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = stringResource(R.string.cd_open_in_browser))
+                        }
+                    },
+                )
+            }
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
