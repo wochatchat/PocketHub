@@ -177,7 +177,7 @@ fun CuratedUserDetailScreen(
                 onRetry = { vm.refresh() },
                 onFollowersClick = { followSheetTab = 0 },
                 onFollowingClick = { followSheetTab = 1 },
-                onToggleFollow = onToggleFollow,
+                onToggleFollow = { vm.toggleFollow() },
                 onNavigateToRepo = onNavigateToRepo,
                 onNavigateToIssue = onNavigateToIssue,
                 onNavigateToPR = onNavigateToPR,
