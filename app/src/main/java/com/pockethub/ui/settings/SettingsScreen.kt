@@ -116,6 +116,7 @@ fun SettingsScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SettingsScreenLegacy(
     onBack: () -> Unit,
