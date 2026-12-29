@@ -89,6 +89,12 @@ import com.pockethub.ui.components.SectionHeader
 import com.pockethub.ui.theme.look
 
 @OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Settings entry point. Branches to the curated chrome (~Ink & Stone /
+ * Jewel Serif Night) or the legacy screen; both share the same ViewModel.
+ * Kept thin on purpose: the legacy body lives in [SettingsScreenLegacy] so
+ * neither composable becomes big enough to blow up the JVM IR backend.
+ */
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
@@ -96,9 +102,8 @@ fun SettingsScreen(
     onSignOut: () -> Unit = {},
     vm: SettingsViewModel = hiltViewModel(),
 ) {
-    // Curated look: swap the whole settings chrome; the legacy screen below
-    // (same VM, same sheets) is untouched for classic themes and curated Off.
-    com.pockethub.ui.theme.currentStyleLook()?.let { curatedLook ->
+    val curatedLook = com.pockethub.ui.theme.currentStyleLook()
+    if (curatedLook != null) {
         CuratedSettingsScreen(
             look = curatedLook,
             onBack = onBack,
@@ -106,8 +111,18 @@ fun SettingsScreen(
             onSignOut = onSignOut,
             vm = vm,
         )
-        return
+    } else {
+        SettingsScreenLegacy(onBack, onNavigateToFeedSources, onSignOut, vm)
     }
+}
+
+@Composable
+private fun SettingsScreenLegacy(
+    onBack: () -> Unit,
+    onNavigateToFeedSources: () -> Unit,
+    onSignOut: () -> Unit,
+    vm: SettingsViewModel,
+) {
     val themeMode by vm.themeMode.collectAsState()
     val appStyle by vm.appStyle.collectAsState()
     val curatedStyle by vm.curatedStyle.collectAsState()
