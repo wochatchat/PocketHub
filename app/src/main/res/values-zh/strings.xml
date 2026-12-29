@@ -773,6 +773,9 @@
     <string name="curated_offline_empty_hint">先下载一个仓库 zip 包</string>
     <string name="curated_feed_lead">挑选你的</string>
     <string name="curated_feed_payload">信息来源</string>
+    <string name="curated_login_lead">登录</string>
+    <string name="curated_login_eyebrow">你的 GitHub，你做主</string>
+    <string name="curated_login_or">或</string>
     <string name="curated_ago_now">刚刚</string>
     <string name="curated_ago_minutes">%1$d分钟前</string>
     <string name="curated_ago_hours">%1$d小时前</string>

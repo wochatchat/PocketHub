@@ -96,6 +96,18 @@ fun LoginScreen(
     onBack: (() -> Unit)? = null,
     onContinueAsGuest: (() -> Unit)? = null,
 ) {
+    // Curated styles swap only the chrome; the activity-scoped ViewModel and
+    // OAuth handling below stay the legacy implementation.
+    val curatedLook = com.pockethub.ui.theme.currentStyleLook()
+    if (curatedLook != null) {
+        com.pockethub.ui.curated.CuratedLoginScreen(
+            look = curatedLook,
+            onLoginSuccess = onLoginSuccess,
+            onBack = onBack,
+            onContinueAsGuest = onContinueAsGuest,
+        )
+        return
+    }
     // Activity-scoped VM: MainActivity exchanges the OAuth code on the SAME
     // instance, so the UI actually observes isLoading/success/error. The
     // default (navigation-scoped) instance splits the brain — the exchange

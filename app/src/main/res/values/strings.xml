@@ -774,6 +774,9 @@
     <string name="curated_offline_empty_hint">Download a repo zip first</string>
     <string name="curated_feed_lead">"Pick your "</string>
     <string name="curated_feed_payload">headlines</string>
+    <string name="curated_login_lead">"Sign in to "</string>
+    <string name="curated_login_eyebrow">your GitHub, your way</string>
+    <string name="curated_login_or">OR</string>
     <string name="curated_ago_now">just now</string>
     <string name="curated_ago_minutes">%1$dm</string>
     <string name="curated_ago_hours">%1$dh</string>
