@@ -28,6 +28,9 @@ import com.pockethub.data.model.Repository
 import com.pockethub.data.remote.GitHubApi
 import com.pockethub.ui.components.RefreshContainer
 import com.pockethub.ui.curated.CuratedRepoHeader
+import com.pockethub.ui.repo.loadMoreIssues
+import com.pockethub.ui.repo.loadMorePulls
+import com.pockethub.ui.repo.setWorkflowFilter
 import com.pockethub.ui.download.DownloadViewModel
 import com.pockethub.ui.markdown.LocalPagerPageActive
 import com.pockethub.ui.theme.StyleLook
