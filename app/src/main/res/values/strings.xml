@@ -758,6 +758,9 @@
     <string name="ts_likes">%1$d likes</string>
     <string name="ts_bookmarks">%1$d bookmarks</string>
     <string name="ts_momentum_subtitle">How fast it is gaining traction</string>
+    <string name="notifications_unread_eyebrow">unread</string>
+    <string name="notifications_caught_up">all caught up</string>
+    <string name="curated_notif_inbox_lead">Your </string>
     <string name="curated_ago_now">just now</string>
     <string name="curated_ago_minutes">%1$dm</string>
     <string name="curated_ago_hours">%1$dh</string>

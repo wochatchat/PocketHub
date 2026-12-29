@@ -757,6 +757,9 @@
     <string name="ts_likes">%1$d 个赞</string>
     <string name="ts_bookmarks">%1$d 个收藏</string>
     <string name="ts_momentum_subtitle">增长速度一览</string>
+    <string name="notifications_unread_eyebrow">未读</string>
+    <string name="notifications_caught_up">已全部读完</string>
+    <string name="curated_notif_inbox_lead">你的</string>
     <string name="curated_ago_now">刚刚</string>
     <string name="curated_ago_minutes">%1$d分钟前</string>
     <string name="curated_ago_hours">%1$d小时前</string>

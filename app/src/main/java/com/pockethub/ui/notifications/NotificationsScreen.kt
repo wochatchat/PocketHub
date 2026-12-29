@@ -71,6 +71,20 @@ fun NotificationsScreen(
     onBack: () -> Unit = {},
     vm: NotificationsViewModel = hiltViewModel(),
 ) {
+    // Curated styles swap only the chrome; the ViewModel, tabs, reason filter
+    // and per-repo grouping below stay the legacy implementation.
+    val curatedLook = com.pockethub.ui.theme.currentStyleLook()
+    if (curatedLook != null) {
+        com.pockethub.ui.curated.CuratedNotificationsScreen(
+            look = curatedLook,
+            vm = vm,
+            onNavigateToRepo = onNavigateToRepo,
+            onNavigateToIssue = onNavigateToIssue,
+            onNavigateToPR = onNavigateToPR,
+            onBack = onBack,
+        )
+        return
+    }
     val notifications by vm.notifications.collectAsStateWithLifecycle()
     val isLoading by vm.isLoading.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
