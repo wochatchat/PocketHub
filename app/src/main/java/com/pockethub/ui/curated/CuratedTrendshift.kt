@@ -145,16 +145,17 @@ private fun CuratedTrendshiftBody(
     detail: TrendshiftRepoDetail,
     onBack: () -> Unit,
     onOpenUrl: (String) -> Unit,
+    onOpenRepo: () -> Unit,
     onNavigateToRepo: (String, String) -> Unit,
 ) {
     val pal = look.palette
     val jewel = look.spec == StyleSpec.JewelSerifNight
     val margin = look.metrics.margin
     val view = LocalView.current
+    val githubUrl = detail.github_url.takeIf { it.isNotBlank() }
     val openRepo: () -> Unit = {
         detail.full_name.split("/").takeIf { it.size == 2 }?.let { (o, r) -> onNavigateToRepo(o, r) }
     }
-    val githubUrl = detail.github_url.takeIf { it.isNotBlank() }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
