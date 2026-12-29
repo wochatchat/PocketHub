@@ -33,6 +33,8 @@ import com.pockethub.R
 import com.pockethub.data.remote.feed.TrendshiftDates
 import com.pockethub.data.remote.feed.TrendshiftRepoDetail
 import com.pockethub.ui.components.ErrorState
+import com.pockethub.ui.curated.CuratedTrendshiftScreen
+import com.pockethub.ui.theme.currentStyleLook
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -41,6 +43,16 @@ fun TrendshiftRepoScreen(
     onNavigateToRepo: (String, String) -> Unit,
     vm: TrendshiftRepoViewModel = hiltViewModel(),
 ) {
+    val curatedLook = currentStyleLook()
+    if (curatedLook != null) {
+        CuratedTrendshiftScreen(
+            look = curatedLook,
+            onBack = onBack,
+            onNavigateToRepo = onNavigateToRepo,
+            vm = vm,
+        )
+        return
+    }
     val state by vm.state.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
     val detail = state.detail
