@@ -149,6 +149,11 @@ fun CuratedIssueDetailScreen(
     // a StateFlow value inside a LazyListScope lambda is not composable.
     val showLoading = isLoading && issue == null
     val showError = issue == null && error != null
+    val currentLogin by vm.currentLogin.collectAsStateWithLifecycle()
+    val viewerReactions by vm.viewerReactions.collectAsStateWithLifecycle()
+    val busyComments by vm.busyComments.collectAsStateWithLifecycle()
+    val commentAttachments by vm.commentAttachments.collectAsStateWithLifecycle()
+    val isGuest = LocalGuestMode.current
     val onLinkClick: (String, com.pockethub.ui.markdown.LinkKind) -> Unit =
         rememberGitHubLinkHandler(
             GitHubLinkNav(
@@ -218,6 +223,13 @@ fun CuratedIssueDetailScreen(
                 onLinkClick = onLinkClick, onToggleEdit = { showEditDialog = true },
                 onEditComment = { id, b -> editingCommentId = id; editingBody = b },
                 onDeleteComment = { id -> pendingDeleteId = id }, onNotice = { notice = it },
+                isSaving = isSaving,
+                isLocking = isLocking,
+                currentLogin = currentLogin,
+                viewerReactions = viewerReactions,
+                busyComments = busyComments,
+                commentAttachments = commentAttachments,
+                isGuest = isGuest,
             )
         }
 
@@ -941,11 +953,10 @@ private fun CuratedIssueToast(look: StyleLook, message: String) {
 }
 
 /**
- * Lazy list body as a [LazyListScope] extension — the flows are collected
- * here (a composable scope) so item lambdas can read them; the screen's own
- * `LazyColumn { }` block is not composable and cannot collect.
+ * Lazy list body as a plain [LazyListScope] extension. The screen reads every
+ * state value up front and passes them in as parameters; item lambdas only
+ * invoke composables (which have their own scope).
  */
-@Composable
 private fun LazyListScope.curatedIssueItems(
     look: StyleLook,
     owner: String,
@@ -973,20 +984,19 @@ private fun LazyListScope.curatedIssueItems(
     onEditComment: (Long, String) -> Unit,
     onDeleteComment: (Long) -> Unit,
     onNotice: (String) -> Unit,
+    isSaving: Boolean,
+    isLocking: Boolean,
+    currentLogin: String?,
+    viewerReactions: Map<Long, Map<String, Long>>,
+    busyComments: Set<Long>,
+    commentAttachments: List<com.pockethub.ui.repo.IssueAttachment>,
+    isGuest: Boolean,
 ) {
     val pal = look.palette
-    val view = LocalView.current
-    val context = LocalContext.current
-    val margin = look.metrics.margin
-    val isSaving by vm.isSaving.collectAsStateWithLifecycle()
-    val isLocking by vm.isLocking.collectAsStateWithLifecycle()
-    val currentLogin by vm.currentLogin.collectAsStateWithLifecycle()
-    val viewerReactions by vm.viewerReactions.collectAsStateWithLifecycle()
-    val busyComments by vm.busyComments.collectAsStateWithLifecycle()
-    val commentAttachments by vm.commentAttachments.collectAsStateWithLifecycle()
-    val isGuest = LocalGuestMode.current
 
     item(key = "ci_header") {
+        val view = LocalView.current
+        val context = LocalContext.current
         CuratedIssueHeader(
             look = look,
             owner = owner,
@@ -1056,6 +1066,7 @@ private fun LazyListScope.curatedIssueItems(
         )
     }
     items(comments, key = { "ci_comment-${owner}-${repo}-${it.id}" }, contentType = { "comment" }) { comment ->
+        val context = LocalContext.current
         val state = CommentUiState(
             comment = comment,
             repoContext = "$owner/$repo",
