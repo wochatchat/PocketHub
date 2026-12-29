@@ -116,8 +116,8 @@ data class StyleLook(
     val staggerMs: Int,
 )
 
-/** Builds the attribute record for a curated style. */
-fun StyleSpec.look(): StyleLook = when (this) {
+/** Attribute record for a curated style (property access is the intended read). */
+val StyleSpec.look: StyleLook get() = when (this) {
     StyleSpec.InkStone -> inkLook
     StyleSpec.JewelSerifNight -> jewelLook
 }

@@ -341,7 +341,7 @@ fun resolveCuratedStyle(key: String?): StyleSpec? = StyleSpec.fromKey(key)
 
 /** Style look for the active curated style, or null when legacy theming is on. */
 @Composable
-fun currentStyleLook(): StyleLook? = LocalStyleSpec.current?.look()
+fun currentStyleLook(): StyleLook? = LocalStyleSpec.current?.look
 
 /**
  * Curated-theme wrapper. When [curated] is non-null the whole app is themed by
@@ -362,7 +362,7 @@ fun CuratedTheme(
         PocketHubTheme(mode = mode, styleOverride = styleOverride, forceDark = forceDark, content = content)
         return
     }
-    val look = curated.look()
+    val look = curated.look
     val view = androidx.compose.ui.platform.LocalView.current
     if (!view.isInEditMode) {
         SideEffect {

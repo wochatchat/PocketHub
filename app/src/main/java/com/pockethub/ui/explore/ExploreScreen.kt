@@ -111,7 +111,7 @@ fun ExploreScreen(
     // Night until its renderer lands).
     val curated = com.pockethub.ui.theme.LocalStyleSpec.current
     if (curated == com.pockethub.ui.theme.StyleSpec.InkStone) {
-        com.pockethub.ui.theme.StyleSpec.InkStone.look().let { look ->
+        com.pockethub.ui.theme.StyleSpec.InkStone.look.let { look ->
             com.pockethub.ui.curated.InkExploreScreen(
                 vm = vm,
                 look = look,

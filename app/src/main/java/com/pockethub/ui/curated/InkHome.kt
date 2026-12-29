@@ -57,7 +57,7 @@ fun InkHomeScreen(
     onReposTabRequestConsumed: () -> Unit = {},
 ) {
     val isGuest = LocalGuestMode.current
-    val look = StyleSpec.InkStone.look()
+    val look = StyleSpec.InkStone.look
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var reposTabIndex by rememberSaveable { mutableIntStateOf(0) }
 
