@@ -92,6 +92,7 @@ import com.pockethub.ui.theme.LexendFamily
 import com.pockethub.ui.theme.StyleLook
 import com.pockethub.ui.theme.StyleSpec
 import kotlinx.coroutines.launch
+import com.pockethub.ui.theme.blobAt
 
 private val IssueInkBlue = Color(0xFF2563EB)
 
@@ -512,7 +513,7 @@ private fun CuratedIssueBodyTile(
             }
         }
         if (jewel) {
-            val blob = look.blobs[(issue.number) % look.blobs.size]
+            val blob = look.blobAt((issue.number))
             CornerBlob(blob, size = 40.dp, modifier = Modifier.align(Alignment.TopEnd).padding(top = 0.dp))
         }
     }

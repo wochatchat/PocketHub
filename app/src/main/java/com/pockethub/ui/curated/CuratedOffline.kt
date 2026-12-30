@@ -51,6 +51,8 @@ import com.pockethub.ui.theme.PlayfairFamily
 import com.pockethub.ui.theme.StyleLook
 import com.pockethub.ui.theme.StyleSpec
 import com.pockethub.util.humanBytes
+import com.pockethub.ui.theme.jewelAt
+import com.pockethub.ui.theme.blobAt
 
 /**
  * Curated offline repositories list.
@@ -196,7 +198,7 @@ private fun CuratedOfflineRow(
     }
 
     if (jewel) {
-        val hue = pal.jewels[index % pal.jewels.size]
+        val hue = pal.jewelAt(index)
         Box(Modifier.fillMaxWidth().padding(horizontal = look.metrics.margin, vertical = 4.dp)) {
             Row(
                 Modifier
@@ -210,7 +212,7 @@ private fun CuratedOfflineRow(
             }
             if (look.blobs.isNotEmpty()) {
                 CornerBlob(
-                    style = look.blobs[index % look.blobs.size],
+                    style = look.blobAt(index),
                     size = 16.dp,
                     modifier = Modifier.align(Alignment.TopEnd).padding(top = 7.dp, end = 10.dp),
                 )

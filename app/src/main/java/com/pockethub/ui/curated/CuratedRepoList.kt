@@ -62,6 +62,7 @@ import com.pockethub.ui.theme.StyleLook
 import com.pockethub.ui.theme.StyleSpec
 import com.pockethub.ui.theme.semanticColors
 import com.pockethub.ui.components.Haptics
+import com.pockethub.ui.theme.jewelAt
 
 /** Shared curated shell for the repo Issues and Pulls tabs. */
 @Composable
@@ -315,7 +316,7 @@ private fun CuratedIssueRow(
                 .then(
                     if (jewel) {
                         Modifier
-                            .background(pal.jewels[(issue.number and 0x7fffffff) % pal.jewels.size].copy(alpha = 0.22f), shape)
+                            .background(pal.jewelAt(issue.number and 0x7fffffff).copy(alpha = 0.22f), shape)
                     } else {
                         Modifier.background(pal.plate, shape).border(1.dp, pal.rule, shape)
                     }
@@ -556,7 +557,7 @@ private fun CuratedPullRow(
                 .then(
                     if (jewel) {
                         Modifier
-                            .background(pal.jewels[(pr.number and 0x7fffffff) % pal.jewels.size].copy(alpha = 0.22f), shape)
+                            .background(pal.jewelAt(pr.number and 0x7fffffff).copy(alpha = 0.22f), shape)
                     } else {
                         Modifier.background(pal.plate, shape).border(1.dp, pal.rule, shape)
                     }
@@ -658,7 +659,7 @@ private fun CuratedListSkeleton(look: StyleLook, jewel: Boolean, rows: Int) {
                     .fillMaxWidth()
                     .then(
                         if (jewel) {
-                            Modifier.background(pal.jewels[it % pal.jewels.size].copy(alpha = 0.16f), shape)
+                            Modifier.background(pal.jewelAt(it).copy(alpha = 0.16f), shape)
                         } else {
                             Modifier.background(pal.plate, shape).border(1.dp, pal.rule, shape)
                         }

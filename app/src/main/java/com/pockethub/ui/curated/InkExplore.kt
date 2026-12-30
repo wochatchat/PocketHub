@@ -66,6 +66,8 @@ import com.pockethub.ui.theme.StyleLook
 import com.pockethub.ui.theme.look
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 
 /** Ink & Stone metric palette: blue for stars, amber for forks. */
 private val STAR_BLUE = Color(0xFF2563EB)
@@ -97,6 +99,7 @@ fun InkExploreScreen(
     val trending by vm.trending.collectAsStateWithLifecycle()
     val featured by vm.featured.collectAsStateWithLifecycle()
     val feed by vm.feed.collectAsStateWithLifecycle()
+    val feedAvailable by vm.feedAvailable.collectAsStateWithLifecycle()
     val isGuest by vm.isGuest.collectAsStateWithLifecycle()
     val selectedLang by vm.trendingLang.collectAsStateWithLifecycle()
     val selectedRange by vm.trendingRange.collectAsStateWithLifecycle()
@@ -104,6 +107,10 @@ fun InkExploreScreen(
     val komiPlatform by vm.komiPlatform.collectAsStateWithLifecycle()
     val trendingSource by vm.trendingSourceOption.collectAsStateWithLifecycle()
     val featuredSource by vm.featuredSourceOption.collectAsStateWithLifecycle()
+    val pinnedRepos by vm.pinnedRepos.collectAsStateWithLifecycle()
+    val tsPeriodId by vm.trendshiftPeriod.collectAsStateWithLifecycle()
+    val tsLang by vm.trendshiftLanguage.collectAsStateWithLifecycle()
+    val tsDate by vm.trendshiftDate.collectAsStateWithLifecycle()
 
     val pal = look.palette
     val view = androidx.compose.ui.platform.LocalView.current
@@ -135,18 +142,6 @@ fun InkExploreScreen(
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(Icons.Outlined.Search, contentDescription = null, tint = pal.ink, modifier = Modifier.size(18.dp))
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    Box(
-                        Modifier.size(34.dp).clip(CircleShape).background(pal.well)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = { Haptics.tick(view); onNavigateToSettings() },
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(Icons.Outlined.Settings, contentDescription = null, tint = pal.ink, modifier = Modifier.size(18.dp))
                     }
                 }
                 Spacer(Modifier.height(22.dp))
@@ -206,6 +201,12 @@ fun InkExploreScreen(
             )
         }
 
+        if (pinnedRepos.isNotEmpty()) {
+            item(key = "pinned_strip") {
+                CuratedPinnedStrip(pinnedRepos, look) { o, r -> onNavigateToRepo(o, r) }
+            }
+        }
+
         // Filter pills per source, same data wiring as the legacy Explore screen.
         if (section == ExploreSection.TRENDING) {
             when {
@@ -234,12 +235,64 @@ fun InkExploreScreen(
         }
 
         if (section == ExploreSection.FOLLOWING) {
-            item(key = "following_stub") {
-                Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("The following feed keeps the legacy card layout.", color = pal.secondary)
+            when {
+                isLoading && feed.isEmpty() -> items(6, key = { "sk_feed_$it" }) { InkFeedSkeleton(look) }
+                !feedAvailable -> item(key = "feed_unavailable") {
+                    Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("Following feed is unavailable.", color = pal.secondary)
+                    }
+                }
+                error != null && feed.isEmpty() -> item(key = "feed_err") {
+                    Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(error ?: "", color = pal.secondary)
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            "Try again",
+                            color = STAR_BLUE,
+                            modifier = Modifier.clickable { vm.refresh() },
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+                feed.isEmpty() -> item(key = "feed_empty") {
+                    Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("Nothing from the people you follow yet.", color = pal.secondary)
+                    }
+                }
+                else -> itemsIndexed(feed, key = { _, it -> it.id }) { index, ev ->
+                    CuratedFeedEventCard(
+                        ev = ev,
+                        index = index,
+                        look = look,
+                        onNavigateToRepo = onNavigateToRepo,
+                        onNavigateToUser = onNavigateToUser,
+                    )
                 }
             }
         } else {
+            if (section == ExploreSection.FEATURED && featuredSource == FeedSourceOption.TRENDSHIFT) {
+                item(key = "ts_toolbar") {
+                    var showLangSheet by remember { mutableStateOf(false) }
+                    com.pockethub.ui.explore.TrendshiftToolbar(
+                        period = com.pockethub.data.remote.feed.TrendshiftPeriod.fromId(tsPeriodId),
+                        dateKey = tsDate,
+                        language = tsLang,
+                        onPickPeriod = { p -> vm.setTrendshiftPeriod(p.id, tsLang) },
+                        onPickDate = { k -> vm.setTrendshiftFilters(tsPeriodId, tsLang, k) },
+                        onOpenLanguages = { showLangSheet = true },
+                    )
+                    if (showLangSheet) {
+                        com.pockethub.ui.explore.TrendshiftLanguageSheet(
+                            current = tsLang,
+                            onPick = { lang ->
+                                showLangSheet = false
+                                vm.setTrendshiftFilters(tsPeriodId, lang, tsDate)
+                            },
+                            onDismiss = { showLangSheet = false },
+                        )
+                    }
+                }
+            }
             when {
                 isLoading && items.isEmpty() -> items(6, key = { "sk_$it" }) { InkCardSkeleton(look) }
                 error != null && items.isEmpty() -> item(key = "err") {
@@ -655,3 +708,7 @@ private fun sourceDisplayName(source: FeedSourceOption): String = when (source) 
     FeedSourceOption.REDDIT_TOP -> "Reddit"
     FeedSourceOption.GITHUB_EVENTS -> "GitHub Events"
 }
+
+/** Skeleton row for the following feed — same paper plate as [InkCardSkeleton]. */
+@Composable
+private fun InkFeedSkeleton(look: StyleLook) = InkCardSkeleton(look)

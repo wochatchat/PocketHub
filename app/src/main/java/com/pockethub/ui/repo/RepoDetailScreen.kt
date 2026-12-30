@@ -368,6 +368,8 @@ fun RepoDetailScreen(
                 deleteInput = "$owner/$repo"
                 showDeleteDialog = true
             },
+            onDispatchClick = { showDispatchDialog = true },
+            guardCreateIssue = { guard(com.pockethub.ui.components.LoginReason.NEW_ISSUE) { onNavigateToCreateIssue(owner, repo) } },
         )
         CuratedRepoDialogs(
             owner = owner,

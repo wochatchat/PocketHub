@@ -136,7 +136,6 @@ private fun SettingsScreenLegacy(
     val cacheSizeBytes by vm.cacheSizeBytes.collectAsState()
     val translateTarget by vm.translateTarget.collectAsState()
     var showStyleSheet by remember { mutableStateOf(false) }
-    var showCuratedStyleSheet by remember { mutableStateOf(false) }
     var showLanguageSheet by remember { mutableStateOf(false) }
     var showTranslateSheet by remember { mutableStateOf(false) }
     var showMirrorSheet by remember { mutableStateOf(false) }
@@ -177,17 +176,8 @@ private fun SettingsScreenLegacy(
             ListItem(
                 leadingContent = { Icon(Icons.Outlined.Palette, contentDescription = null) },
                 headlineContent = { Text(stringResource(R.string.app_style)) },
-                supportingContent = { Text(styleLabel(appStyle)) },
+                supportingContent = { Text(mergedStyleLabel(appStyle, curatedStyle)) },
                 modifier = Modifier.clickable { showStyleSheet = true },
-            )
-            // Curated look (redesign v2). Independent of the legacy AppStyle
-            // above: while a curated style is active it overrides the palette,
-            // type and chrome; "Off" returns to the legacy style untouched.
-            ListItem(
-                leadingContent = { Icon(Icons.Outlined.AutoAwesome, contentDescription = null) },
-                headlineContent = { Text(stringResource(R.string.curated_style)) },
-                supportingContent = { Text(curatedStyleLabel(curatedStyle)) },
-                modifier = Modifier.clickable { showCuratedStyleSheet = true },
             )
             // Follow-system night mode: when on, the OS entering dark mode
             // forces the built-in dark style; leaving it restores the style
@@ -409,63 +399,34 @@ private fun SettingsScreenLegacy(
     }
 
     if (showStyleSheet) {
-        // Curated list — drops the old "Default (follows theme)" row so every
-        // option is a concrete style. `appStyle == null` (legacy / first-run)
-        // shows up as Linear Dark selected, because resolveStyle maps null +
-        // ThemeMode.Dark to AppStyle.LinearDark. Removing rows vs. removing the
-        // enum entries themselves keeps any already-persisted preference
-        // (Lavender / Forest) working — those users still see their baseline.
-        val visibleStyles = listOf(
-            AppStyle.LinearDark,
-            AppStyle.PrimerLight,
-            AppStyle.Paper,
-            AppStyle.Neon,
-        )
+        // One merged appearance picker. Five entries: the two curated looks
+        // (Ink & Stone / Jewel Serif Night) joined the three legacy presets so
+        // there is no second "curated style" entry any more.
         ModalBottomSheet(
             onDismissRequest = { showStyleSheet = false }, sheetState = rememberModalBottomSheetState(),
             containerColor = com.pockethub.ui.theme.currentStyleLook()?.let { com.pockethub.ui.curated.curatedSheetColor(it) } ?: androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
             Column(Modifier.padding(bottom = 24.dp)) {
                 Text(stringResource(R.string.app_style), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(16.dp))
-                visibleStyles.forEach { style ->
-                    // Null appStyle resolves to LinearDark under the default
-                    // (Dark) theme mode — show that as selected so first-run
-                    // users land on a highlighted row.
+                // Legacy presets: 暗夜 (Linear Dark) / 明亮 (Primer Light) / 纸张 (Paper).
+                listOf(AppStyle.LinearDark, AppStyle.PrimerLight, AppStyle.Paper).forEach { style ->
                     val isSelected = curatedStyle == null && (appStyle == style || (appStyle == null && style == AppStyle.LinearDark))
                     StyleOption(style, isSelected, followSystemTheme) {
                         vm.setAppStyle(style)
-                        // Keep themeMode consistent: dark styles → Dark, light styles → Light,
-                        // so the legacy status-bar / system-bar tint logic stays correct.
                         vm.setThemeMode(if (com.pockethub.ui.theme.styleDef(style).isDark) ThemeMode.Dark else ThemeMode.Light)
-                        // Picking a legacy style exits the curated look; otherwise the
-                        // choice would be invisible while curatedStyle is still set.
                         vm.setCuratedStyle(null)
+                        showStyleSheet = false
+                    }
+                }
+                // Curated looks — same list, no separate entry point.
+                com.pockethub.ui.theme.StyleSpec.entries.forEach { spec ->
+                    CuratedStyleOption(spec, curatedStyle == spec) {
+                        vm.setCuratedStyle(spec)
                         showStyleSheet = false
                     }
                 }
                 HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
                 FollowSystemOption(followSystemTheme) { vm.setFollowSystemTheme(it) }
-            }
-        }
-    }
-
-    if (showCuratedStyleSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showCuratedStyleSheet = false }, sheetState = rememberModalBottomSheetState(),
-            containerColor = com.pockethub.ui.theme.currentStyleLook()?.let { com.pockethub.ui.curated.curatedSheetColor(it) } ?: androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow,
-        ) {
-            Column(Modifier.padding(bottom = 24.dp)) {
-                Text(stringResource(R.string.curated_style), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(16.dp))
-                // null = legacy AppStyle/ThemeMode untouched. Selecting a legacy
-                // style inside the sheet above clears curatedStyle (the two are
-                // mutually exclusive), and this row brings the curated look back.
-                CuratedStyleOption(null, curatedStyle == null) { vm.setCuratedStyle(null); showCuratedStyleSheet = false }
-                com.pockethub.ui.theme.StyleSpec.entries.forEach { spec ->
-                    CuratedStyleOption(spec, curatedStyle == spec) {
-                        vm.setCuratedStyle(spec)
-                        showCuratedStyleSheet = false
-                    }
-                }
             }
         }
     }
@@ -831,13 +792,18 @@ private fun curatedStyleLabel(style: com.pockethub.ui.theme.StyleSpec?): String 
     com.pockethub.ui.theme.StyleSpec.JewelSerifNight -> stringResource(R.string.curated_style_jewel_serif_night)
 }
 
+/** Label for the single merged appearance row: curated style wins when set. */
+@Composable
+private fun mergedStyleLabel(legacy: AppStyle?, curated: com.pockethub.ui.theme.StyleSpec?): String =
+    if (curated != null) curatedStyleLabel(curated) else styleLabel(legacy)
+
 /**
  * Curated look picker row — palette swatches from the style's own look so the
  * choice reads at a glance (Ink: paper/ink/blue; Jewel: black/jewel tones).
  */
 @Composable
 private fun CuratedStyleOption(
-    spec: com.pockethub.ui.theme.StyleSpec?,
+    spec: com.pockethub.ui.theme.StyleSpec,
     selected: Boolean,
     onClick: () -> Unit,
 ) {
@@ -847,17 +813,9 @@ private fun CuratedStyleOption(
     ) {
         RadioButton(selected = selected, onClick = onClick)
         Row(Modifier.padding(start = 12.dp)) {
-            val swatches: List<androidx.compose.ui.graphics.Color> = when (spec) {
-                null -> listOf(
-                    MaterialTheme.colorScheme.background,
-                    MaterialTheme.colorScheme.surfaceVariant,
-                    MaterialTheme.colorScheme.primary,
-                    MaterialTheme.colorScheme.tertiary,
-                )
-                else -> {
-                    val p = spec.look.palette
-                    listOf(p.canvas, p.plate, p.accent, p.jewels.firstOrNull() ?: p.accent)
-                }
+            val swatches: List<androidx.compose.ui.graphics.Color> = run {
+                val p = spec.look.palette
+                listOf(p.canvas, p.plate, p.accent, p.jewels.firstOrNull() ?: p.accent)
             }
             val fallback = MaterialTheme.colorScheme.outline
             swatches.forEachIndexed { i, c ->
@@ -874,7 +832,6 @@ private fun CuratedStyleOption(
             Text(curatedStyleLabel(spec), style = MaterialTheme.typography.bodyLarge)
             Text(
                 when (spec) {
-                    null -> stringResource(R.string.curated_style_off_hint)
                     com.pockethub.ui.theme.StyleSpec.InkStone -> stringResource(R.string.curated_style_ink_stone_hint)
                     com.pockethub.ui.theme.StyleSpec.JewelSerifNight -> stringResource(R.string.curated_style_jewel_serif_night_hint)
                 },

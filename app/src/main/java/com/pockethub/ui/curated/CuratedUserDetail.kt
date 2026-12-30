@@ -77,6 +77,7 @@ import com.pockethub.ui.theme.StyleLook
 import com.pockethub.ui.theme.StyleSpec
 import com.pockethub.ui.user.FollowListSheet
 import com.pockethub.ui.user.UserDetailViewModel
+import com.pockethub.ui.theme.blobAt
 
 /**
  * Curated user profile (Ink & Stone notebook page / Jewel Serif Night
@@ -529,7 +530,7 @@ private fun JewelUserHead(
             }
             if (look.blobs.isNotEmpty()) {
                 CornerBlob(
-                    style = look.blobs[(login.hashCode() and 0x7fffffff) % look.blobs.size],
+                    style = look.blobAt((login.hashCode() and 0x7fffffff)),
                     size = 40.dp,
                     modifier = Modifier.align(Alignment.TopEnd)
                         .graphicsLayer { translationX = 10.dp.toPx(); translationY = (-12).dp.toPx() },
@@ -670,7 +671,7 @@ private fun InkUserRepoRow(look: StyleLook, repo: Repository, rank: Int, onClick
 private fun JewelUserRepoCard(look: StyleLook, repo: Repository, index: Int, onClick: () -> Unit) {
     val pal = look.palette
     val tone = JewelTones[index % JewelTones.size]
-    val blob = look.blobs[index % look.blobs.size]
+    val blob = look.blobAt(index)
     Box(Modifier.fillMaxWidth().padding(horizontal = look.metrics.margin, vertical = 4.dp).padding(top = 10.dp)) {
         Column(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(look.shape.tile)).background(tone)

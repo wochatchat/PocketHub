@@ -64,6 +64,8 @@ import com.pockethub.ui.theme.LexendFamily
 import com.pockethub.ui.theme.PlayfairFamily
 import com.pockethub.ui.theme.StyleLook
 import com.pockethub.ui.theme.StyleSpec
+import com.pockethub.ui.theme.jewelAt
+import com.pockethub.ui.theme.blobAt
 
 /**
  * Curated feed-source picker — the Ink & Stone / Jewel Serif Night chrome for
@@ -314,7 +316,7 @@ private fun CuratedFeedOptionRow(
 
     if (jewel) {
         if (selected) {
-            val hue = pal.jewels[index % pal.jewels.size]
+            val hue = pal.jewelAt(index)
             Box(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                 Box(
                     Modifier
@@ -325,7 +327,7 @@ private fun CuratedFeedOptionRow(
                 ) { content(true) }
                 if (look.blobs.isNotEmpty()) {
                     CornerBlob(
-                        style = look.blobs[index % look.blobs.size],
+                        style = look.blobAt(index),
                         size = 16.dp,
                         modifier = Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 10.dp),
                     )

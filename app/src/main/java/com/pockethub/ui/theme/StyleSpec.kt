@@ -314,3 +314,22 @@ fun animatedInk(target: Color, spec: StyleSpec): Color =
         ),
         label = "ph_color",
     ).value
+
+// ── Safe palette access ───────────────────────────────────────────────────────
+//
+// [StylePalette.jewels] is intentionally empty under Ink & Stone, so any
+// `jewels[index % jewels.size]` without a prior emptiness guard throws
+// ArithmeticException / IndexOutOfBoundsException on the very first frame.
+// Always go through [jewelAt] instead of indexing the list directly.
+
+/** Jewel hue at [index], or [fallback] (Ink: `pal.well`) when the style has none. */
+fun StylePalette.jewelAt(index: Int, fallback: Color = well): Color =
+    if (jewels.isEmpty()) fallback else jewels[((index % jewels.size) + jewels.size) % jewels.size]
+
+/**
+ * Corner blob at [index]. Styles without blobs (Ink) get a zero-alpha blob so
+ * callers can stay non-nullable and draw nothing visible instead of crashing.
+ */
+fun StyleLook.blobAt(index: Int): BlobStyle =
+    if (blobs.isEmpty()) BlobStyle(Color.Transparent, BlobShape.Circle)
+    else blobs[((index % blobs.size) + blobs.size) % blobs.size]

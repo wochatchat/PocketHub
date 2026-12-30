@@ -58,6 +58,8 @@ import com.pockethub.ui.theme.LexendFamily
 import com.pockethub.ui.theme.PlayfairFamily
 import com.pockethub.ui.theme.StyleLook
 import com.pockethub.ui.theme.StyleSpec
+import com.pockethub.ui.theme.jewelAt
+import com.pockethub.ui.theme.blobAt
 
 /**
  * Curated browse-history screen (redesign v2) — same [HistoryViewModel] and
@@ -264,7 +266,7 @@ private fun CuratedHistoryRow(
     }
 
     if (jewel) {
-        val hue = pal.jewels[index % pal.jewels.size]
+        val hue = pal.jewelAt(index)
         Box(Modifier.fillMaxWidth().padding(horizontal = look.metrics.margin, vertical = 4.dp)) {
             Row(
                 Modifier
@@ -285,7 +287,7 @@ private fun CuratedHistoryRow(
             }
             if (look.blobs.isNotEmpty()) {
                 CornerBlob(
-                    style = look.blobs[index % look.blobs.size],
+                    style = look.blobAt(index),
                     size = 16.dp,
                     modifier = Modifier.align(Alignment.TopEnd).padding(top = 7.dp, end = 10.dp),
                 )

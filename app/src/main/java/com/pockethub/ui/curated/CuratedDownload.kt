@@ -70,6 +70,8 @@ import com.pockethub.ui.theme.StyleLook
 import com.pockethub.ui.theme.StyleSpec
 import com.pockethub.util.humanBytes
 import java.io.File
+import com.pockethub.ui.theme.jewelAt
+import com.pockethub.ui.theme.blobAt
 
 /**
  * Curated downloads screen (redesign v2) — same [DownloadViewModel] and the
@@ -352,7 +354,7 @@ private fun CuratedDlTile(
     val jewel = look.spec == StyleSpec.JewelSerifNight
     val shape = RoundedCornerShape(look.shape.tile)
     if (jewel) {
-        val hue = pal.jewels[index % pal.jewels.size]
+        val hue = pal.jewelAt(index)
         Box(Modifier.fillMaxWidth().padding(horizontal = look.metrics.margin, vertical = 4.dp)) {
             Box(
                 Modifier.fillMaxWidth()
@@ -362,7 +364,7 @@ private fun CuratedDlTile(
             ) { content() }
             if (look.blobs.isNotEmpty()) {
                 CornerBlob(
-                    style = look.blobs[index % look.blobs.size],
+                    style = look.blobAt(index),
                     size = 18.dp,
                     modifier = Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 10.dp),
                 )
@@ -395,7 +397,7 @@ private fun CuratedDlActiveTile(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier.size(30.dp).clip(CircleShape)
-                        .background(if (jewel) pal.jewels[index % pal.jewels.size] else pal.inverted),
+                        .background(if (jewel) pal.jewelAt(index) else pal.inverted),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -477,7 +479,7 @@ private fun CuratedDlDoneTile(
         Row(Modifier.fillMaxWidth().padding(end = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier.size(30.dp).clip(CircleShape)
-                    .background(if (jewel) pal.jewels[index % pal.jewels.size] else pal.inverted),
+                    .background(if (jewel) pal.jewelAt(index) else pal.inverted),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(

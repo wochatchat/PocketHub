@@ -63,6 +63,7 @@ import com.pockethub.ui.theme.LexendFamily
 import com.pockethub.ui.theme.PlayfairFamily
 import com.pockethub.ui.theme.StyleLook
 import com.pockethub.ui.theme.StyleSpec
+import com.pockethub.ui.theme.blobAt
 
 /**
  * Curated Profile tab for both styles. Data comes from the existing
@@ -94,15 +95,28 @@ fun CuratedProfileScreen(
     }
     val user by vm.user.collectAsStateWithLifecycle()
     val starredTotal by vm.starredTotal.collectAsStateWithLifecycle()
+    val activeAccount by vm.activeAccount.collectAsStateWithLifecycle()
     val tasks by tasksVm.tasks.collectAsStateWithLifecycle()
     val tasksLoading by tasksVm.isLoading.collectAsStateWithLifecycle()
     val tasksFailed by tasksVm.failed.collectAsStateWithLifecycle()
 
+    // The VM loads once in init(); re-load whenever the signed-in account
+    // switches so the page can never show another account's identity/stats.
+    val accountLogin = activeAccount?.login
+    LaunchedEffect(accountLogin) {
+        if (accountLogin != null && user?.login?.equals(accountLogin, ignoreCase = true) != true) {
+            vm.loadProfile(force = true)
+        }
+    }
     LaunchedEffect(Unit) { tasksVm.load() }
 
     val actions = listOf(
-        ProfileAction(stringResource(R.string.curated_profile_action_issues), Icons.Outlined.TaskAlt) { user?.login?.let { onNavigateToUserDetail(it) } ?: onNavigateToSettings() },
-        ProfileAction(stringResource(R.string.curated_profile_action_prs), Icons.Outlined.Merge, onNavigateToHistory),
+        ProfileAction(stringResource(R.string.curated_profile_action_issues), Icons.Outlined.TaskAlt) {
+            user?.login?.takeIf { it.isNotBlank() }?.let(onNavigateToUserDetail) ?: onNavigateToSettings()
+        },
+        ProfileAction(stringResource(R.string.curated_profile_action_prs), Icons.Outlined.Merge) {
+            user?.login?.takeIf { it.isNotBlank() }?.let(onNavigateToUserDetail) ?: onNavigateToSettings()
+        },
         ProfileAction(stringResource(R.string.curated_profile_action_starred), Icons.Outlined.Star) { onNavigateToReposTab(ReposTab.STARRED) },
         ProfileAction(stringResource(R.string.curated_profile_action_downloads), Icons.Outlined.Download, onNavigateToDownloads),
         ProfileAction(stringResource(R.string.curated_profile_action_history), Icons.Outlined.History, onNavigateToHistory),
@@ -566,7 +580,7 @@ private fun JewelActionFlow(actions: List<ProfileAction>) {
 @Composable
 private fun JewelTaskCard(task: CuratedTask, index: Int, look: StyleLook, onClick: () -> Unit) {
     val tone = JewelProfileTones[index % JewelProfileTones.size]
-    val blob = look.blobs[index % look.blobs.size]
+    val blob = look.blobAt(index)
     Box(Modifier.fillMaxWidth().padding(top = 14.dp)) {
         Column(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(tone)

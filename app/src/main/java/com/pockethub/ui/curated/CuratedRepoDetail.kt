@@ -75,6 +75,8 @@ import com.pockethub.ui.theme.GlyphDisc
 import com.pockethub.ui.theme.LexendFamily
 import com.pockethub.ui.theme.StyleLook
 import com.pockethub.ui.theme.StyleSpec
+import com.pockethub.ui.theme.jewelAt
+import com.pockethub.ui.theme.blobAt
 
 /** Ink metric pair — identical to the explore / repos plates. */
 private val DetailStarBlue = Color(0xFF2563EB)
@@ -319,7 +321,7 @@ private fun InkMasthead(look: StyleLook, owner: String, repo: String, data: Repo
 @Composable
 private fun JewelMasthead(look: StyleLook, owner: String, repo: String, data: Repository?) {
     val pal = look.palette
-    val hue = look.palette.jewels[(owner.length + repo.length) % look.palette.jewels.size]
+    val hue = look.palette.jewelAt(owner.length + repo.length)
     Box(Modifier.fillMaxWidth()) {
         Column(
             Modifier.fillMaxWidth()
@@ -369,7 +371,7 @@ private fun JewelMasthead(look: StyleLook, owner: String, repo: String, data: Re
         }
         if (look.blobs.isNotEmpty()) {
             com.pockethub.ui.theme.CornerBlob(
-                style = look.blobs[(owner.length + repo.length) % look.blobs.size],
+                style = look.blobAt((owner.length + repo.length)),
                 size = 34.dp,
                 modifier = Modifier.align(Alignment.TopEnd).padding(top = 0.dp, end = 0.dp),
             )

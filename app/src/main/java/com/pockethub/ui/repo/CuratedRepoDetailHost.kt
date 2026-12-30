@@ -3,6 +3,14 @@ package com.pockethub.ui.repo
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -111,6 +119,8 @@ internal fun CuratedRepoChrome(
     onFork: () -> Unit,
     onToggleVisibility: () -> Unit,
     onDelete: () -> Unit,
+    onDispatchClick: () -> Unit,
+    guardCreateIssue: () -> Unit,
 ) {
     val tabs = RepoTab.entries
     val tabLabels = listOf(
@@ -148,6 +158,7 @@ internal fun CuratedRepoChrome(
         },
     )
 
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
         CuratedRepoHeader(
             look = look,
@@ -305,4 +316,58 @@ internal fun CuratedRepoChrome(
             }
         }
     }
+    CuratedRepoFab(
+        look = look,
+        tab = current,
+        onShare = onShare,
+        onCreateIssue = guardCreateIssue,
+        onDownloads = onNavigateToDownloads,
+        onDispatch = onDispatchClick,
+    )
+    SnackbarHost(
+        hostState = snackbarHostState,
+        modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(bottom = 12.dp),
+    )
+    }
 }
+
+@Composable
+private fun CuratedRepoFab(
+    look: StyleLook,
+    tab: RepoTab,
+    onShare: () -> Unit,
+    onCreateIssue: () -> Unit,
+    onDownloads: (String) -> Unit,
+    onDispatch: () -> Unit,
+) {
+    val pal = look.palette
+    val jewel = look.spec == com.pockethub.ui.theme.StyleSpec.JewelSerifNight
+    val action: (() -> Unit, androidx.compose.ui.graphics.vector.ImageVector, String)? = when (tab) {
+        RepoTab.OVERVIEW -> Triple(onShare, androidx.compose.material.icons.Icons.Outlined.Share, "share")
+        RepoTab.ISSUES -> Triple(onCreateIssue, androidx.compose.material.icons.Icons.Outlined.Add, "new issue")
+        RepoTab.RELEASES -> Triple({ onDownloads("done") }, androidx.compose.material.icons.Icons.Outlined.Download, "downloads")
+        RepoTab.WORKFLOWS -> Triple(onDispatch, androidx.compose.material.icons.Icons.Outlined.PlayArrow, "dispatch workflow")
+        else -> null
+    } ?: return
+    Box(
+        Modifier.fillMaxSize().padding(20.dp),
+        contentAlignment = androidx.compose.ui.Alignment.BottomEnd,
+    ) {
+        Box(
+            Modifier
+                .size(if (jewel) 56.dp else 52.dp)
+                .clip(androidx.compose.foundation.shape.CircleShape)
+                .background(if (jewel) pal.accent else pal.inverted)
+                .clickable { action.first() },
+            contentAlignment = androidx.compose.ui.Alignment.Center,
+        ) {
+            Icon(
+                action.second,
+                contentDescription = action.third,
+                tint = if (jewel) pal.inverted else pal.onInverted,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+    }
+}
+

@@ -69,6 +69,7 @@ import com.pockethub.ui.theme.LexendFamily
 import com.pockethub.ui.theme.PlayfairFamily
 import com.pockethub.ui.theme.StyleLook
 import com.pockethub.ui.theme.StyleSpec
+import com.pockethub.ui.theme.blobAt
 
 /** Jewel tile tones — kept in step with JewelExplore's gems. */
 private val TsJewelTeal = Color(0xFF0F4A47)
@@ -429,7 +430,7 @@ private fun JewelTsHead(
     val (owner, name) = splitName(detail.full_name)
     val paletteIndex = detail.id.takeIf { it != 0 } ?: (detail.full_name.hashCode() and 0x7fffffff)
     val tone = TsJewelTones[paletteIndex % TsJewelTones.size]
-    val blob = look.blobs[paletteIndex % look.blobs.size]
+    val blob = look.blobAt(paletteIndex)
     val pop = remember { Animatable(0f) }
     LaunchedEffect(detail.full_name) {
         pop.animateTo(1f, animationSpec = tween(280, easing = LinearOutSlowInEasing))

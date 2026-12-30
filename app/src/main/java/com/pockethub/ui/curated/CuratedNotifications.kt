@@ -66,6 +66,8 @@ import com.pockethub.ui.theme.LexendFamily
 import com.pockethub.ui.theme.PlayfairFamily
 import com.pockethub.ui.theme.StyleLook
 import com.pockethub.ui.theme.StyleSpec
+import com.pockethub.ui.theme.jewelAt
+import com.pockethub.ui.theme.blobAt
 
 /**
  * Curated notifications screen (redesign v2) — same [NotificationsViewModel],
@@ -535,7 +537,7 @@ private fun CuratedNotifRow(
     val ago = curatedAgo(notif.updatedAt)
 
     if (jewel) {
-        val hue = pal.jewels[index % pal.jewels.size]
+        val hue = pal.jewelAt(index)
         Box(Modifier.fillMaxWidth().padding(horizontal = look.metrics.margin, vertical = 4.dp)) {
             Column(
                 Modifier
@@ -563,7 +565,7 @@ private fun CuratedNotifRow(
             }
             if (look.blobs.isNotEmpty()) {
                 CornerBlob(
-                    style = look.blobs[index % look.blobs.size],
+                    style = look.blobAt(index),
                     size = 16.dp,
                     modifier = Modifier.align(Alignment.TopEnd).padding(top = 7.dp, end = 10.dp),
                 )

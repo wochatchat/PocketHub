@@ -53,6 +53,7 @@ import com.pockethub.ui.theme.LexendFamily
 import com.pockethub.ui.theme.MonoFamily
 import com.pockethub.ui.theme.StyleLook
 import com.pockethub.ui.theme.StyleSpec
+import com.pockethub.ui.theme.jewelAt
 
 /**
  * Curated skin for the repo Code tab chrome: branch chip, breadcrumb bar and
@@ -243,7 +244,7 @@ internal fun CuratedContentRow(
     val jewel = look.spec == StyleSpec.JewelSerifNight
     val isDir = entry.type == "dir"
     val hueIndex = (entry.path.hashCode() and 0x7fffffff)
-    val tile = if (jewel) pal.jewels[hueIndex % pal.jewels.size] else pal.well
+    val tile = if (jewel) pal.jewelAt(hueIndex) else pal.well
     Row(
         modifier = Modifier
             .fillMaxWidth()

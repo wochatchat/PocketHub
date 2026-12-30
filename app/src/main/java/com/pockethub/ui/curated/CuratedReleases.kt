@@ -54,6 +54,7 @@ import com.pockethub.ui.theme.Hairline
 import com.pockethub.ui.theme.LexendFamily
 import com.pockethub.ui.theme.StyleLook
 import com.pockethub.ui.theme.StyleSpec
+import com.pockethub.ui.theme.jewelAt
 
 /**
  * Curated releases tab (redesign v2).
@@ -184,7 +185,7 @@ private fun ReleaseCard(
 ) {
     val pal = look.palette
     val shape = RoundedCornerShape(if (jewel) look.shape.tile else look.shape.plate)
-    val hue = pal.jewels[(release.id.hashCode() and 0x7fffffff) % pal.jewels.size]
+    val hue = if (jewel) pal.jewelAt(release.id.hashCode()) else pal.well
 
     Column(
         Modifier

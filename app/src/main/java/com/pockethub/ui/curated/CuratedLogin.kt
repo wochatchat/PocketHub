@@ -65,6 +65,7 @@ import com.pockethub.ui.theme.LexendFamily
 import com.pockethub.ui.theme.PlayfairFamily
 import com.pockethub.ui.theme.StyleLook
 import com.pockethub.ui.theme.StyleSpec
+import com.pockethub.ui.theme.blobAt
 
 /**
  * Curated sign-in — the Ink & Stone / Jewel Serif Night chrome for
@@ -268,7 +269,7 @@ private fun CuratedLoginHeadline(look: StyleLook) {
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (look.blobs.isNotEmpty()) {
-                    CornerBlob(style = look.blobs[0], size = 30.dp)
+                    CornerBlob(style = look.blobAt(0), size = 30.dp)
                     Spacer(Modifier.width(8.dp))
                 }
                 Eyebrow(stringResource(R.string.curated_login_eyebrow), pal.tertiary)

@@ -73,6 +73,9 @@ import com.pockethub.ui.theme.LexendFamily
 import com.pockethub.ui.theme.Motion
 import com.pockethub.ui.theme.PlayfairFamily
 import com.pockethub.ui.theme.StyleLook
+import com.pockethub.ui.theme.blobAt
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 
 /**
  * Jewel Serif Night — deep jewel tile tones (style card `jewel-*`). Tiles are
@@ -114,12 +117,18 @@ fun JewelExploreScreen(
     val trending by vm.trending.collectAsStateWithLifecycle()
     val featured by vm.featured.collectAsStateWithLifecycle()
     val isGuest by vm.isGuest.collectAsStateWithLifecycle()
+    val feed by vm.feed.collectAsStateWithLifecycle()
+    val feedAvailable by vm.feedAvailable.collectAsStateWithLifecycle()
     val selectedLang by vm.trendingLang.collectAsStateWithLifecycle()
     val selectedRange by vm.trendingRange.collectAsStateWithLifecycle()
     val komiCategory by vm.komiCategory.collectAsStateWithLifecycle()
     val komiPlatform by vm.komiPlatform.collectAsStateWithLifecycle()
     val trendingSource by vm.trendingSourceOption.collectAsStateWithLifecycle()
     val featuredSource by vm.featuredSourceOption.collectAsStateWithLifecycle()
+    val pinnedRepos by vm.pinnedRepos.collectAsStateWithLifecycle()
+    val tsPeriodId by vm.trendshiftPeriod.collectAsStateWithLifecycle()
+    val tsLang by vm.trendshiftLanguage.collectAsStateWithLifecycle()
+    val tsDate by vm.trendshiftDate.collectAsStateWithLifecycle()
 
     val pal = look.palette
     val view = LocalView.current
@@ -140,8 +149,6 @@ fun JewelExploreScreen(
                     Eyebrow("pockethub showroom", pal.ink, tracking = 1.4f)
                     Spacer(Modifier.weight(1f))
                     JewelIconButton(Icons.Outlined.Search) { onNavigateToSearch() }
-                    Spacer(Modifier.width(6.dp))
-                    JewelIconButton(Icons.Outlined.Settings) { onNavigateToSettings() }
                     Spacer(Modifier.width(10.dp))
                     Eyebrow(jewelSourceName(
                         when (section) {
@@ -186,12 +193,34 @@ fun JewelExploreScreen(
                         }
                     }
                 }
-                if (section == ExploreSection.FOLLOWING) {
-                    Text(
-                        "The following feed is still on its way to the gallery.",
-                        color = pal.secondary,
-                        style = TextStyle(fontFamily = PlayfairFamily, fontSize = 17.sp, lineHeight = 25.sp),
-                        modifier = Modifier.padding(top = 8.dp),
+            }
+        }
+
+        if (pinnedRepos.isNotEmpty()) {
+            item(key = "pinned_strip") {
+                CuratedPinnedStrip(pinnedRepos, look) { o, r -> onNavigateToRepo(o, r) }
+            }
+        }
+
+        if (section == ExploreSection.FEATURED && featuredSource == FeedSourceOption.TRENDSHIFT) {
+            item(key = "ts_toolbar") {
+                var showLangSheet by remember { mutableStateOf(false) }
+                com.pockethub.ui.explore.TrendshiftToolbar(
+                    period = com.pockethub.data.remote.feed.TrendshiftPeriod.fromId(tsPeriodId),
+                    dateKey = tsDate,
+                    language = tsLang,
+                    onPickPeriod = { p -> vm.setTrendshiftPeriod(p.id, tsLang) },
+                    onPickDate = { k -> vm.setTrendshiftFilters(tsPeriodId, tsLang, k) },
+                    onOpenLanguages = { showLangSheet = true },
+                )
+                if (showLangSheet) {
+                    com.pockethub.ui.explore.TrendshiftLanguageSheet(
+                        current = tsLang,
+                        onPick = { lang ->
+                            showLangSheet = false
+                            vm.setTrendshiftFilters(tsPeriodId, lang, tsDate)
+                        },
+                        onDismiss = { showLangSheet = false },
                     )
                 }
             }
@@ -237,6 +266,49 @@ fun JewelExploreScreen(
                             if (tsId != null) onNavigateToTrendshiftRepo(tsId) else onNavigateToRepo(item.owner, item.repo)
                         },
                         onOwnerClick = { onNavigateToUser(item.owner) },
+                    )
+                }
+            }
+        }
+
+        if (section == ExploreSection.FOLLOWING) {
+            when {
+                isLoading && feed.isEmpty() -> items(3, key = { "jfeed_sk_$it" }) { JewelTileSkeleton() }
+                !feedAvailable -> item(key = "jfeed_unavailable") {
+                    Text(
+                        "The following feed is unavailable.",
+                        color = pal.secondary,
+                        style = TextStyle(fontFamily = PlayfairFamily, fontSize = 17.sp),
+                        modifier = Modifier.padding(vertical = 12.dp),
+                    )
+                }
+                error != null && feed.isEmpty() -> item(key = "jfeed_err") {
+                    Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+                        Text(error ?: "", color = pal.secondary, style = TextStyle(fontFamily = LexendFamily, fontSize = 13.sp))
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            "Try again",
+                            color = pal.accent,
+                            modifier = Modifier.clickable { vm.refresh() },
+                            style = TextStyle(fontFamily = LexendFamily, fontWeight = FontWeight.SemiBold, fontSize = 13.sp),
+                        )
+                    }
+                }
+                feed.isEmpty() -> item(key = "jfeed_empty") {
+                    Text(
+                        "Nothing from the people you follow yet.",
+                        color = pal.secondary,
+                        style = TextStyle(fontFamily = PlayfairFamily, fontSize = 17.sp),
+                        modifier = Modifier.padding(vertical = 12.dp),
+                    )
+                }
+                else -> itemsIndexed(feed, key = { _, it -> it.id }) { index, ev ->
+                    CuratedFeedEventCard(
+                        ev = ev,
+                        index = index,
+                        look = look,
+                        onNavigateToRepo = onNavigateToRepo,
+                        onNavigateToUser = onNavigateToUser,
                     )
                 }
             }
@@ -382,7 +454,7 @@ private fun JewelTile(
     val pal = look.palette
     val view = LocalView.current
     val tone = JewelTileTones[index % JewelTileTones.size]
-    val blob = look.blobs[index % look.blobs.size]
+    val blob = look.blobAt(index)
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(

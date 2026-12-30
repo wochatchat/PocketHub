@@ -54,6 +54,8 @@ import com.pockethub.ui.theme.StyleSpec
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
+import com.pockethub.ui.theme.jewelAt
+import com.pockethub.ui.theme.blobAt
 
 /**
  * Curated commits tab (redesign v2).
@@ -247,7 +249,7 @@ private fun JewelCommitTile(
     val jewel = true
     val authorLogin = commit.author?.login?.takeIf { it.isNotBlank() }
     val firstLine = (commit.commit?.message ?: "").substringBefore("\n")
-    val hue = pal.jewels[(commit.sha.hashCode() and 0x7fffffff) % pal.jewels.size]
+    val hue = pal.jewelAt(commit.sha.hashCode())
     val shape = RoundedCornerShape(look.shape.tile)
 
     Box(
@@ -285,7 +287,7 @@ private fun JewelCommitTile(
         }
         if (look.blobs.isNotEmpty()) {
             CornerBlob(
-                style = look.blobs[(commit.sha.hashCode() and 0x7fffffff) % look.blobs.size],
+                style = look.blobAt((commit.sha.hashCode() and 0x7fffffff)),
                 size = 16.dp,
                 modifier = Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 10.dp),
             )

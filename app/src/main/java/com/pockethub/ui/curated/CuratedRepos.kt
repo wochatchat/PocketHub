@@ -61,6 +61,7 @@ import com.pockethub.ui.theme.Motion
 import com.pockethub.ui.theme.PlayfairFamily
 import com.pockethub.ui.theme.StyleSpec
 import com.pockethub.ui.theme.StyleLook
+import com.pockethub.ui.theme.blobAt
 
 /** Ink & Stone metric palette (same pair as the explore card). */
 private val InkStarBlue = Color(0xFF2563EB)
@@ -154,13 +155,6 @@ private fun InkReposList(
                 Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Eyebrow("pockethub · shelf", pal.secondary, tracking = 1.2f)
                     Spacer(Modifier.weight(1f))
-                    Box(
-                        Modifier.size(34.dp).clip(CircleShape).background(pal.well)
-                            .clickable { Haptics.tick(view); onNavigateToSettings() },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(Icons.Outlined.Settings, contentDescription = stringResource(R.string.curated_profile_action_settings), tint = pal.ink, modifier = Modifier.size(18.dp))
-                    }
                 }
                 Spacer(Modifier.height(22.dp))
                 InkDisplay(
@@ -467,13 +461,6 @@ private fun JewelReposList(
                     Eyebrow("pockethub · vault", pal.ink, tracking = 1.4f)
                     Spacer(Modifier.weight(1f))
                     Eyebrow(if (tab == ReposTab.STARRED) "starred" else "yours", pal.tertiary, tracking = 1.4f)
-                    Spacer(Modifier.width(10.dp))
-                    Box(
-                        Modifier.size(32.dp).clip(CircleShape).clickable { Haptics.tick(view); onNavigateToSettings() },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(Icons.Outlined.Settings, contentDescription = stringResource(R.string.curated_profile_action_settings), tint = pal.ink, modifier = Modifier.size(18.dp))
-                    }
                 }
                 Spacer(Modifier.height(22.dp))
                 when (tab) {
@@ -609,7 +596,7 @@ private fun JewelRepoCard(
     val pal = look.palette
     val view = LocalView.current
     val tone = CuratedJewelTones[index % CuratedJewelTones.size]
-    val blob = look.blobs[index % look.blobs.size]
+    val blob = look.blobAt(index)
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(

@@ -58,6 +58,8 @@ import com.pockethub.ui.theme.Hairline
 import com.pockethub.ui.theme.LexendFamily
 import com.pockethub.ui.theme.StyleLook
 import com.pockethub.ui.theme.StyleSpec
+import com.pockethub.ui.theme.jewelAt
+import com.pockethub.ui.theme.blobAt
 
 /**
  * Curated repo overview tab (redesign v2).
@@ -168,7 +170,7 @@ private fun CuratedOverviewInfoCard(
     val context = LocalContext.current
     val cardShape = RoundedCornerShape(if (jewel) look.shape.tile else look.shape.plate)
     val hueIndex = (data.id.hashCode().let { it xor (it ushr 16) } and 0x7fffffff)
-    val hue = if (jewel) pal.jewels[hueIndex % pal.jewels.size] else pal.well
+    val hue = if (jewel) pal.jewelAt(hueIndex) else pal.well
     val hasForkChip = data.fork && data.parent != null
     val homepage = data.homepage?.takeIf { it.isNotBlank() }
     val license = data.license?.let { it.spdxId ?: it.name }?.takeIf { it.isNotBlank() }
@@ -375,7 +377,7 @@ private fun CuratedOverviewInfoCard(
         }
         if (jewel && look.blobs.isNotEmpty()) {
             CornerBlob(
-                style = look.blobs[hueIndex % look.blobs.size],
+                style = look.blobAt(hueIndex),
                 size = 26.dp,
                 modifier = Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 12.dp),
             )
