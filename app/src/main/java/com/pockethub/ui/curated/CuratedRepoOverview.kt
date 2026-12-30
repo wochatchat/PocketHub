@@ -53,6 +53,7 @@ import com.pockethub.ui.components.rememberRestorableScrollState
 import com.pockethub.ui.markdown.LinkKind
 import com.pockethub.ui.markdown.MarkdownText
 import com.pockethub.ui.markdown.rememberImageResolver
+import com.pockethub.ui.theme.CornerBlob
 import com.pockethub.ui.theme.Hairline
 import com.pockethub.ui.theme.LexendFamily
 import com.pockethub.ui.theme.StyleLook
