@@ -387,6 +387,27 @@ fun PocketHubApp(
                 }
 
                 composable(Routes.PROFILE) {
+                    val curatedLook = com.pockethub.ui.theme.currentStyleLook()
+                    if (curatedLook != null) {
+                        com.pockethub.ui.curated.CuratedProfileScreen(
+                            look = curatedLook,
+                            onNavigateToSettings = { navController.navigate(Routes.SETTINGS) },
+                            onNavigateToUserDetail = { login -> navController.navigate(Routes.userDetail(login)) },
+                            onNavigateToIssue = { o, r, n -> navController.navigate(Routes.issueDetail(o, r, n)) },
+                            onNavigateToPR = { o, r, n -> navController.navigate(Routes.prDetail(o, r, n)) },
+                            onNavigateToReposTab = { tab ->
+                                navController.getBackStackEntry(Routes.HOME)
+                                    .savedStateHandle[HOME_REPOS_TAB_REQUEST] = tab.name
+                                navController.popBackStack(Routes.HOME, inclusive = false)
+                            },
+                            onNavigateToDownloads = { navController.navigate(Routes.downloads("done")) },
+                            onNavigateToHistory = { navController.navigate(Routes.HISTORY) },
+                            onNavigateToNotifications = { navController.navigate(Routes.NOTIFICATIONS) },
+                            onNavigateToLogin = { openLogin() },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        return@composable
+                    }
                     com.pockethub.ui.profile.ProfileScreen(
                         modifier = Modifier.fillMaxSize(),
                         onNavigateToSettings = { navController.navigate(Routes.SETTINGS) },
