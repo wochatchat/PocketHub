@@ -1,4 +1,4 @@
-placeholderpackage com.pockethub.ui.curated
+package com.pockethub.ui.curated
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
