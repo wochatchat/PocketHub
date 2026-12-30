@@ -46,9 +46,9 @@ import com.pockethub.data.remote.GitHubApi
 import com.pockethub.ui.components.PhAsyncImage
 import com.pockethub.ui.components.rememberRestorableListState
 import com.pockethub.ui.repo.CommitsViewModel
+import com.pockethub.ui.theme.CornerBlob
 import com.pockethub.ui.theme.Hairline
 import com.pockethub.ui.theme.LexendFamily
-import com.pockethub.ui.theme.MonoFamily
 import com.pockethub.ui.theme.StyleLook
 import com.pockethub.ui.theme.StyleSpec
 import java.text.DateFormat
