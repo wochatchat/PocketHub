@@ -260,6 +260,11 @@ private fun BranchSelector(
     onOpen: () -> Unit,
     onSelect: (String) -> Unit,
 ) {
+    val curatedLook = com.pockethub.ui.theme.currentStyleLook()
+    if (curatedLook != null) {
+        com.pockethub.ui.curated.CuratedBranchChip(curatedLook, currentRef, branches, isLoading, onOpen, onSelect)
+        return
+    }
     var expanded by remember { mutableStateOf(false) }
     Row(
         modifier = Modifier
@@ -339,6 +344,11 @@ private fun BreadcrumbBar(
     onOpenInBrowser: () -> Unit,
     onDownloadZip: () -> Unit,
 ) {
+    val curatedLook = com.pockethub.ui.theme.currentStyleLook()
+    if (curatedLook != null) {
+        com.pockethub.ui.curated.CuratedBreadcrumbBar(curatedLook, pathStack, currentPath, canGoUp, onUp, onJump, onOpenInBrowser, onDownloadZip)
+        return
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -380,6 +390,11 @@ private fun ContentRow(
     lastCommit: CodeBrowserViewModel.LastCommit? = null,
     onClick: () -> Unit,
 ) {
+    val curatedLook = com.pockethub.ui.theme.currentStyleLook()
+    if (curatedLook != null) {
+        com.pockethub.ui.curated.CuratedContentRow(curatedLook, entry, lastCommit, onClick)
+        return
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
