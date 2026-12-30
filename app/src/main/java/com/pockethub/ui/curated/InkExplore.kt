@@ -559,6 +559,10 @@ fun InkRepoCard(
                                 fontFamily = LexendFamily, fontWeight = FontWeight.Bold,
                                 fontSize = 17.sp, letterSpacing = (-0.2).sp, color = pal.ink,
                             ),
+                            // Shared element: flies into the repo masthead.
+                            modifier = Modifier.sharedElementFor(
+                                CuratedSharedKeys.repo("${item.owner}/${item.repo}"), 6.dp,
+                            ),
                         )
                         Text(
                             item.owner,

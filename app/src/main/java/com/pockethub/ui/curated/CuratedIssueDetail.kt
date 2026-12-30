@@ -355,9 +355,17 @@ private fun CuratedIssueHeader(
                 color = pal.ink,
                 size = 30,
                 maxLines = 1,
+                modifier = Modifier.sharedElementFor(
+                    CuratedSharedKeys.issue(owner, repo, number), 6.dp,
+                ),
             )
         } else {
-            InkDisplay("#$number", pal.ink, size = 34, maxLines = 1)
+            InkDisplay(
+                "#$number", pal.ink, size = 34, maxLines = 1,
+                modifier = Modifier.sharedElementFor(
+                    CuratedSharedKeys.issue(owner, repo, number), 6.dp,
+                ),
+            )
             Spacer(Modifier.height(8.dp))
             Box(Modifier.width(64.dp).height(3.dp).clip(RoundedCornerShape(2.dp)).background(IssueInkBlue))
         }

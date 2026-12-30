@@ -79,6 +79,21 @@ private fun androidx.navigation.NavBackStackEntry.routeWithArgs(): String? {
     return sb.toString().removeSuffix("?")
 }
 
+/**
+ * Supplies the destination's AnimatedContentScope to the curated shared
+ * element helper. Only destinations that can be the target of a shared
+ * element need this; the receiver comes from navigation-compose's
+ * `composable {}` lambda.
+ */
+@androidx.compose.runtime.Composable
+private inline fun androidx.compose.animation.AnimatedContentScope.provideAnimatedContentScope(
+    content: @androidx.compose.runtime.Composable () -> Unit,
+) {
+    androidx.compose.runtime.CompositionLocalProvider(
+        com.pockethub.ui.curated.LocalNavAnimatedContentScope provides this,
+    ) { content() }
+}
+
 /** All top-level and detail routes used by the navigation graph. */
 object Routes {
     const val LOGIN = "login"
@@ -168,6 +183,7 @@ object Routes {
  * remote sign-out) are all Room writes inside AccountRepository; the
  * activeAccount collector in AppStartupViewModel is the single reactor.
  */
+@OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class)
 @Composable
 fun PocketHubApp(
     themeMode: ThemeMode,
@@ -326,7 +342,16 @@ fun PocketHubApp(
                 com.pockethub.ui.components.LocalGuestMode provides isGuest,
                 com.pockethub.ui.components.LocalLoginPrompter provides loginPrompter,
             ) {
-        NavHost(
+        // Redesign v2: one shared-transition scope above the graph so a repo
+        // row in a curated list and the repo masthead are the same node
+        // travelling between destinations. Legacy screens never call
+        // sharedElementFor, so they are unaffected.
+        androidx.compose.animation.SharedTransitionLayout {
+            val curatedShareScope = this
+            androidx.compose.runtime.CompositionLocalProvider(
+                com.pockethub.ui.curated.LocalSharedTransitionScope provides curatedShareScope,
+            ) {
+            NavHost(
             navController = navController,
             // Both signed-in and guest sessions start on HOME; LOGIN is a
             // regular destination the guest reaches from a "登录" entry.
@@ -357,7 +382,7 @@ fun PocketHubApp(
                     )
                 }
 
-                composable(Routes.HOME) { backStackEntry ->
+                composable(Routes.HOME) { backStackEntry -> provideAnimatedContentScope {
                     val requestedReposTabName by backStackEntry.savedStateHandle
                         .getStateFlow(HOME_REPOS_TAB_REQUEST, "")
                         .collectAsState()
@@ -384,9 +409,9 @@ fun PocketHubApp(
                         onNavigateToNotifications = { navController.navigate(Routes.NOTIFICATIONS) },
                         onNavigateToLogin = { openLogin() },
                     )
-                }
+                }}
 
-                composable(Routes.PROFILE) {
+                composable(Routes.PROFILE) { provideAnimatedContentScope {
                     val curatedLook = com.pockethub.ui.theme.currentStyleLook()
                     if (curatedLook != null) {
                         com.pockethub.ui.curated.CuratedProfileScreen(
@@ -426,7 +451,7 @@ fun PocketHubApp(
                         onNavigateToNotifications = { navController.navigate(Routes.NOTIFICATIONS) },
                         onBack = { navController.popBackStack() },
                     )
-                }
+                }}
 
                 composable(
                     Routes.NOTIFICATIONS,
@@ -452,7 +477,7 @@ fun PocketHubApp(
                     arguments = listOf(
                         navArgument("query") { type = NavType.StringType; defaultValue = "" },
                     ),
-                ) { backStackEntry ->
+                ) { backStackEntry -> provideAnimatedContentScope {
                     val initialQuery = backStackEntry.arguments?.getString("query").orEmpty().trim()
                     com.pockethub.ui.search.SearchScreen(
                         initialQuery = initialQuery,
@@ -462,7 +487,7 @@ fun PocketHubApp(
                         onNavigateToPR = { owner, repo, n -> navController.navigate(Routes.prDetail(owner, repo, n)) },
                         onBack = { navController.popBackStack() },
                     )
-                }
+                }}
 
                 composable(
                     Routes.SETTINGS,
@@ -518,7 +543,7 @@ fun PocketHubApp(
                         navArgument("tab") { type = NavType.StringType; nullable = true; defaultValue = null },
                     ),
                     deepLinks = listOf(navDeepLink { uriPattern = Routes.DEEP_LINK_REPO }),
-                ) { backStackEntry ->
+                ) { backStackEntry -> provideAnimatedContentScope {
                     val owner = backStackEntry.arguments?.getString("owner") ?: return@composable
                     val repo = backStackEntry.arguments?.getString("repo") ?: return@composable
                     RepoDetailScreen(
@@ -540,7 +565,7 @@ fun PocketHubApp(
                         onNavigateToWorkflowRun = { runId -> navController.navigate(Routes.workflowRunDetail(owner, repo, runId)) },
                         onBack = { navController.popBackStack() },
                     )
-                }
+                }}
 
                 composable(
                     Routes.ISSUE_DETAIL,
@@ -550,7 +575,7 @@ fun PocketHubApp(
                         navArgument("number") { type = NavType.IntType },
                     ),
                     deepLinks = listOf(navDeepLink { uriPattern = Routes.DEEP_LINK_ISSUE }),
-                ) { backStackEntry ->
+                ) { provideAnimatedContentScope { backStackEntry ->
                     val owner = backStackEntry.arguments?.getString("owner") ?: return@composable
                     val repo = backStackEntry.arguments?.getString("repo") ?: return@composable
                     val number = backStackEntry.arguments?.getInt("number") ?: return@composable
@@ -567,7 +592,7 @@ fun PocketHubApp(
                         onNavigateToCommit = { o, r, sha -> navController.navigate(Routes.commitDetail(o, r, sha)) },
                         onBack = { navController.popBackStack() },
                     )
-                }
+                }}
 
                 composable(
                     Routes.PR_DETAIL,
@@ -748,7 +773,7 @@ fun PocketHubApp(
                         },
                     ),
                     deepLinks = listOf(navDeepLink { uriPattern = Routes.DEEP_LINK_USER }),
-                ) { backStackEntry ->
+                ) { backStackEntry -> provideAnimatedContentScope {
                     val login = backStackEntry.arguments?.getString("login") ?: return@composable
                     val initialFollowTab = backStackEntry.arguments?.getInt("followTab") ?: -1
                     com.pockethub.ui.user.UserDetailScreen(
@@ -761,7 +786,7 @@ fun PocketHubApp(
                         onNavigateToCommit = { o, r, sha -> navController.navigate(Routes.commitDetail(o, r, sha)) },
                         onBack = { navController.popBackStack() },
                     )
-                }
+                }}
 
                 composable(
                     Routes.IMAGE_PREVIEW,
@@ -784,6 +809,8 @@ fun PocketHubApp(
                 }
                 } // CompositionLocalProvider
             } // auth identity body
+            } // CompositionLocalProvider (shared transition scope)
+            } // SharedTransitionLayout
         } // key(authKey)
         } // Surface
 

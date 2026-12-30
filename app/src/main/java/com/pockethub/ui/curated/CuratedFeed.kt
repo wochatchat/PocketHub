@@ -147,6 +147,9 @@ internal fun CuratedFeedEventCard(
                     ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.sharedElementFor(
+                        CuratedSharedKeys.repo(repoName ?: ""), 4.dp,
+                    ),
                 )
             }
         }

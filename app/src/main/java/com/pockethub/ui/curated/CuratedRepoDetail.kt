@@ -266,7 +266,10 @@ private fun InkMasthead(look: StyleLook, owner: String, repo: String, data: Repo
             Column(Modifier.weight(1f)) {
                 Eyebrow(owner, pal.tertiary)
                 Spacer(Modifier.height(4.dp))
-                InkDisplay(text = repo, color = pal.ink, size = 30, maxLines = 2)
+                InkDisplay(
+                    text = repo, color = pal.ink, size = 30, maxLines = 2,
+                    modifier = Modifier.sharedElementFor(CuratedSharedKeys.repo("$owner/$repo"), 6.dp),
+                )
                 data?.description?.takeIf { it.isNotBlank() }?.let { desc ->
                     Spacer(Modifier.height(8.dp))
                     Text(
@@ -341,6 +344,7 @@ private fun JewelMasthead(look: StyleLook, owner: String, repo: String, data: Re
                 ),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.sharedElementFor(CuratedSharedKeys.repo("$owner/$repo"), 8.dp),
             )
             data?.description?.takeIf { it.isNotBlank() }?.let { desc ->
                 Spacer(Modifier.height(8.dp))

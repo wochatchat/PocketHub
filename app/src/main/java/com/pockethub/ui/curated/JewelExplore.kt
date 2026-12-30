@@ -510,7 +510,10 @@ private fun JewelTile(
                         fontFamily = PlayfairFamily, fontWeight = FontWeight.SemiBold,
                         fontSize = 25.sp, lineHeight = 30.sp, letterSpacing = (-0.2).sp, color = Color.White,
                     ),
-                    modifier = Modifier.padding(end = 44.dp),
+                    // Shared element: the serif name flies into the Jewel masthead.
+                    modifier = Modifier
+                        .sharedElementFor(CuratedSharedKeys.repo("${item.owner}/${item.repo}"), 8.dp)
+                        .padding(end = 44.dp),
                 )
                 if (!item.description.isNullOrBlank()) {
                     Spacer(Modifier.height(8.dp))

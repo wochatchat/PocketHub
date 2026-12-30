@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Brightness2
 import androidx.compose.material.icons.outlined.Brightness6
 import androidx.compose.material.icons.outlined.BugReport
@@ -74,7 +73,6 @@ import com.pockethub.ui.curated.CuratedPickSheet
 import com.pockethub.ui.curated.CuratedSheet
 import com.pockethub.ui.curated.CuratedSheetButton
 import com.pockethub.ui.curated.CuratedSheetTitle
-import com.pockethub.ui.curated.CuratedStyleSheet
 import com.pockethub.ui.curated.Eyebrow
 import com.pockethub.ui.curated.InkDisplay
 import com.pockethub.ui.curated.JewelHeadline
@@ -200,10 +198,6 @@ fun CuratedSettingsScreen(
                         look, Icons.Outlined.Palette, stringResource(R.string.app_style),
                         curatedValueLabel(curatedStyleLabel(appStyle, curatedStyle)),
                     ) { sheet = CuratedSettingsSheet.Style }
-                    CuratedSettingRow(
-                        look, Icons.Outlined.AutoAwesome, stringResource(R.string.curated_style),
-                        curatedValueOf(curatedStyle),
-                    ) { sheet = CuratedSettingsSheet.Look }
                     CuratedSettingRow(
                         look, Icons.Outlined.Brightness6, stringResource(R.string.follow_system_theme),
                         stringResource(R.string.follow_system_theme_desc),
@@ -395,19 +389,14 @@ fun CuratedSettingsScreen(
             appStyle = appStyle,
             curatedStyle = curatedStyle,
             followSystemTheme = followSystemTheme,
-            onPick = { style ->
+            onPickLegacy = { style ->
                 vm.setAppStyle(style)
                 vm.setThemeMode(if (com.pockethub.ui.theme.styleDef(style).isDark) ThemeMode.Dark else ThemeMode.Light)
                 vm.setCuratedStyle(null) // leaving the curated look hands off to legacy
                 sheet = null
             },
+            onPickCurated = { spec -> vm.setCuratedStyle(spec); sheet = null },
             onFollowSystem = { vm.setFollowSystemTheme(it) },
-            onDismiss = { sheet = null },
-        )
-        CuratedSettingsSheet.Look -> CuratedStyleSheet(
-            look = look,
-            current = curatedStyle,
-            onPick = { spec -> vm.setCuratedStyle(spec); sheet = null },
             onDismiss = { sheet = null },
         )
         CuratedSettingsSheet.Language -> CuratedPickSheet(
@@ -494,14 +483,7 @@ fun CuratedSettingsScreen(
     }
 }
 
-private enum class CuratedSettingsSheet { Style, Look, Language, Translate, Mirror, Doh }
-
-@Composable
-private fun curatedValueOf(spec: StyleSpec?): String = when (spec) {
-    null -> stringResource(R.string.curated_style_off)
-    StyleSpec.InkStone -> stringResource(R.string.curated_style_ink_stone)
-    StyleSpec.JewelSerifNight -> stringResource(R.string.curated_style_jewel_serif_night)
-}
+private enum class CuratedSettingsSheet { Style, Language, Translate, Mirror, Doh }
 
 @Composable
 private fun curatedValueLabel(text: String): String = text

@@ -243,26 +243,6 @@ fun CuratedTextField(
 // ── Look picker sheet (shared by both looks) ───────────────────────────────────
 
 @Composable
-fun CuratedStyleSheet(
-    look: StyleLook,
-    current: StyleSpec?,
-    onPick: (StyleSpec?) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    CuratedSheet(look, onDismiss) {
-        CuratedSheetTitle(look, "Pick your look")
-        CuratedPickRow(look, current == null, stringResource(R.string.curated_style_off), stringResource(R.string.curated_style_off_hint)) { onPick(null) }
-        StyleSpec.entries.forEach { spec ->
-            CuratedPickRow(look, current == spec, curatedStyleLabel(spec), curatedStyleHint(spec)) { onPick(spec) }
-        }
-        Spacer(Modifier.height(12.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End) {
-            CuratedSheetButton(look, stringResource(R.string.action_save), primary = true) { onDismiss() }
-        }
-    }
-}
-
-@Composable
 fun curatedStyleLabel(spec: StyleSpec): String = when (spec) {
     StyleSpec.InkStone -> stringResource(R.string.curated_style_ink_stone)
     StyleSpec.JewelSerifNight -> stringResource(R.string.curated_style_jewel_serif_night)
@@ -303,26 +283,30 @@ fun CuratedLegacyStyleSheet(
     appStyle: AppStyle?,
     curatedStyle: StyleSpec?,
     followSystemTheme: Boolean,
-    onPick: (AppStyle) -> Unit,
+    onPickLegacy: (AppStyle) -> Unit,
+    onPickCurated: (StyleSpec) -> Unit,
     onFollowSystem: (Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     CuratedSheet(look, onDismiss) {
         CuratedSheetTitle(look, stringResource(R.string.app_style))
-        if (curatedStyle != null) {
-            Text(
-                "Picking a classic style also turns the curated look off.",
-                style = TextStyle(fontFamily = LexendFamily, fontSize = 12.sp, lineHeight = 17.sp, color = look.palette.secondary),
-            )
-            Spacer(Modifier.height(8.dp))
-        }
+        // One merged appearance list: the classic presets and the two curated
+        // looks side by side, so the curated styles have no separate entry point.
         AppStyle.entries.forEach { style ->
             CuratedPickRow(
                 look = look,
                 selected = curatedStyle == null && appStyle == style,
                 title = styleDisplayName(style),
                 hint = null,
-            ) { onPick(style) }
+            ) { onPickLegacy(style) }
+        }
+        StyleSpec.entries.forEach { spec ->
+            CuratedPickRow(
+                look = look,
+                selected = curatedStyle == spec,
+                title = curatedStyleLabel(spec),
+                hint = curatedStyleHint(spec),
+            ) { onPickCurated(spec) }
         }
         Spacer(Modifier.height(8.dp))
         CuratedPickRow(look, followSystemTheme, stringResource(R.string.follow_system_theme), stringResource(R.string.follow_system_theme_desc)) {

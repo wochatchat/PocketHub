@@ -377,6 +377,21 @@ private fun InkActionFlow(actions: List<ProfileAction>, look: StyleLook) {
 }
 
 @Composable
+
+/**
+ * Shared element for the issue number pill: the list row's `#42` flies into
+ * the issue detail headline. Returns a plain Modifier when the row has no
+ * owner/repo (e.g. search results without repo context) so the element simply
+ * does not participate.
+ */
+@Composable
+private fun issueNumberSharedModifier(issue: com.pockethub.data.model.Issue): Modifier {
+    val ownerRepo = issueOwnerRepo(issue) ?: return Modifier
+    return Modifier.sharedElementFor(
+        CuratedSharedKeys.issue(ownerRepo.first, ownerRepo.second, issue.number), 4.dp,
+    )
+}
+
 private fun InkTaskRow(issue: com.pockethub.data.model.Issue, look: StyleLook, onClick: () -> Unit) {
     val pal = look.palette
     val isPr = issue.pullRequest != null
@@ -439,6 +454,7 @@ private fun InkTaskRow(issue: com.pockethub.data.model.Issue, look: StyleLook, o
                 Text(
                     "#${issue.number}",
                     style = TextStyle(fontFamily = LexendFamily, fontSize = 11.sp, color = pal.tertiary),
+                    modifier = issueNumberSharedModifier(issue),
                 )
             }
         }
@@ -714,7 +730,11 @@ private fun JewelTaskCard(issue: com.pockethub.data.model.Issue, index: Int, loo
                     Text(label.name, style = TextStyle(fontFamily = LexendFamily, fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.86f)))
                     Spacer(Modifier.width(12.dp))
                 }
-                Text("#${issue.number}", style = TextStyle(fontFamily = LexendFamily, fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.7f)))
+                Text(
+                    "#${issue.number}",
+                    style = TextStyle(fontFamily = LexendFamily, fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.7f)),
+                    modifier = issueNumberSharedModifier(issue),
+                )
             }
         }
         CornerBlob(

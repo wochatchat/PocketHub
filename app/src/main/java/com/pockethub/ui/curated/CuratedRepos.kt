@@ -353,6 +353,9 @@ private fun InkRepoRow(repo: Repository, rank: Int, look: StyleLook, onClick: ()
                                 fontFamily = LexendFamily, fontWeight = FontWeight.Bold,
                                 fontSize = 17.sp, letterSpacing = (-0.2).sp, color = pal.ink,
                             ),
+                            modifier = Modifier.sharedElementFor(
+                                CuratedSharedKeys.repo("${repo.owner.login}/${repo.name}"), 6.dp,
+                            ),
                         )
                         Text(
                             repo.owner.login,
@@ -634,7 +637,9 @@ private fun JewelRepoCard(
                         fontFamily = PlayfairFamily, fontWeight = FontWeight.SemiBold,
                         fontSize = 25.sp, lineHeight = 30.sp, letterSpacing = (-0.2).sp, color = Color.White,
                     ),
-                    modifier = Modifier.padding(end = 44.dp),
+                    modifier = Modifier
+                        .sharedElementFor(CuratedSharedKeys.repo("${repo.owner.login}/${repo.name}"), 8.dp)
+                        .padding(end = 44.dp),
                 )
                 if (!repo.description.isNullOrBlank()) {
                     Spacer(Modifier.height(8.dp))
