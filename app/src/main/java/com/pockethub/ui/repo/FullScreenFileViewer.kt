@@ -245,9 +245,27 @@ internal fun FullScreenFileViewer(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
+        val curatedLook = com.pockethub.ui.theme.currentStyleLook()
         Scaffold(
+            containerColor = curatedLook?.palette?.canvas ?: MaterialTheme.colorScheme.surface,
             topBar = {
-                TopBar(
+                if (curatedLook != null) {
+                    com.pockethub.ui.curated.CuratedFileViewerTopBar(
+                        look = curatedLook,
+                        owner = state.owner,
+                        repo = state.repo,
+                        path = state.viewingFile?.path ?: state.viewingFile?.name ?: "",
+                        hasContent = state.fileContent != null,
+                        onBack = onDismiss,
+                        onCopy = {
+                            state.fileContent?.let {
+                                clipboard.setText(AnnotatedString(it))
+                                Haptics.confirm(hapticView)
+                                Toast.makeText(context, context.getString(R.string.copied_toast), Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                    )
+                } else TopBar(
                     fileName = state.viewingFile?.name ?: state.repo,
                     filePath = state.viewingFile?.path ?: "",
                     treeFraction = treeFraction,
@@ -268,7 +286,7 @@ internal fun FullScreenFileViewer(
                 Modifier
                     .padding(padding)
                     .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.surface),
+                    .background(curatedLook?.palette?.canvas ?: MaterialTheme.colorScheme.surface),
             ) {
                 // The sliding unit: [file tree | divider | code body] side
                 // by side. The custom layout modifier widens the unit by the
