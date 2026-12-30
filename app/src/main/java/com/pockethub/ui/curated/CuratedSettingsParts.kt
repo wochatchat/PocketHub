@@ -273,6 +273,17 @@ fun CuratedPickSheet(
 }
 
 /**
+ * Legacy AppStyle presets still offered inside the curated shell.
+ * Neon / Lavender / Forest were retired from the picker (2026-12-30); keeping
+ * this list explicit stops them from reappearing via AppStyle.entries.
+ */
+private val CURATED_CLASSIC_STYLES: List<AppStyle> = listOf(
+    AppStyle.LinearDark,
+    AppStyle.PrimerLight,
+    AppStyle.Paper,
+)
+
+/**
  * Legacy AppStyle picker, re-worded for the curated shell. Picking a legacy
  * style clears the curated look (the screen behind then renders the legacy UI
  * again), so this is the "go back to classic" exit.
@@ -290,9 +301,11 @@ fun CuratedLegacyStyleSheet(
 ) {
     CuratedSheet(look, onDismiss) {
         CuratedSheetTitle(look, stringResource(R.string.app_style))
-        // One merged appearance list: the classic presets and the two curated
-        // looks side by side, so the curated styles have no separate entry point.
-        AppStyle.entries.forEach { style ->
+        // One merged appearance list: only the classic presets the user kept
+        // (LinearDark / PrimerLight / Paper) plus the two curated looks.
+        // Neon / Lavender / Forest were retired — do not enumerate AppStyle.entries
+        // blindly, or retired presets creep back into the picker.
+        CURATED_CLASSIC_STYLES.forEach { style ->
             CuratedPickRow(
                 look = look,
                 selected = curatedStyle == null && appStyle == style,

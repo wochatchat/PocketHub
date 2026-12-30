@@ -56,6 +56,7 @@ import com.pockethub.ui.theme.MonoFamily
 import com.pockethub.ui.theme.StyleLook
 import com.pockethub.ui.theme.StyleSpec
 import com.pockethub.ui.theme.currentStyleLook
+import com.pockethub.ui.theme.semanticColors
 
 // ── Shared bits ──────────────────────────────────────────────────────────────
 
@@ -163,8 +164,16 @@ internal fun CuratedWorkflowRunScreen(
     val loading by vm.isLoading.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
     val artifacts by vm.artifacts.collectAsStateWithLifecycle()
+    val artifactsLoading by vm.artifactsLoading.collectAsStateWithLifecycle()
+    val artifactsError by vm.artifactsError.collectAsStateWithLifecycle()
 
-    // The VM is state-scoped: it loads on init and exposes retry(owner, repo, runId).
+    // The VM is state-scoped and does NOT load on init — the legacy screen
+    // called loadRun/loadArtifacts from its own LaunchedEffect, but this
+    // curated branch early-returns before that, which left the page empty.
+    LaunchedEffect(owner, repo, runId) {
+        vm.loadRun(owner, repo, runId)
+        vm.loadArtifacts(owner, repo, runId)
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().background(pal.canvas).navigationBarsPadding(),
@@ -210,9 +219,45 @@ internal fun CuratedWorkflowRunScreen(
                     Hairline(color = pal.rule)
                     Spacer(Modifier.height(10.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        MonoLabel("run $runId", pal.secondary, size = 11)
+                        MonoLabel("run #${r?.runNumber ?: runId}", pal.secondary, size = 11)
                         Spacer(Modifier.width(10.dp))
                         MonoLabel("jobs ${jobs.size}", pal.secondary, size = 11)
+                    }
+                    if (r != null) {
+                        // Metadata block mirroring the legacy RunHeaderCard:
+                        // without it the curated page only showed a title and
+                        // "run N / jobs N", which is what the bug report saw.
+                        Spacer(Modifier.height(8.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CuratedWorkflowMetaPill(look, stringResource(R.string.wf_pill_branch), r.headBranch ?: "—")
+                            Spacer(Modifier.width(12.dp))
+                            CuratedWorkflowMetaPill(look, stringResource(R.string.wf_pill_event), r.event ?: "—")
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        MonoLabel("sha ${r.headSha?.take(7) ?: "—"}", pal.secondary, size = 10)
+                        val dt = r.createdAt?.let { curatedWorkflowDateTime(it) }
+                        if (dt != null) {
+                            Spacer(Modifier.height(2.dp))
+                            MonoLabel(stringResource(R.string.wf_started_at, dt), pal.secondary, size = 10)
+                        }
+                        // Actions: cancel (active) / re-run (completed) /
+                        // open on GitHub — same set as the legacy toolbar.
+                        val isActive = r.status == "queued" || r.status == "in_progress"
+                        val isCompleted = r.status == "completed"
+                        Spacer(Modifier.height(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (isActive) {
+                                CuratedWorkflowPillButton(look, stringResource(R.string.action_cancel_run)) { vm.cancelRun() }
+                            }
+                            if (isCompleted) {
+                                CuratedWorkflowPillButton(look, stringResource(R.string.action_rerun_run)) { vm.rerunRun() }
+                            }
+                            if (!r.htmlUrl.isNullOrBlank()) {
+                                CuratedWorkflowPillButton(look, stringResource(R.string.action_open_logs)) {
+                                    openUrl(r.htmlUrl)
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -251,16 +296,62 @@ internal fun CuratedWorkflowRunScreen(
                     )
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    MonoLabel("runner", pal.secondary, size = 11)
+                    MonoLabel(job.runnerName?.takeIf { it.isNotBlank() } ?: "no runner", pal.secondary, size = 11)
                     Spacer(Modifier.weight(1f))
                     if (job.steps.isNotEmpty()) MonoLabel("${job.steps.count { it.conclusion == "success" }}/${job.steps.size} steps", pal.secondary, size = 11)
+                }
+                // Step list: the legacy screen expands these per step; the
+                // curated card shows them inline so failures are obvious.
+                job.steps.forEach { step ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier.size(6.dp).clip(CircleShape)
+                                .background(curatedWorkflowStepColor(step.conclusion)),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            step.name.ifBlank { "#${step.number}" },
+                            style = TextStyle(fontFamily = LexendFamily, fontSize = 12.sp, color = pal.secondary),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
             }
         }
         item(key = "cwf_artifacts_header") {
             CuratedWorkflowSectionLabel(look, stringResource(R.string.workflow_artifacts_title) + " · ${artifacts.size}")
         }
+        if (artifacts.isEmpty() && artifactsLoading) {
+            item(key = "cwf_artifacts_spinner") { CuratedWorkflowSpinner(pal.ink) }
+        }
+        if (artifacts.isEmpty() && artifactsError != null) {
+            item(key = "cwf_artifacts_error") {
+                Column(Modifier.fillMaxWidth().padding(horizontal = look.metrics.margin)) {
+                    Text(artifactsError ?: "", style = TextStyle(fontFamily = LexendFamily, fontSize = 13.sp, color = pal.secondary))
+                    Spacer(Modifier.height(8.dp))
+                    CuratedWorkflowPillButton(look, stringResource(R.string.action_retry)) { vm.retryArtifacts(owner, repo, runId) }
+                }
+            }
+        }
+        if (artifacts.isEmpty() && !artifactsLoading && artifactsError == null) {
+            item(key = "cwf_artifacts_empty") {
+                Column(Modifier.fillMaxWidth().padding(horizontal = look.metrics.margin)) {
+                    Text(
+                        stringResource(R.string.workflow_artifacts_empty),
+                        style = TextStyle(fontFamily = LexendFamily, fontSize = 13.sp, color = pal.secondary),
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        stringResource(R.string.workflow_artifacts_empty_hint),
+                        style = TextStyle(fontFamily = LexendFamily, fontSize = 11.sp, color = pal.tertiary),
+                    )
+                }
+            }
+        }
         items(artifacts, key = { "cwf_artifact-${it.artifact.id}" }, contentType = { "artifact" }) { ui ->
+            val art = ui.artifact
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -270,11 +361,29 @@ internal fun CuratedWorkflowRunScreen(
                     .background(pal.plate)
                     .padding(horizontal = 12.dp, vertical = 10.dp),
             ) {
-                Text(
-                    ui.artifact.name,
-                    style = TextStyle(fontFamily = LexendFamily, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = pal.ink),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        art.name,
+                        style = TextStyle(fontFamily = LexendFamily, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = pal.ink),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (!art.expired) {
+                        Spacer(Modifier.width(8.dp))
+                        CuratedWorkflowPillButton(look, stringResource(R.string.workflow_artifact_download)) {
+                            vm.downloadArtifact(owner, repo, runId, art)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(2.dp))
+                MonoLabel(
+                    buildString {
+                        append(com.pockethub.util.humanBytes(art.sizeInBytes))
+                        if (art.expired) append(" · ").append(stringResource(R.string.workflow_artifacts_expired))
+                    },
+                    if (art.expired) semanticColors().danger else pal.tertiary,
+                    size = 10,
                 )
             }
         }
@@ -419,5 +528,55 @@ internal fun CuratedWorkflowLogScreen(
                 }
             }
         }
+    }
+}
+
+/** Step / job conclusion → dot color, reusing the theme's semantic palette. */
+@androidx.compose.runtime.Composable
+private fun curatedWorkflowStepColor(conclusion: String?): Color {
+    val sem = semanticColors()
+    return when (conclusion) {
+        "success" -> sem.success
+        "failure", "timed_out", "startup_failure" -> sem.danger
+        "cancelled" -> sem.neutral
+        "skipped" -> sem.neutral
+        "in_progress", "queued", "waiting" -> sem.running
+        else -> sem.neutral
+    }
+}
+
+/** "branch / event" label pair, styled like the legacy InfoPill. */
+@androidx.compose.runtime.Composable
+private fun CuratedWorkflowMetaPill(look: StyleLook, label: String, value: String) {
+    val pal = look.palette
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        MonoLabel("$label:", pal.tertiary, size = 10)
+        Spacer(Modifier.width(4.dp))
+        Text(
+            value,
+            style = TextStyle(fontFamily = LexendFamily, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, color = pal.ink),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** Locale-aware short date+time for a run's created_at ISO string. */
+@androidx.compose.runtime.Composable
+private fun curatedWorkflowDateTime(iso: String): String? {
+    val millis = remember(iso) {
+        runCatching { java.time.OffsetDateTime.parse(iso).toInstant().toEpochMilli() }.getOrNull()
+    } ?: return null
+    val fmt = remember { java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT) }
+    return fmt.format(java.util.Date(millis))
+}
+
+/** Open an external URL (run page on github.com) in the browser. */
+@androidx.compose.runtime.Composable
+private fun openUrl(url: String?) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    if (url.isNullOrBlank()) return
+    runCatching {
+        ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))
     }
 }
