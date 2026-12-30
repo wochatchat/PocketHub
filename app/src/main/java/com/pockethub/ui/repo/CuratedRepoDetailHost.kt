@@ -317,6 +317,7 @@ internal fun CuratedRepoChrome(
         }
     }
     CuratedRepoFab(
+        modifier = Modifier.align(androidx.compose.ui.Alignment.BottomEnd),
         look = look,
         tab = current,
         onShare = onShare,
@@ -333,6 +334,7 @@ internal fun CuratedRepoChrome(
 
 @Composable
 private fun CuratedRepoFab(
+    modifier: Modifier,
     look: StyleLook,
     tab: RepoTab,
     onShare: () -> Unit,
@@ -342,32 +344,41 @@ private fun CuratedRepoFab(
 ) {
     val pal = look.palette
     val jewel = look.spec == com.pockethub.ui.theme.StyleSpec.JewelSerifNight
-    val action: (() -> Unit, androidx.compose.ui.graphics.vector.ImageVector, String)? = when (tab) {
-        RepoTab.OVERVIEW -> Triple(onShare, androidx.compose.material.icons.Icons.Outlined.Share, "share")
-        RepoTab.ISSUES -> Triple(onCreateIssue, androidx.compose.material.icons.Icons.Outlined.Add, "new issue")
-        RepoTab.RELEASES -> Triple({ onDownloads("done") }, androidx.compose.material.icons.Icons.Outlined.Download, "downloads")
-        RepoTab.WORKFLOWS -> Triple(onDispatch, androidx.compose.material.icons.Icons.Outlined.PlayArrow, "dispatch workflow")
-        else -> null
-    } ?: return
-    Box(
-        Modifier.fillMaxSize().padding(20.dp),
-        contentAlignment = androidx.compose.ui.Alignment.BottomEnd,
-    ) {
-        Box(
-            Modifier
-                .size(if (jewel) 56.dp else 52.dp)
-                .clip(androidx.compose.foundation.shape.CircleShape)
-                .background(if (jewel) pal.accent else pal.inverted)
-                .clickable { action.first() },
-            contentAlignment = androidx.compose.ui.Alignment.Center,
-        ) {
-            Icon(
-                action.second,
-                contentDescription = action.third,
-                tint = if (jewel) pal.inverted else pal.onInverted,
-                modifier = Modifier.size(22.dp),
-            )
+    val label: String
+    val icon: androidx.compose.ui.graphics.vector.ImageVector
+    val onClick: () -> Unit
+    when (tab) {
+        RepoTab.OVERVIEW -> {
+            onClick = onShare; icon = androidx.compose.material.icons.Icons.Outlined.Share; label = "share"
         }
+        RepoTab.ISSUES -> {
+            onClick = onCreateIssue; icon = androidx.compose.material.icons.Icons.Outlined.Add; label = "new issue"
+        }
+        RepoTab.RELEASES -> {
+            onClick = { onDownloads("done") }; icon = androidx.compose.material.icons.Icons.Outlined.Download; label = "downloads"
+        }
+        RepoTab.WORKFLOWS -> {
+            onClick = onDispatch; icon = androidx.compose.material.icons.Icons.Outlined.PlayArrow; label = "dispatch workflow"
+        }
+        else -> return
+    }
+    // Positioned by the parent Box alignment — a full-size wrapper would
+    // swallow every touch on the content underneath.
+    Box(
+        modifier
+            .padding(20.dp)
+            .size(if (jewel) 56.dp else 52.dp)
+            .clip(androidx.compose.foundation.shape.CircleShape)
+            .background(if (jewel) pal.accent else pal.inverted)
+            .clickable { onClick() },
+        contentAlignment = androidx.compose.ui.Alignment.Center,
+    ) {
+        Icon(
+            icon,
+            contentDescription = label,
+            tint = if (jewel) pal.inverted else pal.onInverted,
+            modifier = Modifier.size(22.dp),
+        )
     }
 }
 
