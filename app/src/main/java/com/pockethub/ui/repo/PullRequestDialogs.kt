@@ -36,7 +36,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.ModalBottomSheetDefaults
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.RadioButton
@@ -69,7 +68,7 @@ internal fun AddReviewerSheet(
         ModalBottomSheet(
             onDismissRequest = { if (!working) onDismiss() },
             sheetState = sheetState,
-            containerColor = com.pockethub.ui.theme.currentStyleLook()?.let { com.pockethub.ui.curated.curatedSheetColor(it) } ?: ModalBottomSheetDefaults.ContainerColor,
+            containerColor = com.pockethub.ui.theme.currentStyleLook()?.let { com.pockethub.ui.curated.curatedSheetColor(it) } ?: androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
             Column(
                 Modifier.padding(20.dp).fillMaxWidth(),
@@ -221,7 +220,7 @@ internal fun ReviewSheet(
         ModalBottomSheet(
             onDismissRequest = { if (!sending) onDismiss() },
             sheetState = sheetState,
-            containerColor = com.pockethub.ui.theme.currentStyleLook()?.let { com.pockethub.ui.curated.curatedSheetColor(it) } ?: ModalBottomSheetDefaults.ContainerColor,
+            containerColor = com.pockethub.ui.theme.currentStyleLook()?.let { com.pockethub.ui.curated.curatedSheetColor(it) } ?: androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
             Column(
                 Modifier.padding(20.dp).fillMaxWidth(),
