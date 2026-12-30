@@ -249,8 +249,9 @@ internal fun CuratedRepoChrome(
                             onClick = onNavigateToPR,
                             onNavigateToUser = onNavigateToUser,
                         )
-                        RepoTab.RELEASES -> ReleasesTab(
-                            releases,
+                        RepoTab.RELEASES -> com.pockethub.ui.curated.CuratedReleasesTab(
+                            look = look,
+                            releases = releases,
                             repoContext = "$owner/$repo",
                             defaultBranch = repoData?.defaultBranch,
                             canDelete = canManageReleases,
