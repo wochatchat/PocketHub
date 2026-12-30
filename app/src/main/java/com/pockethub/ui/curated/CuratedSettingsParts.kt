@@ -3,6 +3,9 @@ package com.pockethub.ui.curated
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -372,4 +375,51 @@ fun CuratedMirrorSheet(
         onSave = onSave,
         look = look,
     )
+}
+
+/** Curated guest-gate: Ink notebook card / Jewel serif plate instead of the legacy Material column. */
+@Composable
+fun CuratedGuestGate(
+    look: StyleLook,
+    onLogin: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val pal = look.palette
+    val jewel = look.spec == StyleSpec.JewelSerifNight
+    Column(
+        modifier
+            .fillMaxSize()
+            .background(pal.canvas)
+            .padding(horizontal = look.metrics.margin),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(if (jewel) look.shape.tile else look.shape.plate))
+                .background(pal.plate)
+                .padding(look.metrics.platePadding),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (jewel) {
+                    JewelHeadline("Sign in ", "to unlock", pal.accent, pal.ink, size = 24, maxLines = 2)
+                } else {
+                    InkDisplay(stringResource(R.string.guest_gate_title), pal.ink, size = 22, maxLines = 2)
+                }
+                Text(
+                    stringResource(R.string.guest_gate_subtitle),
+                    style = TextStyle(fontFamily = LexendFamily, fontSize = 13.sp, lineHeight = 19.sp, color = pal.secondary),
+                )
+                Spacer(Modifier.height(4.dp))
+                CuratedSheetButton(
+                    look = look,
+                    label = stringResource(R.string.guest_gate_action),
+                    primary = true,
+                    onClick = onLogin,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
 }

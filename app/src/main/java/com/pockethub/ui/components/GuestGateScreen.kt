@@ -31,6 +31,11 @@ fun GuestGateScreen(
     onLogin: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val look = com.pockethub.ui.theme.currentStyleLook()
+    if (look != null) {
+        com.pockethub.ui.curated.CuratedGuestGate(look = look, onLogin = onLogin, modifier = modifier)
+        return
+    }
     Column(
         modifier = modifier.fillMaxSize().padding(horizontal = 32.dp),
         verticalArrangement = Arrangement.Center,
