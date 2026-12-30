@@ -165,6 +165,7 @@ internal fun CuratedWorkflowRunScreen(
     val error by vm.error.collectAsStateWithLifecycle()
     val artifacts by vm.artifacts.collectAsStateWithLifecycle()
     val artifactsLoading by vm.artifactsLoading.collectAsStateWithLifecycle()
+    val urlContext = androidx.compose.ui.platform.LocalContext.current
     val artifactsError by vm.artifactsError.collectAsStateWithLifecycle()
 
     // The VM is state-scoped and does NOT load on init — the legacy screen
@@ -254,7 +255,7 @@ internal fun CuratedWorkflowRunScreen(
                             }
                             if (!r.htmlUrl.isNullOrBlank()) {
                                 CuratedWorkflowPillButton(look, stringResource(R.string.action_open_logs)) {
-                                    openUrl(r.htmlUrl)
+                                    openUrl(urlContext, r.htmlUrl)
                                 }
                             }
                         }
@@ -571,10 +572,8 @@ private fun curatedWorkflowDateTime(iso: String): String? {
     return fmt.format(java.util.Date(millis))
 }
 
-/** Open an external URL (run page on github.com) in the browser. */
-@androidx.compose.runtime.Composable
-private fun openUrl(url: String?) {
-    val ctx = androidx.compose.ui.platform.LocalContext.current
+/** Plain (non-composable) helper: open an external URL in the browser. */
+private fun openUrl(ctx: android.content.Context, url: String?) {
     if (url.isNullOrBlank()) return
     runCatching {
         ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))
