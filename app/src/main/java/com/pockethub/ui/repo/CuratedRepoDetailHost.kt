@@ -195,12 +195,13 @@ internal fun CuratedRepoChrome(
             ) { page ->
                 CompositionLocalProvider(LocalPagerPageActive provides (pagerState.currentPage == page)) {
                     when (tabs[page]) {
-                        RepoTab.OVERVIEW -> OverviewTab(
-                            owner,
-                            repo,
-                            repoData,
-                            readme,
-                            isLoading,
+                        RepoTab.OVERVIEW -> com.pockethub.ui.curated.CuratedRepoOverview(
+                            look = look,
+                            owner = owner,
+                            repo = repo,
+                            repoData = repoData,
+                            readme = readme,
+                            isLoading = isLoading,
                             isLoadingReadme = isLoadingReadme,
                             readmeMissing = readmeMissing,
                             translatedReadme = translatedReadme,
