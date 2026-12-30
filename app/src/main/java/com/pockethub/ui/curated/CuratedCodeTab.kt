@@ -47,7 +47,7 @@ import com.pockethub.R
 import com.pockethub.data.remote.GitHubApi
 import com.pockethub.ui.components.Haptics
 import com.pockethub.ui.repo.CodeBrowserViewModel
-import com.pockethub.ui.repo.relativeTime
+import com.pockethub.util.relativeTime
 import com.pockethub.ui.theme.LexendFamily
 import com.pockethub.ui.theme.MonoFamily
 import com.pockethub.ui.theme.StyleLook
@@ -242,7 +242,7 @@ internal fun CuratedContentRow(
     val jewel = look.spec == StyleSpec.JewelSerifNight
     val isDir = entry.type == "dir"
     val hueIndex = (entry.path.hashCode() and 0x7fffffff)
-    val tile = pal.jewels[hueIndex % pal.jewels.size]
+    val tile = if (jewel) pal.jewels[hueIndex % pal.jewels.size] else pal.well
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -326,7 +326,7 @@ internal fun CuratedCodeMessage(
             Modifier
                 .size(36.dp)
                 .clip(CircleShape)
-                .background(if (jewel) pal.jewels[0].copy(alpha = 0.28f) else pal.well),
+                .background(if (jewel) pal.jewels.first().copy(alpha = 0.28f) else pal.well),
         )
         Text(
             text,
@@ -349,7 +349,7 @@ internal fun CuratedCodeMessage(
                     .clip(RoundedCornerShape(look.shape.pill))
                     .background(if (jewel) Color.Transparent else pal.plate)
                     .then(if (jewel) Modifier.border(1.dp, pal.rule, RoundedCornerShape(look.shape.pill)) else Modifier)
-                    .clickable { Haptics.tick(androidx.compose.ui.platform.LocalView.current); onAction() }
+                    .clickable { onAction() }
                     .padding(horizontal = 14.dp, vertical = 7.dp),
             )
         }

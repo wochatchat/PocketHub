@@ -403,7 +403,7 @@ private fun CuratedIssueRow(
                 ) {
                     issue.labels.take(5).forEach { label ->
                         val hue = label.name.hashCode().let { (it xor (it ushr 16)) and 0x7fffffff }
-                        val dot = pal.jewels[hue % pal.jewels.size]
+                        val dot = if (jewel && pal.jewels.isNotEmpty()) pal.jewels[hue % pal.jewels.size] else pal.tertiary
                         Row(
                             Modifier
                                 .clip(RoundedCornerShape(look.shape.pill))

@@ -341,8 +341,9 @@ private fun JewelRunTile(
     onNavigateToWorkflowRun: (Long) -> Unit,
 ) {
     val pal = look.palette
-    val hue = pal.jewels[(run.id.hashCode() and 0x7fffffff) % pal.jewels.size]
-    val shape = RoundedCornerShape(look.shape.tile)
+    val jewel = look.spec == StyleSpec.JewelSerifNight
+    val hue = if (jewel && pal.jewels.isNotEmpty()) pal.jewels[(run.id.hashCode() and 0x7fffffff) % pal.jewels.size] else pal.well
+    val shape = RoundedCornerShape(if (jewel) look.shape.tile else look.shape.plate)
     Column(
         Modifier
             .fillMaxWidth()
