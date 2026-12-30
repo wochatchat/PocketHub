@@ -53,6 +53,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -421,7 +422,10 @@ private fun SettingsScreenLegacy(
             AppStyle.Paper,
             AppStyle.Neon,
         )
-        ModalBottomSheet(onDismissRequest = { showStyleSheet = false }, sheetState = rememberModalBottomSheetState()) {
+        ModalBottomSheet(
+            onDismissRequest = { showStyleSheet = false }, sheetState = rememberModalBottomSheetState(),
+            containerColor = com.pockethub.ui.theme.currentStyleLook()?.let { com.pockethub.ui.curated.curatedSheetColor(it) } ?: ModalBottomSheetDefaults.ContainerColor,
+        ) {
             Column(Modifier.padding(bottom = 24.dp)) {
                 Text(stringResource(R.string.app_style), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(16.dp))
                 visibleStyles.forEach { style ->
@@ -447,7 +451,10 @@ private fun SettingsScreenLegacy(
     }
 
     if (showCuratedStyleSheet) {
-        ModalBottomSheet(onDismissRequest = { showCuratedStyleSheet = false }, sheetState = rememberModalBottomSheetState()) {
+        ModalBottomSheet(
+            onDismissRequest = { showCuratedStyleSheet = false }, sheetState = rememberModalBottomSheetState(),
+            containerColor = com.pockethub.ui.theme.currentStyleLook()?.let { com.pockethub.ui.curated.curatedSheetColor(it) } ?: ModalBottomSheetDefaults.ContainerColor,
+        ) {
             Column(Modifier.padding(bottom = 24.dp)) {
                 Text(stringResource(R.string.curated_style), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(16.dp))
                 // null = legacy AppStyle/ThemeMode untouched. Selecting a legacy
@@ -465,7 +472,10 @@ private fun SettingsScreenLegacy(
     }
 
     if (showLanguageSheet) {
-        ModalBottomSheet(onDismissRequest = { showLanguageSheet = false }, sheetState = rememberModalBottomSheetState()) {
+        ModalBottomSheet(
+            onDismissRequest = { showLanguageSheet = false }, sheetState = rememberModalBottomSheetState(),
+            containerColor = com.pockethub.ui.theme.currentStyleLook()?.let { com.pockethub.ui.curated.curatedSheetColor(it) } ?: ModalBottomSheetDefaults.ContainerColor,
+        ) {
             Column(Modifier.padding(bottom = 24.dp)) {
                 Text(stringResource(R.string.language), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(16.dp))
                 AppLocale.entries.forEach { locale ->
@@ -480,7 +490,10 @@ private fun SettingsScreenLegacy(
     }
 
     if (showTranslateSheet) {
-        ModalBottomSheet(onDismissRequest = { showTranslateSheet = false }, sheetState = rememberModalBottomSheetState()) {
+        ModalBottomSheet(
+            onDismissRequest = { showTranslateSheet = false }, sheetState = rememberModalBottomSheetState(),
+            containerColor = com.pockethub.ui.theme.currentStyleLook()?.let { com.pockethub.ui.curated.curatedSheetColor(it) } ?: ModalBottomSheetDefaults.ContainerColor,
+        ) {
             Column(Modifier.padding(bottom = 24.dp)) {
                 Text(stringResource(R.string.translate_readme), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(16.dp))
                 TranslateOption(stringResource(R.string.translate_off), translateTarget == null) { vm.setTranslateTarget(null); showTranslateSheet = false }
@@ -507,7 +520,10 @@ private fun SettingsScreenLegacy(
     }
 
     if (showAbout) {
-        ModalBottomSheet(onDismissRequest = { showAbout = false }, sheetState = rememberModalBottomSheetState()) {
+        ModalBottomSheet(
+            onDismissRequest = { showAbout = false }, sheetState = rememberModalBottomSheetState(),
+            containerColor = com.pockethub.ui.theme.currentStyleLook()?.let { com.pockethub.ui.curated.curatedSheetColor(it) } ?: ModalBottomSheetDefaults.ContainerColor,
+        ) {
             AboutContent()
         }
     }

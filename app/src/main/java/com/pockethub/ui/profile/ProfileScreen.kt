@@ -51,6 +51,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -214,6 +215,7 @@ fun ProfileScreen(
     if (followSheetTab >= 0) {
         ModalBottomSheet(
             onDismissRequest = { followSheetTab = -1 },
+            containerColor = com.pockethub.ui.theme.currentStyleLook()?.let { com.pockethub.ui.curated.curatedSheetColor(it) } ?: ModalBottomSheetDefaults.ContainerColor,
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         ) {
             com.pockethub.ui.user.FollowListSheet(
