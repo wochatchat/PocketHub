@@ -286,8 +286,9 @@ internal fun CuratedRepoChrome(
                             onNavigateToUser = onNavigateToUser,
                             onCommitClick = onNavigateToCommit,
                         )
-                        RepoTab.WORKFLOWS -> WorkflowsTab(
-                            workflowRuns,
+                        RepoTab.WORKFLOWS -> com.pockethub.ui.curated.CuratedWorkflowsTab(
+                            look = look,
+                            runs = workflowRuns,
                             isLoading = isLoadingWorkflowRuns,
                             workflows = workflows,
                             branches = branches,
