@@ -42,6 +42,11 @@ import com.pockethub.ui.repo.setWorkflowFilter
 import com.pockethub.ui.download.DownloadViewModel
 import com.pockethub.ui.markdown.LocalPagerPageActive
 import com.pockethub.ui.theme.StyleLook
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.Icons
 
 /**
  * Curated chrome host for the repo detail screen (redesign v2).
@@ -349,16 +354,16 @@ private fun CuratedRepoFab(
     val onClick: () -> Unit
     when (tab) {
         RepoTab.OVERVIEW -> {
-            onClick = onShare; icon = androidx.compose.material.icons.Icons.Outlined.Share; label = "share"
+            onClick = onShare; icon = Icons.Outlined.Share; label = "share"
         }
         RepoTab.ISSUES -> {
-            onClick = onCreateIssue; icon = androidx.compose.material.icons.Icons.Outlined.Add; label = "new issue"
+            onClick = onCreateIssue; icon = Icons.Outlined.Add; label = "new issue"
         }
         RepoTab.RELEASES -> {
-            onClick = { onDownloads("done") }; icon = androidx.compose.material.icons.Icons.Outlined.Download; label = "downloads"
+            onClick = { onDownloads("done") }; icon = Icons.Outlined.Download; label = "downloads"
         }
         RepoTab.WORKFLOWS -> {
-            onClick = onDispatch; icon = androidx.compose.material.icons.Icons.Outlined.PlayArrow; label = "dispatch workflow"
+            onClick = onDispatch; icon = Icons.Outlined.PlayArrow; label = "dispatch workflow"
         }
         else -> return
     }

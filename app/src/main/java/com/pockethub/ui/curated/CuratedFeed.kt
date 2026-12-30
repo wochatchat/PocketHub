@@ -37,7 +37,6 @@ import com.pockethub.ui.theme.jewelAt
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.PaddingValues
-import com.pockethub.ui.theme.Eyebrow
 
 /**
  * Following-feed card for the curated Explore screens.
