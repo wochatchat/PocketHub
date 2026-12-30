@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pockethub.R
 import com.pockethub.ui.theme.Hairline
+import com.pockethub.ui.theme.LexendFamily
 import com.pockethub.ui.theme.PlayfairFamily
 import com.pockethub.ui.theme.StyleLook
 import com.pockethub.ui.theme.StyleSpec

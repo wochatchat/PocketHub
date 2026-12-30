@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.pockethub.ui.curated
 
 import androidx.compose.foundation.background
@@ -64,6 +66,7 @@ import com.pockethub.ui.theme.MonoFamily
 import com.pockethub.ui.theme.PlayfairFamily
 import com.pockethub.ui.theme.Hairline
 import com.pockethub.ui.theme.StyleSpec
+import com.pockethub.util.userMessage
 import com.pockethub.ui.theme.StyleLook
 import com.pockethub.ui.theme.currentStyleLook
 
@@ -194,7 +197,7 @@ fun CuratedCreateIssueScreen(
                         isSending = isSending,
                         labels = labels,
                         assignees = assignees,
-                        repoLabels = repoLabels,
+                        repoLabels = repoLabels.map { it.name },
                         assignableUsers = assignableUsers,
                         canSetMetadata = canSetMetadata,
                         onSubmit = { title, body -> vm.createIssue(owner, repo, title, body) },
@@ -370,8 +373,8 @@ private fun CuratedIssueEditor(
     initialTitle: String,
     initialBody: String,
     isSending: Boolean,
-    labels: Set<String>,
-    assignees: Set<String>,
+    labels: Collection<String>,
+    assignees: Collection<String>,
     repoLabels: List<String>,
     assignableUsers: List<com.pockethub.data.model.User>,
     canSetMetadata: Boolean,
@@ -423,7 +426,7 @@ private fun CuratedIssueEditor(
         }
         if (canSetMetadata && assignableUsers.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Eyebrow(stringResource(R.string.issue_assignees), pal.secondary)
+                Eyebrow(stringResource(R.string.assignees_section_title), pal.secondary)
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     assignableUsers.take(12).forEach { user ->
                         val selected = user.login in assignees
@@ -522,7 +525,7 @@ private fun CuratedIssueFormBody(
             style = TextStyle(fontFamily = LexendFamily, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = pal.ink),
         )
         Text(
-            stringResource(R.string.issue_form_unsupported_hint),
+            stringResource(R.string.issue_form_required_prompt),
             style = TextStyle(fontFamily = LexendFamily, fontSize = 13.sp, color = pal.secondary),
         )
         CuratedSheetButton(
