@@ -390,6 +390,7 @@ private fun issueNumberSharedModifier(issue: com.pockethub.data.model.Issue): Mo
     )
 }
 
+@Composable
 private fun InkTaskRow(issue: com.pockethub.data.model.Issue, look: StyleLook, onClick: () -> Unit) {
     val pal = look.palette
     val isPr = issue.pullRequest != null

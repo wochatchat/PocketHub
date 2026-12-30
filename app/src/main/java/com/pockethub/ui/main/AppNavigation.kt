@@ -86,7 +86,7 @@ private fun androidx.navigation.NavBackStackEntry.routeWithArgs(): String? {
  * `composable {}` lambda.
  */
 @androidx.compose.runtime.Composable
-private inline fun androidx.compose.animation.AnimatedContentScope.provideAnimatedContentScope(
+private fun androidx.compose.animation.AnimatedContentScope.provideAnimatedContentScope(
     content: @androidx.compose.runtime.Composable () -> Unit,
 ) {
     androidx.compose.runtime.CompositionLocalProvider(
@@ -431,8 +431,7 @@ fun PocketHubApp(
                             onNavigateToLogin = { openLogin() },
                             modifier = Modifier.fillMaxSize(),
                         )
-                        return@composable
-                    }
+                    } else {
                     com.pockethub.ui.profile.ProfileScreen(
                         modifier = Modifier.fillMaxSize(),
                         onNavigateToSettings = { navController.navigate(Routes.SETTINGS) },
@@ -451,6 +450,7 @@ fun PocketHubApp(
                         onNavigateToNotifications = { navController.navigate(Routes.NOTIFICATIONS) },
                         onBack = { navController.popBackStack() },
                     )
+                    }
                 }}
 
                 composable(
@@ -544,9 +544,9 @@ fun PocketHubApp(
                     ),
                     deepLinks = listOf(navDeepLink { uriPattern = Routes.DEEP_LINK_REPO }),
                 ) { backStackEntry -> provideAnimatedContentScope {
-                    val owner = backStackEntry.arguments?.getString("owner") ?: return@composable
-                    val repo = backStackEntry.arguments?.getString("repo") ?: return@composable
-                    RepoDetailScreen(
+                    val owner = backStackEntry.arguments?.getString("owner")
+                    val repo = backStackEntry.arguments?.getString("repo")
+                    if (owner != null && repo != null) RepoDetailScreen(
                         owner = owner,
                         repo = repo,
                         initialTab = backStackEntry.arguments?.getString("tab"),
@@ -576,10 +576,10 @@ fun PocketHubApp(
                     ),
                     deepLinks = listOf(navDeepLink { uriPattern = Routes.DEEP_LINK_ISSUE }),
                 ) { backStackEntry -> provideAnimatedContentScope {
-                    val owner = backStackEntry.arguments?.getString("owner") ?: return@composable
-                    val repo = backStackEntry.arguments?.getString("repo") ?: return@composable
-                    val number = backStackEntry.arguments?.getInt("number") ?: return@composable
-                    com.pockethub.ui.repo.IssueDetailScreen(
+                    val owner = backStackEntry.arguments?.getString("owner")
+                    val repo = backStackEntry.arguments?.getString("repo")
+                    val number = backStackEntry.arguments?.getInt("number")
+                    if (owner != null && repo != null && number != null) com.pockethub.ui.repo.IssueDetailScreen(
                         owner = owner,
                         repo = repo,
                         issueNumber = number,
@@ -775,9 +775,9 @@ fun PocketHubApp(
                     ),
                     deepLinks = listOf(navDeepLink { uriPattern = Routes.DEEP_LINK_USER }),
                 ) { backStackEntry -> provideAnimatedContentScope {
-                    val login = backStackEntry.arguments?.getString("login") ?: return@composable
+                    val login = backStackEntry.arguments?.getString("login")
                     val initialFollowTab = backStackEntry.arguments?.getInt("followTab") ?: -1
-                    com.pockethub.ui.user.UserDetailScreen(
+                    if (login != null) com.pockethub.ui.user.UserDetailScreen(
                         login = login,
                         initialFollowTab = initialFollowTab,
                         onNavigateToRepo = { owner, repo -> navController.navigate(Routes.repoDetail(owner, repo)) },
