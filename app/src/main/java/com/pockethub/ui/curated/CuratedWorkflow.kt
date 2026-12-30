@@ -24,6 +24,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -81,7 +83,7 @@ internal fun CuratedWorkflowMasthead(
             .padding(top = 6.dp, bottom = 10.dp),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            CuratedWorkflowCircleButton(look, androidx.compose.material.icons.Icons.AutoMirrored.Outlined.ArrowBack, "Back", onBack)
+            CuratedWorkflowCircleButton(look, Icons.AutoMirrored.Outlined.ArrowBack, "Back", onBack)
             Spacer(Modifier.width(10.dp))
             Eyebrow(eyebrow, pal.secondary, modifier = Modifier.weight(1f))
         }
