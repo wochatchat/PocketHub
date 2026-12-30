@@ -56,6 +56,7 @@ import com.pockethub.util.getCappedText
 import com.pockethub.util.userMessage
 import com.pockethub.ui.markdown.MarkdownText
 import com.pockethub.ui.components.Haptics
+import com.pockethub.ui.curated.CuratedFileViewerTopBar
 import dagger.hilt.android.lifecycle.HiltViewModel
 import android.util.Base64
 import javax.inject.Inject
@@ -172,6 +173,7 @@ fun FileViewerScreen(
     onNavigateToPR: (String, String, Int) -> Unit = { _, _, _ -> },
     onNavigateToCommit: (String, String, String) -> Unit = { _, _, _ -> },
     onNavigateToUser: (String) -> Unit = {},
+    curatedChrome: Boolean = com.pockethub.ui.theme.currentStyleLook() != null,
 ) {
     val state by vm.state.collectAsState()
     val clipboard = LocalClipboardManager.current
@@ -182,8 +184,29 @@ fun FileViewerScreen(
     BackHandler { onBack() }
 
     Scaffold(
+        containerColor = if (curatedChrome) {
+            com.pockethub.ui.theme.currentStyleLook()?.palette?.canvas
+                ?: MaterialTheme.colorScheme.surface
+        } else {
+            MaterialTheme.colorScheme.surface
+        },
         topBar = {
-            TopAppBar(
+            if (curatedChrome) {
+                CuratedFileViewerTopBar(
+                    look = com.pockethub.ui.theme.currentStyleLook()!!,
+                    owner = owner,
+                    repo = repo,
+                    path = path,
+                    hasContent = state.content != null,
+                    onBack = onBack,
+                    onCopy = {
+                        clipboard.setText(AnnotatedString(state.content.orEmpty()))
+                        Haptics.confirm(hapticView)
+                        Toast.makeText(context, context.getString(R.string.copied_toast), Toast.LENGTH_SHORT).show()
+                    },
+                )
+            }
+            if (!curatedChrome) TopAppBar(
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
@@ -230,7 +253,11 @@ fun FileViewerScreen(
             Modifier
                 .padding(padding)
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.surface),
+                .background(
+                    if (curatedChrome) com.pockethub.ui.theme.currentStyleLook()?.palette?.canvas
+                        ?: MaterialTheme.colorScheme.surface
+                    else MaterialTheme.colorScheme.surface,
+                ),
         ) {
             when {
                 state.isLoading -> com.pockethub.ui.components.SkeletonCodeLines(Modifier.fillMaxSize())

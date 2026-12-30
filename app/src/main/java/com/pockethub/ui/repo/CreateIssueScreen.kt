@@ -86,6 +86,15 @@ fun CreateIssueScreen(
     val templatesFailed by vm.templatesFailed.collectAsState()
     val uriHandler = LocalUriHandler.current
 
+    val curatedLook = com.pockethub.ui.theme.currentStyleLook()
+    if (curatedLook != null) {
+        com.pockethub.ui.curated.CuratedCreateIssueScreen(
+            look = curatedLook, owner = owner, repo = repo,
+            onBack = onBack, onIssueCreated = onIssueCreated, vm = vm,
+        )
+        return
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
