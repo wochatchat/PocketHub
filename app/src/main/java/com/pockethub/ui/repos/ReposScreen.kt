@@ -67,6 +67,27 @@ fun ReposScreen(
     onTabChanged: (ReposTab) -> Unit = {},
     vm: ReposViewModel = hiltViewModel(),
 ) {
+    val curatedLook = com.pockethub.ui.theme.currentStyleLook()
+    if (curatedLook != null) {
+        if (com.pockethub.ui.components.LocalGuestMode.current) {
+            val prompt = com.pockethub.ui.components.LocalLoginPrompter.current
+            com.pockethub.ui.components.GuestGateScreen(
+                onLogin = { prompt(com.pockethub.ui.components.LoginReason.MY_REPOS) },
+                modifier = modifier,
+            )
+        } else {
+            com.pockethub.ui.curated.CuratedReposScreen(
+                look = curatedLook,
+                vm = vm,
+                initialTab = initialTab,
+                onTabChanged = onTabChanged,
+                onNavigateToRepo = onNavigateToRepo,
+                onNavigateToUser = onNavigateToUser,
+                modifier = modifier,
+            )
+        }
+        return
+    }
     val repos by vm.repos.collectAsStateWithLifecycle()
     val isLoading by vm.isLoading.collectAsStateWithLifecycle()
     val isRefreshing by vm.isRefreshing.collectAsStateWithLifecycle()
