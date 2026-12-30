@@ -227,8 +227,9 @@ internal fun CuratedRepoChrome(
                             downloadVm = downloadVm,
                             onNavigateToDownloads = onNavigateToDownloads,
                         )
-                        RepoTab.ISSUES -> IssuesTab(
-                            issues,
+                        RepoTab.ISSUES -> com.pockethub.ui.curated.CuratedIssuesTab(
+                            look = look,
+                            issues = issues,
                             stateFilter = issueStateFilter,
                             isLoading = isLoadingIssues,
                             isLoadingMore = isLoadingMoreIssues,
@@ -239,8 +240,9 @@ internal fun CuratedRepoChrome(
                             searchQuery = issueSearchQuery,
                             onSearchQueryChange = { q -> vm.setIssueSearchQuery(owner, repo, q) },
                         )
-                        RepoTab.PRS -> PullsTab(
-                            pulls,
+                        RepoTab.PRS -> com.pockethub.ui.curated.CuratedPullsTab(
+                            look = look,
+                            pulls = pulls,
                             stateFilter = prStateFilter,
                             isLoading = isLoadingPulls,
                             isLoadingMore = isLoadingMorePulls,
