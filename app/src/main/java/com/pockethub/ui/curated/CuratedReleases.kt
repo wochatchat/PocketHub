@@ -283,7 +283,7 @@ private fun ReleaseCard(
                     )
                     Spacer(Modifier.width(6.dp))
                 }
-                MonoLabel(metaParts.joinToString(" · "), pal.secondary, size = 10.5)
+                MonoLabel(metaParts.joinToString(" · "), pal.secondary, size = 11)
             }
         }
 
