@@ -276,7 +276,8 @@ internal fun CuratedRepoChrome(
                             },
                             onDeleteRelease = { releaseId -> vm.deleteRelease(owner, repo, releaseId) },
                         )
-                        RepoTab.COMMITS -> CommitsTab(
+                        RepoTab.COMMITS -> com.pockethub.ui.curated.CuratedCommitsTab(
+                            look = look,
                             owner = owner,
                             repo = repo,
                             refreshTick = commitsRefreshTick,
