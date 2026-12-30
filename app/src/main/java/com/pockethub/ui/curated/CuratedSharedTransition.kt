@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedContentScope
 import androidx.compose.animation.BoundsTransform
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
-import androidx.compose.animation.SharedTransitionScope.ResizeMode
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -70,7 +69,6 @@ fun Modifier.sharedElementFor(key: Any?, cornerRadius: Dp): Modifier {
             state = rememberSharedContentState(key),
             animatedVisibilityScope = contentScope,
             boundsTransform = curatedBoundsTransform,
-            resizeMode = ResizeMode.ScaleToBounds(),
             clipInOverlayDuringTransition = OverlayClip(shape),
             placeHolderSize = SharedTransitionScope.PlaceHolderSize.animatedSize,
         )

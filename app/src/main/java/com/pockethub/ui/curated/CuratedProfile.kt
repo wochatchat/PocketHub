@@ -376,8 +376,6 @@ private fun InkActionFlow(actions: List<ProfileAction>, look: StyleLook) {
     }
 }
 
-@Composable
-
 /**
  * Shared element for the issue number pill: the list row's `#42` flies into
  * the issue detail headline. Returns a plain Modifier when the row has no

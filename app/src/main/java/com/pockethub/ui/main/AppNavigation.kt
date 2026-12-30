@@ -575,7 +575,7 @@ fun PocketHubApp(
                         navArgument("number") { type = NavType.IntType },
                     ),
                     deepLinks = listOf(navDeepLink { uriPattern = Routes.DEEP_LINK_ISSUE }),
-                ) { provideAnimatedContentScope { backStackEntry ->
+                ) { backStackEntry -> provideAnimatedContentScope {
                     val owner = backStackEntry.arguments?.getString("owner") ?: return@composable
                     val repo = backStackEntry.arguments?.getString("repo") ?: return@composable
                     val number = backStackEntry.arguments?.getInt("number") ?: return@composable
@@ -592,7 +592,8 @@ fun PocketHubApp(
                         onNavigateToCommit = { o, r, sha -> navController.navigate(Routes.commitDetail(o, r, sha)) },
                         onBack = { navController.popBackStack() },
                     )
-                }}
+                    }
+                }
 
                 composable(
                     Routes.PR_DETAIL,
