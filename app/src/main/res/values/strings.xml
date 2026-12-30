@@ -788,6 +788,11 @@
     <string name="curated_repo_view_github">View on GitHub</string>
     <string name="curated_profile_action_issues">Issues</string>
     <string name="curated_profile_action_prs">Pull requests</string>
+    <string name="curated_profile_work">Work list</string>
+    <string name="curated_profile_work_hint">Issues &amp; PRs that involve you</string>
+    <string name="curated_profile_work_empty">Nothing to handle — you\'re all caught up.</string>
+    <string name="curated_profile_work_failed">Couldn\'t load your work list.</string>
+    <string name="curated_profile_work_retry">Try again</string>
     <string name="curated_profile_action_starred">Starred</string>
     <string name="curated_profile_action_downloads">Downloads</string>
     <string name="curated_profile_action_history">History</string>

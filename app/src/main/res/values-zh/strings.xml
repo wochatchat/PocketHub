@@ -787,6 +787,11 @@
     <string name="curated_repo_view_github">在 GitHub 上查看</string>
     <string name="curated_profile_action_issues">议题</string>
     <string name="curated_profile_action_prs">合并请求</string>
+    <string name="curated_profile_work">工作台</string>
+    <string name="curated_profile_work_hint">与你相关的议题与合并请求</string>
+    <string name="curated_profile_work_empty">没有需要处理的内容，已全部搞定。</string>
+    <string name="curated_profile_work_failed">工作台加载失败。</string>
+    <string name="curated_profile_work_retry">重试</string>
     <string name="curated_profile_action_starred">已标星</string>
     <string name="curated_profile_action_downloads">下载</string>
     <string name="curated_profile_action_history">历史</string>
