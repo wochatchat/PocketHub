@@ -120,6 +120,13 @@ fun WorkflowLogScreen(
     vm: WorkflowLogViewModel = hiltViewModel(),
     downloadVm: DownloadViewModel = hiltViewModel(),
 ) {
+    com.pockethub.ui.theme.currentStyleLook()?.let { look ->
+        com.pockethub.ui.curated.CuratedWorkflowLogScreen(
+            look = look, owner = owner, repo = repo, runId = runId, jobId = jobId,
+            onBack = onBack, vm = vm,
+        )
+        return
+    }
     val state by vm.state.collectAsStateWithLifecycle()
     val expandedSteps by vm.expandedSteps.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current

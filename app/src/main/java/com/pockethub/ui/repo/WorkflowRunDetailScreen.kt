@@ -80,6 +80,13 @@ fun WorkflowRunDetailScreen(
     onOpenJobLogs: (GitHubApi.WorkflowJob) -> Unit = {},
     vm: WorkflowRunDetailViewModel = hiltViewModel(),
 ) {
+    com.pockethub.ui.theme.currentStyleLook()?.let { look ->
+        com.pockethub.ui.curated.CuratedWorkflowRunScreen(
+            look = look, owner = owner, repo = repo, runId = runId,
+            onBack = onBack, onOpenLog = { job -> onOpenJobLogs(job) }, vm = vm,
+        )
+        return
+    }
     val run by vm.run.collectAsStateWithLifecycle()
     val jobs by vm.jobs.collectAsStateWithLifecycle()
     val isLoading by vm.isLoading.collectAsStateWithLifecycle()

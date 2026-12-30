@@ -1,0 +1,421 @@
+placeholderpackage com.pockethub.ui.curated
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pockethub.R
+import com.pockethub.data.remote.GitHubApi
+import com.pockethub.ui.repo.WorkflowLogViewModel
+import com.pockethub.ui.repo.WorkflowRunDetailViewModel
+import com.pockethub.ui.theme.Hairline
+import com.pockethub.ui.theme.LexendFamily
+import com.pockethub.ui.theme.MonoFamily
+import com.pockethub.ui.theme.StyleLook
+import com.pockethub.ui.theme.StyleSpec
+import com.pockethub.ui.theme.currentStyleLook
+
+// ── Shared bits ──────────────────────────────────────────────────────────────
+
+/**
+ * Curated chrome for the workflow screens: a curated masthead replaces the
+ * legacy Material TopAppBar while the body below stays legacy-Material.
+ * Keeps the transition to Ink/Jewel purely additive.
+ */
+@Composable
+internal fun CuratedWorkflowMasthead(
+    look: StyleLook,
+    eyebrow: String,
+    onBack: () -> Unit,
+    lead: String? = null,
+    payload: String? = null,
+) {
+    val pal = look.palette
+    val jewel = look.spec == StyleSpec.JewelSerifNight
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(pal.canvas)
+            .statusBarsPadding()
+            .padding(horizontal = look.metrics.margin)
+            .padding(top = 6.dp, bottom = 10.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            CuratedWorkflowCircleButton(look, androidx.compose.material.icons.Icons.AutoMirrored.Outlined.ArrowBack, "Back", onBack)
+            Spacer(Modifier.width(10.dp))
+            Eyebrow(eyebrow, pal.secondary, modifier = Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(if (jewel) 12.dp else 8.dp))
+        if (jewel) {
+            JewelHeadline(lead = lead ?: "", payload = payload ?: "", payloadColor = pal.accent, color = pal.ink)
+        } else {
+            InkDisplay(lead ?: eyebrow, color = pal.ink)
+        }
+    }
+}
+
+@Composable
+internal fun CuratedWorkflowCircleButton(
+    look: StyleLook,
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+) {
+    val pal = look.palette
+    val jewel = look.spec == StyleSpec.JewelSerifNight
+    val size = look.shape.iconButton
+    Box(
+        (if (jewel) Modifier.border(1.dp, pal.rule, CircleShape) else Modifier)
+            .size(size)
+            .clip(CircleShape)
+            .background(if (jewel) Color.Transparent else pal.well)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = label, tint = pal.ink, modifier = Modifier.size(18.dp))
+    }
+}
+
+@Composable
+internal fun CuratedWorkflowStatusPill(look: StyleLook, status: String?, conclusion: String?) {
+    val pal = look.palette
+    val jewel = look.spec == StyleSpec.JewelSerifNight
+    val labelValue = (conclusion ?: status ?: "—").lowercase()
+    val ok = labelValue in setOf("success", "completed")
+    val bad = labelValue in setOf("failure", "cancelled", "timed_out")
+    val bg = when {
+        jewel && ok -> pal.jewels[1]
+        jewel && bad -> pal.jewels[3]
+        jewel -> pal.jewels[0]
+        ok -> pal.inverted
+        bad -> MaterialTheme.colorScheme.error
+        else -> pal.well
+    }
+    val fg = if (jewel) Color(0xFF0B0B0B) else if (ok || bad) pal.onInverted else pal.secondary
+    Text(
+        text = labelValue.uppercase(),
+        style = TextStyle(fontFamily = LexendFamily, fontWeight = FontWeight.SemiBold, fontSize = 10.sp, letterSpacing = 0.6.sp, color = fg),
+        modifier = Modifier
+            .clip(RoundedCornerShape(look.shape.pill))
+            .background(bg)
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+    )
+}
+
+// ── Workflow run detail ──────────────────────────────────────────────────────
+
+@Composable
+internal fun CuratedWorkflowRunScreen(
+    look: StyleLook,
+    owner: String,
+    repo: String,
+    runId: Long,
+    onBack: () -> Unit,
+    onOpenLog: (GitHubApi.WorkflowJob) -> Unit,
+    vm: WorkflowRunDetailViewModel = hiltViewModel(),
+) {
+    val pal = look.palette
+    val jewel = look.spec == StyleSpec.JewelSerifNight
+    val run by vm.run.collectAsStateWithLifecycle()
+    val jobs by vm.jobs.collectAsStateWithLifecycle()
+    val loading by vm.isLoading.collectAsStateWithLifecycle()
+    val error by vm.error.collectAsStateWithLifecycle()
+    val artifacts by vm.artifacts.collectAsStateWithLifecycle()
+
+    // The VM is state-scoped: it loads on init and exposes retry(owner, repo, runId).
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().background(pal.canvas).navigationBarsPadding(),
+        contentPadding = PaddingValues(bottom = look.metrics.bottomInset),
+        verticalArrangement = Arrangement.spacedBy(0.dp),
+    ) {
+        item(key = "cwf_masthead") {
+            CuratedWorkflowMasthead(
+                look = look,
+                eyebrow = "$owner/$repo",
+                onBack = onBack,
+                lead = if (jewel) "Run " else "Run #$runId",
+                payload = if (jewel) "#$runId" else null,
+            )
+        }
+        item(key = "cwf_run_card") {
+            val r = run
+            Box(Modifier.fillMaxWidth().padding(horizontal = look.metrics.margin)) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(if (jewel) look.shape.tile else look.shape.plate))
+                        .background(pal.plate)
+                        .padding(look.metrics.platePadding),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CuratedWorkflowStatusPill(look, status = r?.status, conclusion = r?.conclusion)
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = r?.name ?: "#$runId",
+                            style = TextStyle(
+                                fontFamily = if (jewel) com.pockethub.ui.theme.PlayfairFamily else MonoFamily,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.sp,
+                                color = pal.ink,
+                            ),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Hairline(color = pal.rule)
+                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        MonoLabel("run $runId", pal.secondary, size = 11)
+                        Spacer(Modifier.width(10.dp))
+                        MonoLabel("jobs ${jobs.size}", pal.secondary, size = 11)
+                    }
+                }
+            }
+        }
+        item(key = "cwf_if_loading") { if (loading) CuratedWorkflowSpinner(pal.ink) }
+        item(key = "cwf_if_error") {
+            if (error != null) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = look.metrics.margin)) {
+                    Text(error ?: "", style = TextStyle(fontFamily = LexendFamily, fontSize = 13.sp, color = pal.secondary))
+                    Spacer(Modifier.height(8.dp))
+                    CuratedWorkflowPillButton(look, stringResource(R.string.action_retry)) { vm.retry(owner, repo, runId) }
+                }
+            }
+        }
+        items(jobs, key = { "cwf_job-${it.id}" }, contentType = { "job" }) { job ->
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = look.metrics.margin)
+                    .padding(bottom = 8.dp)
+                    .clip(RoundedCornerShape(look.shape.plate))
+                    .background(pal.well)
+                    .clickable { onOpenLog(job) }
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CuratedWorkflowStatusPill(look, status = job.status, conclusion = job.conclusion)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        job.name.ifBlank { "job ${job.id}" },
+                        style = TextStyle(fontFamily = LexendFamily, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = pal.ink),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    MonoLabel("runner", pal.secondary, size = 11)
+                    Spacer(Modifier.weight(1f))
+                    if (job.steps.isNotEmpty()) MonoLabel("${job.steps.count { it.conclusion == "success" }}/${job.steps.size} steps", pal.secondary, size = 11)
+                }
+            }
+        }
+        item(key = "cwf_artifacts_header") {
+            CuratedWorkflowSectionLabel(look, stringResource(R.string.workflow_artifacts_title) + " · ${artifacts.size}")
+        }
+        items(artifacts, key = { "cwf_artifact-${it.artifact.id}" }, contentType = { "artifact" }) { ui ->
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = look.metrics.margin)
+                    .padding(bottom = 6.dp)
+                    .clip(RoundedCornerShape(look.shape.plate))
+                    .background(pal.plate)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+            ) {
+                Text(
+                    ui.artifact.name,
+                    style = TextStyle(fontFamily = LexendFamily, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = pal.ink),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CuratedWorkflowSpinner(color: Color) {
+    Row(Modifier.fillMaxWidth().padding(24.dp), horizontalArrangement = Arrangement.Center) {
+        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = color)
+    }
+}
+
+@Composable
+private fun CuratedWorkflowSectionLabel(look: StyleLook, label: String) {
+    val pal = look.palette
+    Column(Modifier.fillMaxWidth().padding(horizontal = look.metrics.margin).padding(top = 6.dp, bottom = 8.dp)) {
+        Hairline(color = pal.rule)
+        Spacer(Modifier.height(10.dp))
+        Eyebrow(label, pal.secondary)
+    }
+}
+
+@Composable
+private fun CuratedWorkflowPillButton(look: StyleLook, label: String, onClick: () -> Unit) {
+    val pal = look.palette
+    Text(
+        text = label,
+        style = TextStyle(fontFamily = LexendFamily, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = pal.onInverted),
+        modifier = Modifier
+            .clip(RoundedCornerShape(look.shape.pill))
+            .background(pal.inverted)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+    )
+}
+
+// ── Workflow job log ─────────────────────────────────────────────────────────
+
+@Composable
+internal fun CuratedWorkflowLogScreen(
+    look: StyleLook,
+    owner: String,
+    repo: String,
+    runId: Long,
+    jobId: Long,
+    onBack: () -> Unit,
+    vm: WorkflowLogViewModel = hiltViewModel(),
+) {
+    val pal = look.palette
+    val jewel = look.spec == StyleSpec.JewelSerifNight
+    val state by vm.state.collectAsStateWithLifecycle()
+    val expandedSteps by vm.expandedSteps.collectAsStateWithLifecycle()
+
+    LaunchedEffect(jobId) { vm.load(jobId) }
+
+    val parsed = state.parsed
+    val job = state.jobs.firstOrNull { it.id == state.jobId } ?: state.jobs.firstOrNull()
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().background(pal.canvas).navigationBarsPadding(),
+        contentPadding = PaddingValues(bottom = look.metrics.bottomInset),
+    ) {
+        item(key = "cwl_masthead") {
+            CuratedWorkflowMasthead(
+                look = look,
+                eyebrow = "$owner/$repo · run #$runId",
+                onBack = onBack,
+                lead = if (jewel) "Log " else (job?.name ?: "Log"),
+                payload = if (jewel) "#$jobId" else null,
+            )
+        }
+        item(key = "cwl_job") {
+            if (job != null) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = look.metrics.margin).padding(bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CuratedWorkflowStatusPill(look, status = job.status, conclusion = job.conclusion)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        job.name.ifBlank { "job $jobId" },
+                        style = TextStyle(
+                            fontFamily = if (jewel) com.pockethub.ui.theme.PlayfairFamily else LexendFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 14.sp,
+                            color = pal.ink,
+                        ),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        when {
+            state.loading && parsed == null -> item(key = "cwl_loading") { CuratedWorkflowSpinner(pal.ink) }
+            state.error != null && parsed == null -> item(key = "cwl_error") {
+                Column(Modifier.fillMaxWidth().padding(horizontal = look.metrics.margin)) {
+                    Text(state.error ?: "", style = TextStyle(fontFamily = LexendFamily, fontSize = 13.sp, color = pal.secondary))
+                }
+            }
+            parsed != null -> {
+                parsed.sections.forEach { section ->
+                    val expanded = section.number in expandedSteps
+                    item(key = "cwl_sec-${section.number}") {
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = look.metrics.margin)
+                                .padding(bottom = 6.dp)
+                                .clip(RoundedCornerShape(look.shape.plate))
+                                .background(pal.plate)
+                                .clickable { vm.toggleStep(section.number) }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                CuratedWorkflowStatusPill(look, status = section.status, conclusion = section.conclusion)
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    section.name.ifBlank { "Step ${section.number}" },
+                                    style = TextStyle(fontFamily = LexendFamily, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = pal.ink),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                    }
+                    if (expanded) {
+                        items(section.endLine - section.startLine, key = { "cwl_line-${section.number}-$it" }) { offset ->
+                            val line = section.startLine + offset
+                            Text(
+                                text = parsed.lines.getOrNull(line).orEmpty().ifBlank { " " },
+                                style = TextStyle(fontFamily = MonoFamily, fontSize = 11.sp, lineHeight = 16.sp, color = pal.secondary),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = look.metrics.margin + 4.dp)
+                                    .padding(vertical = 0.5.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
