@@ -483,6 +483,17 @@
     <string name="section_language">Language</string>
     <string name="app_language">App language</string>
     <string name="severe_issues_one_tap_summary">%1$d local severe events collected — tap to email them to the developer</string>
+    <string name="severe_report_title">Severe issues</string>
+    <string name="severe_metric_total">Total</string>
+    <string name="severe_metric_crash">Crash</string>
+    <string name="severe_metric_anr">ANR</string>
+    <string name="severe_metric_error">Error</string>
+    <string name="severe_grouped_hint">%1$d distinct problems, %2$d raw events — grouped by stack, newest first</string>
+    <string name="severe_group_meta">occurrences on %1$s · %2$s → %3$s</string>
+    <string name="severe_send_confirm_title">Send report to developer?</string>
+    <string name="severe_send_confirm_body">%1$d grouped problems (%2$d raw events) will be included in the email body.</string>
+    <string name="severe_clear_confirm_title">Clear local report log?</string>
+    <string name="severe_clear_confirm_body">Removes %1$d local events. This only affects this device; the developer will not receive them.</string>
     <string name="severe_issues_none_local">No severe issues collected locally — nothing to send</string>
     <string name="language">Language</string>
     <string name="locale_system">Follow system</string>

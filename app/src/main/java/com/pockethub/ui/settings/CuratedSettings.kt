@@ -118,6 +118,7 @@ fun CuratedSettingsScreen(
     var sheet by remember { mutableStateOf<CuratedSettingsSheet?>(null) }
     var showSignOut by remember { mutableStateOf(false) }
     var showAbout by remember { mutableStateOf(false) }
+    var showSevereReport by remember { mutableStateOf(false) }
     var updateNote by remember { mutableStateOf<String?>(null) }
     val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
     var aboutExpanded by remember { mutableStateOf(false) }
@@ -166,6 +167,18 @@ fun CuratedSettingsScreen(
     val jewel = look.spec == StyleSpec.JewelSerifNight
     val pal = look.palette
     val view = androidx.compose.ui.platform.LocalView.current
+
+    if (showSevereReport) {
+        val issueEvents by vm.issueEvents.collectAsState()
+        SevereReportScreen(
+            look = look,
+            events = issueEvents,
+            onBack = { showSevereReport = false; vm.refreshIssueCount() },
+            onRefresh = { vm.refreshIssueCount() },
+            onClear = { vm.clearIssueLog() },
+        )
+        return
+    }
 
     Box(Modifier.fillMaxSize().background(pal.canvas)) {
         LazyColumn(
@@ -315,19 +328,14 @@ fun CuratedSettingsScreen(
             item(key = "severe_head") { settingsSection(look, stringResource(R.string.section_severe_issues)) }
             item(key = "severe") {
                 CuratedSettingRow(
-                    look, Icons.Outlined.BugReport, stringResource(R.string.severe_issues_send_now),
-                    curatedValueLabel(stringResource(R.string.severe_issues_one_tap_summary, issueCount)),
-                    enabled = issueCount > 0,
+                    look, Icons.Outlined.BugReport, stringResource(R.string.section_severe_issues),
+                    curatedValueLabel(
+                        if (issueCount > 0) stringResource(R.string.severe_issues_one_tap_summary, issueCount)
+                        else stringResource(R.string.severe_issues_none_local),
+                    ),
                 ) {
-                    scope.launch {
-                        val events = vm.issueEvents()
-                        if (events.isEmpty()) {
-                            snackbar.showSnackbar(context.getString(R.string.severe_issues_none_local))
-                        } else {
-                            sendIssueReportByEmail(context, events)
-                            vm.clearIssueLog()
-                        }
-                    }
+                    vm.refreshIssueCount()
+                    showSevereReport = true
                 }
             }
 

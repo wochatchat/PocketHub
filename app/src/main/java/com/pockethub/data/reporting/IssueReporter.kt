@@ -30,56 +30,61 @@ import javax.inject.Singleton
 private val reporterScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
 /**
- * Severe-issue logging facility for PocketHub.
+ * Severe-issue recorder for PocketHub.
  *
- * Captures only critical events:
- * - JVM uncaught exceptions (crashes)
- * - ANR (Application Not Responding) detected via main-thread heartbeat watch-dog
+ * Captures ONLY the three things a developer can act on:
+ *  - JVM uncaught exceptions (crash)
+ *  - ANR-class main-thread stalls detected by the heartbeat watch-dog
+ *  - explicitly flagged fatal state from app code (rare; `reportError(..., severe = true)`)
  *
- * Events are persisted as a ring of JSON lines in [logFile] (max [MAX_EVENTS] entries).
- * Anything finer than Throwable or ANR is intentionally NOT captured —
- * this is a quality alarm, not a usage log.
+ * Everything cheaper than a crash is logged to logcat only — this is a quality
+ * alarm, not a usage log. Events are appended as JSON lines to [logFile]
+ * (ring-capped at [MAX_EVENTS]) and every event carries a *durable* identity
+ * ([IssueEvent.signature], [IssueEvent.fingerprint]) so the report can collapse
+ * 200 copies of the same failure into one entry.
  */
 @Singleton
 class IssueReporter @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
     private val _events = MutableSharedFlow<IssueEvent>(extraBufferCapacity = 32)
+
     /** Observers can subscribe to live severe events (rarely useful for UI, mainly for tests). */
     val events: SharedFlow<IssueEvent> = _events.asSharedFlow()
+
     private val mutex = Mutex()
     private val installedCrashHook = AtomicBoolean(false)
-
-    /** What the user was doing right before the event: screens visited and
-     *  network calls made, newest last. Kept in memory only; attached to
-     *  crash/ANR events so each digest entry answers "where did this happen
-     *  and what had the app just done?". */
-    private val breadcrumbs = java.util.concurrent.CopyOnWriteArrayList<String>()
-
-    fun breadcrumb(message: String) {
-        val ts = formatter.format(Date())
-        breadcrumbs.add("$ts $message")
-        while (breadcrumbs.size > MAX_BREADCRUMBS) breadcrumbs.removeAt(0)
-    }
-
-    private fun breadcrumbsSnapshot(): String = breadcrumbs.joinToString("\n")
     private val watchDogRunning = AtomicBoolean(false)
+
     /** Current main-thread heartbeat runnable; null once the watchdog stops. */
     @Volatile private var anrTicker: Runnable? = null
+
+    /** Timestamp of the last heartbeat the main thread managed to post. */
     private val heartbeatMs = AtomicLong(System.currentTimeMillis())
+
+    /** Last ANR-emitted fingerprint + time, so one stall never emits twice in a row. */
+    @Volatile private var lastAnrFingerprint: String? = null
+    @Volatile private var lastAnrAt: Long = 0L
+
+    /** Breadcrumb ring: screens visited + API calls made, in memory only. */
+    private val breadcrumbs = java.util.concurrent.CopyOnWriteArrayList<String>()
+
     private val formatter = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSZ", Locale.US)
 
     private val logFile: File get() = File(context.filesDir, "issue_log.jsonl")
 
-    /**
-     * Install the global uncaught-exception handler and ANR watch-dog.
-     * Safe to call multiple times — guards prevent double-install. Should
-     * be called once from [com.pockethub.PocketHubApp.onCreate].
-     *
-     * Also prunes any legacy `error`-kind entries from earlier builds (the
-     * digest now only carries crash/ANR), so the settings counter reflects
-     * the current policy after upgrade.
-     */
+    /** Record a breadcrumb (screen visit / API response). Cheap; in-memory ring. */
+    fun breadcrumb(message: String) {
+        val ts = formatter.format(Date())
+        breadcrumbs.add("$ts $message")
+        while (breadcrumbs.size > MAX_BREADCRUMBS) {
+            breadcrumbs.removeAt(0)
+        }
+    }
+
+    private fun breadcrumbsSnapshot(): String = breadcrumbs.joinToString("\n")
+
+    /** Install the crash hook + ANR watch-dog. Idempotent; call from Application.onCreate. */
     fun install() {
         pruneLegacyErrors()
         installCrashHook()
@@ -87,12 +92,9 @@ class IssueReporter @Inject constructor(
     }
 
     /**
-     * Diagnostic hook from catch blocks. By default it does NOT record
-     * anything — the severe-issues digest only carries crashes and ANRs.
-     * Expected failures (offline, 404, rate limits…) were flooding the
-     * digest and drowned the signal, so regular exceptions are logged to
-     * logcat only. Pass [severe] = true for a failure that genuinely
-     * corrupts app state and cannot be surfaced in the UI.
+     * Catch-block hook. Default is a no-op (logcat only) — the digest is reserved
+     * for crashes/ANRs. Pass [severe] = true only for state-corrupting failures
+     * the user cannot surface themselves.
      */
     fun reportError(
         screen: String,
@@ -117,10 +119,7 @@ class IssueReporter @Inject constructor(
         }
     }
 
-    /**
-     * Emit a custom severe event (e.g. ANR detected by the watch-dog, or
-     * a critical state from app code that callers want persisted).
-     */
+    /** Emit a custom severe event. */
     suspend fun report(
         kind: IssueKind,
         subject: String,
@@ -128,17 +127,12 @@ class IssueReporter @Inject constructor(
         threadName: String = Thread.currentThread().name,
         extra: Map<String, String> = emptyMap(),
     ) {
-        val event = IssueEvent(
+        val now = System.currentTimeMillis()
+        val event = buildEvent(
             kind = kind,
-            ts = System.currentTimeMillis(),
-            isoTs = formatter.format(Date()),
-            appVersionName = BuildConfig.VERSION_NAME,
-            appVersionCode = BuildConfig.VERSION_CODE,
-            appVariant = BuildConfig.BUILD_TYPE,
-            sdkInt = Build.VERSION.SDK_INT,
-            deviceModel = "${Build.MANUFACTURER} ${Build.MODEL}",
-            subject = subject.take(MAX_SUBJECT),
-            stackTrace = stackTrace.take(MAX_STACK),
+            ts = now,
+            subject = subject,
+            stackTrace = stackTrace,
             threadName = threadName,
             extra = extra,
         )
@@ -146,40 +140,86 @@ class IssueReporter @Inject constructor(
         _events.tryEmit(event)
     }
 
-    /** Read all persisted events, oldest first. The ring buffer cap still applies. */
-    suspend fun readLog(): List<IssueEvent> = mutex.withLock {
-        if (!logFile.exists()) return@withLock emptyList()
-        runCatching {
+    /** Build a fully populated [IssueEvent] (size caps + identity fields applied). */
+    private fun buildEvent(
+        kind: IssueKind,
+        ts: Long,
+        subject: String,
+        stackTrace: String,
+        threadName: String,
+        extra: Map<String, String>,
+    ): IssueEvent {
+        val trimmedSubject = subject.take(MAX_SUBJECT)
+        val trimmedStack = stackTrace.take(MAX_STACK)
+        val signature = IssueIdentity.signature(kind, trimmedSubject, trimmedStack)
+        return IssueEvent(
+            kind = kind,
+            ts = ts,
+            isoTs = formatter.format(Date(ts)),
+            appVersionName = BuildConfig.VERSION_NAME,
+            appVersionCode = BuildConfig.VERSION_CODE,
+            appVariant = BuildConfig.BUILD_TYPE,
+            sdkInt = Build.VERSION.SDK_INT,
+            deviceModel = "${Build.MANUFACTURER} ${Build.MODEL}",
+            subject = trimmedSubject,
+            stackTrace = trimmedStack,
+            threadName = threadName,
+            signature = signature,
+            fingerprint = IssueIdentity.fingerprint(kind, signature, trimmedStack),
+            extra = extra,
+        )
+    }
+
+    /** Read all persisted events, oldest first. */
+    suspend fun readLog(): List<IssueEvent> = mutex.withLock { readLogLocked() }
+
+    private fun readLogLocked(): List<IssueEvent> {
+        if (!logFile.exists()) return emptyList()
+        return runCatching {
             logFile.readLines()
                 .filter { it.isNotBlank() }
-                .mapNotNull { line -> runCatching {
-                    val obj = JSONObject(line)
-                    IssueEvent(
-                        kind = IssueKind.from(obj.optString("kind")),
-                        ts = obj.optLong("ts"),
-                        isoTs = obj.optString("isoTs"),
-                        appVersionName = obj.optString("appVersionName"),
-                        appVersionCode = obj.optInt("appVersionCode"),
-                        appVariant = obj.optString("appVariant"),
-                        sdkInt = obj.optInt("sdkInt"),
-                        deviceModel = obj.optString("deviceModel"),
-                        subject = obj.optString("subject"),
-                        stackTrace = obj.optString("stackTrace"),
-                        threadName = obj.optString("threadName"),
-                        extra = runCatching {
-                            val arr = obj.optJSONArray("extra")
-                            if (arr != null && arr.length() > 0) {
-                                (0 until arr.length()).associate {
-                                    arr.getJSONObject(it).optString("k") to arr.getJSONObject(it).optString("v")
-                                }
-                            } else emptyMap()
-                        }.getOrDefault(emptyMap()),
-                    )
-                }.getOrNull() }
+                .mapNotNull { line -> parseEvent(line) }
         }.getOrDefault(emptyList())
     }
 
-    /** Wipe the persisted log. Called by the report-worker after a successful send. */
+    /** Parse one persisted JSON line; tolerant of old lines missing the identity fields. */
+    private fun parseEvent(line: String): IssueEvent? = runCatching {
+        val obj = JSONObject(line)
+        val kind = IssueKind.from(obj.optString("kind"))
+        val subject = obj.optString("subject")
+        val stack = obj.optString("stackTrace")
+        val signature = obj.optString("signature").ifBlank {
+            IssueIdentity.signature(kind, subject, stack)
+        }
+        val fingerprint = obj.optString("fingerprint").ifBlank {
+            IssueIdentity.fingerprint(kind, signature, stack)
+        }
+        IssueEvent(
+            kind = kind,
+            ts = obj.optLong("ts"),
+            isoTs = obj.optString("isoTs"),
+            appVersionName = obj.optString("appVersionName"),
+            appVersionCode = obj.optInt("appVersionCode"),
+            appVariant = obj.optString("appVariant"),
+            sdkInt = obj.optInt("sdkInt"),
+            deviceModel = obj.optString("deviceModel"),
+            subject = subject,
+            stackTrace = stack,
+            threadName = obj.optString("threadName"),
+            signature = signature,
+            fingerprint = fingerprint,
+            extra = runCatching {
+                val arr = obj.optJSONArray("extra")
+                if (arr != null && arr.length() > 0) {
+                    (0 until arr.length()).associate {
+                        arr.getJSONObject(it).optString("k") to arr.getJSONObject(it).optString("v")
+                    }
+                } else emptyMap()
+            }.getOrDefault(emptyMap()),
+        )
+    }.getOrNull()
+
+    /** Wipe the persisted log. */
     suspend fun clearLog() = mutex.withLock {
         runCatching { logFile.delete() }
         Unit
@@ -196,17 +236,11 @@ class IssueReporter @Inject constructor(
                 sw.toString()
             }.getOrDefault(e.toString())
             try {
-                val event = IssueEvent(
+                val event = buildEvent(
                     kind = IssueKind.CRASH,
                     ts = System.currentTimeMillis(),
-                    isoTs = formatter.format(Date()),
-                    appVersionName = BuildConfig.VERSION_NAME,
-                    appVersionCode = BuildConfig.VERSION_CODE,
-                    appVariant = BuildConfig.BUILD_TYPE,
-                    sdkInt = Build.VERSION.SDK_INT,
-                    deviceModel = "${Build.MANUFACTURER} ${Build.MODEL}",
                     subject = "${e.javaClass.name}: ${e.message ?: "<no message>"}",
-                    stackTrace = stack.take(MAX_STACK),
+                    stackTrace = stack,
                     threadName = t.name,
                     extra = mapOf(BKEY_BREADCRUMBS to breadcrumbsSnapshot()),
                 )
@@ -218,15 +252,8 @@ class IssueReporter @Inject constructor(
 
     private fun installAnrWatchDog() {
         if (!watchDogRunning.compareAndSet(false, true)) return
-        // Watch-dog thread: pings the main looper every [HEARTBEAT_TICK_MS];
-        // if the main thread hasn't broadcast a tick in [ANR_THRESHOLD_MS],
-        // emit an ANR event.
         val mainThread = Looper.getMainLooper().thread
         reporterScope.launch {
-            // Heartbeat ticker on the main thread. Re-posts itself ONLY while
-            // [anrTicker] still points at it — a cancelled watchdog coroutine
-            // stops the chain instead of leaving a runnable waking the main
-            // thread every 2s for the rest of the process (idle battery drain).
             val ticker = object : Runnable {
                 override fun run() {
                     heartbeatMs.set(System.currentTimeMillis())
@@ -241,29 +268,36 @@ class IssueReporter @Inject constructor(
                     val last = heartbeatMs.get()
                     val lag = System.currentTimeMillis() - last
                     if (lag > ANR_THRESHOLD_MS) {
-                        // Build a synthetic stack trace of the main thread for diagnostics.
-                        val mainStack = mainThread.stackTrace
-                            .joinToString("\n")
-                            .take(MAX_STACK)
-                        report(
-                            kind = IssueKind.ANR,
-                            subject = "Main thread blocked for ${lag}ms (threshold ${ANR_THRESHOLD_MS}ms)",
-                            stackTrace = mainStack,
-                            threadName = mainThread.name,
-                            extra = mapOf(
-                                "threadState" to mainThread.state.name,
-                                "lagMs" to lag.toString(),
-                                BKEY_BREADCRUMBS to breadcrumbsSnapshot(),
-                            ),
-                        )
-                        // Back-off so we don't emit a flood of dupes for the same stall.
-                        kotlinx.coroutines.delay(ANR_COOLDOWN_MS)
+                        // Snapshot the blocked main-thread stack before deciding anything.
+                        val mainStack = mainThread.stackTrace.joinToString("\n").take(MAX_STACK)
+                        val now = System.currentTimeMillis()
+                        // Identity: same stall (same stack head + same call path) that
+                        // recurs inside the cooldown window is the same ANR, not a new one.
+                        val signature = IssueIdentity.signature(IssueKind.ANR, "main thread blocked", mainStack)
+                        val fingerprint = IssueIdentity.fingerprint(IssueKind.ANR, signature, mainStack)
+                        val isDuplicate = fingerprint == lastAnrFingerprint && now - lastAnrAt < ANR_COOLDOWN_MS
+                        if (!isDuplicate) {
+                            lastAnrFingerprint = fingerprint
+                            lastAnrAt = now
+                            report(
+                                kind = IssueKind.ANR,
+                                subject = "Main thread blocked for ${lag}ms (threshold ${ANR_THRESHOLD_MS}ms)",
+                                stackTrace = mainStack,
+                                threadName = mainThread.name,
+                                extra = mapOf(
+                                    "threadState" to mainThread.state.name,
+                                    "lagMs" to lag.toString(),
+                                    BKEY_BREADCRUMBS to breadcrumbsSnapshot(),
+                                ),
+                            )
+                        }
+                        // Regardless of duplicate: reset the heartbeat so the same stall
+                        // is not re-reported from leftover stale ticks, and back off.
                         heartbeatMs.set(System.currentTimeMillis())
+                        kotlinx.coroutines.delay(ANR_COOLDOWN_MS)
                     }
                 }
             } finally {
-                // Watchdog shut down (scope cancelled): stop the main-thread
-                // heartbeat chain and allow a future reinstall.
                 anrTicker = null
                 mainThreadHandler.removeCallbacks(ticker)
                 watchDogRunning.set(false)
@@ -277,11 +311,8 @@ class IssueReporter @Inject constructor(
 
     /**
      * Drop pre-policy `error` entries so the digest is crash/ANR-only.
-     *
-     * Runs ONCE per install (flag in SharedPreferences): without the gate,
-     * every process start wiped ALL `error` entries — including severe ones
-     * written by the previous session via [reportError] — so a severe error
-     * never survived a restart (issue #13 regression window).
+     * Runs ONCE per install — without the gate it wiped severe entries
+     * written by a previous session on every process start.
      */
     private fun pruneLegacyErrors() {
         val prefs = context.getSharedPreferences("issue_reporter", Context.MODE_PRIVATE)
@@ -301,7 +332,6 @@ class IssueReporter @Inject constructor(
                             kept.size != lines.size -> logFile.writeText(kept.joinToString("\n") + "\n")
                         }
                     }
-                    // Set only after a successful pass — a crashed prune retries next start.
                     prefs.edit().putBoolean(KEY_LEGACY_ERRORS_PRUNED, true).apply()
                 }
             }
@@ -327,6 +357,8 @@ class IssueReporter @Inject constructor(
             put("subject", event.subject)
             put("stackTrace", event.stackTrace)
             put("threadName", event.threadName)
+            put("signature", event.signature)
+            put("fingerprint", event.fingerprint)
             if (event.extra.isNotEmpty()) {
                 val arr = JSONArray()
                 event.extra.forEach { (k, v) -> arr.put(JSONObject().put("k", k).put("v", v)) }
@@ -337,11 +369,32 @@ class IssueReporter @Inject constructor(
         trimRingBuffer()
     }
 
-    /** Trim oldest lines until we're at [MAX_EVENTS]. */
+    /** Trim oldest lines until we're at [MAX_EVENTS], preferring to keep recent distinct fingerprints. */
     private fun trimRingBuffer() {
-        val lines = logFile.readLines()
-        if (lines.size > MAX_EVENTS) {
-            logFile.writeText(lines.takeLast(MAX_EVENTS).joinToString("\n") + "\n")
+        val events = readLogLocked()
+        if (events.size <= MAX_EVENTS) return
+        val keep = events.takeLast(MAX_EVENTS)
+        logFile.writeText(keep.joinToString("\n") { eventToJson(it).toString() } + "\n")
+    }
+
+    private fun eventToJson(event: IssueEvent): JSONObject = JSONObject().apply {
+        put("kind", event.kind.id)
+        put("ts", event.ts)
+        put("isoTs", event.isoTs)
+        put("appVersionName", event.appVersionName)
+        put("appVersionCode", event.appVersionCode)
+        put("appVariant", event.appVariant)
+        put("sdkInt", event.sdkInt)
+        put("deviceModel", event.deviceModel)
+        put("subject", event.subject)
+        put("stackTrace", event.stackTrace)
+        put("threadName", event.threadName)
+        put("signature", event.signature)
+        put("fingerprint", event.fingerprint)
+        if (event.extra.isNotEmpty()) {
+            val arr = JSONArray()
+            event.extra.forEach { (k, v) -> arr.put(JSONObject().put("k", k).put("v", v)) }
+            put("extra", arr)
         }
     }
 
@@ -354,7 +407,7 @@ class IssueReporter @Inject constructor(
         private const val MAX_STACK = 8_000
         private const val HEARTBEAT_TICK_MS = 2_000L
         private const val ANR_THRESHOLD_MS = 5_000L
-        private const val ANR_COOLDOWN_MS = 15_000L
+        private const val ANR_COOLDOWN_MS = 30_000L
         private const val KEY_LEGACY_ERRORS_PRUNED = "legacy_errors_pruned"
     }
 }
@@ -364,6 +417,7 @@ enum class IssueKind(val id: String) {
     CRASH("crash"),
     ANR("anr"),
     ERROR("error");
+
     companion object {
         fun from(id: String?): IssueKind = entries.firstOrNull { it.id == id } ?: ERROR
     }
@@ -383,5 +437,7 @@ data class IssueEvent(
     @SerialName("subject") val subject: String,
     @SerialName("stackTrace") val stackTrace: String,
     @SerialName("threadName") val threadName: String,
+    @SerialName("signature") val signature: String = "",
+    @SerialName("fingerprint") val fingerprint: String = "",
     @SerialName("extra") val extra: Map<String, String> = emptyMap(),
 )

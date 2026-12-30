@@ -109,6 +109,18 @@ class SettingsViewModel @Inject constructor(
     private val _issueCount = MutableStateFlow(0)
     val issueCount: StateFlow<Int> = _issueCount
 
+    /** Raw events (oldest first): the report screen builds groups from this. */
+    private val _issueEvents = MutableStateFlow<List<com.pockethub.data.reporting.IssueEvent>>(emptyList())
+    val issueEvents: StateFlow<List<com.pockethub.data.reporting.IssueEvent>> = _issueEvents
+
+    /** Aggregated problem list, newest first (derived from [issueEvents]). */
+    val issueGroups: StateFlow<List<com.pockethub.data.reporting.IssueGroup>> = _issueEvents
+        .map { com.pockethub.data.reporting.IssueReportAggregator.group(it) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    private val _issueLoading = MutableStateFlow(false)
+    val issueLoading: StateFlow<Boolean> = _issueLoading
+
     private val _accountCount = MutableStateFlow(0)
     val accountCount: StateFlow<Int> = _accountCount
 
@@ -175,8 +187,18 @@ class SettingsViewModel @Inject constructor(
      * Snapshot the physical count of issues in the ring buffer — used by the
      * Settings screen to say "currently N severe issues collected".
      */
+    /**
+     * Reload the ring buffer snapshot: count + raw event list (groups are
+     * derived). Called on Settings open, after test-stage and after clear.
+     */
     fun refreshIssueCount() {
-        viewModelScope.launch { _issueCount.value = issueReporter.readLog().size }
+        viewModelScope.launch {
+            _issueLoading.value = true
+            val events = issueReporter.readLog()
+            _issueEvents.value = events
+            _issueCount.value = events.size
+            _issueLoading.value = false
+        }
     }
 
     /** One-shot read of the local severe-event log for the email report. */

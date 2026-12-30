@@ -418,6 +418,17 @@
     <string name="section_language">语言</string>
     <string name="app_language">App 语言</string>
     <string name="severe_issues_one_tap_summary">共 %1$d 条本地收集的严重事件，点击通过邮件发送给开发者</string>
+    <string name="severe_report_title">严重问题</string>
+    <string name="severe_metric_total">总数</string>
+    <string name="severe_metric_crash">崩溃</string>
+    <string name="severe_metric_anr">卡顿</string>
+    <string name="severe_metric_error">错误</string>
+    <string name="severe_grouped_hint">%1$d 个问题，共 %2$d 条事件 —— 按堆栈归并，最近的在前</string>
+    <string name="severe_group_meta">在 %1$s 上出现 · %2$s → %3$s</string>
+    <string name="severe_send_confirm_title">发送报告给开发者？</string>
+    <string name="severe_send_confirm_body">将把 %1$d 个问题（共 %2$d 条事件）放进邮件正文发送。</string>
+    <string name="severe_clear_confirm_title">清空本地报告日志？</string>
+    <string name="severe_clear_confirm_body">将删除本机的 %1$d 条事件。仅影响本机，开发者不会收到这些内容。</string>
     <string name="severe_issues_none_local">本地没有收集到严重问题，无需发送</string>
     <string name="language">语言</string>
     <string name="locale_system">跟随系统</string>

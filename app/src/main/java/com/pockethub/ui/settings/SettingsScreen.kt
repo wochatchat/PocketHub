@@ -143,6 +143,8 @@ private fun SettingsScreenLegacy(
     var showAbout by remember { mutableStateOf(false) }
     var showSignOutDialog by remember { mutableStateOf(false) }
     val issueCount by vm.issueCount.collectAsState()
+    val issueEvents by vm.issueEvents.collectAsState()
+    var showSevereReport by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -150,6 +152,17 @@ private fun SettingsScreenLegacy(
     // Manual update check — independent Hilt VM so the same UpdateDialog is reused.
     val updateVm: com.pockethub.ui.main.UpdateViewModel = hiltViewModel()
     val updateState by updateVm.state.collectAsState()
+
+    if (showSevereReport) {
+        com.pockethub.ui.settings.SevereReportScreen(
+            look = null,
+            events = issueEvents,
+            onBack = { showSevereReport = false; vm.refreshIssueCount() },
+            onRefresh = { vm.refreshIssueCount() },
+            onClear = { vm.clearIssueLog() },
+        )
+        return
+    }
 
     // Compute cache size once on entry so the user sees current disk usage.
     LaunchedEffect(Unit) {
@@ -344,20 +357,16 @@ private fun SettingsScreenLegacy(
                 Column {
             ListItem(
                 leadingContent = { Icon(Icons.Outlined.BugReport, contentDescription = null) },
-                headlineContent = { Text(stringResource(R.string.severe_issues_send_now)) },
+                headlineContent = { Text(stringResource(R.string.section_severe_issues)) },
                 supportingContent = {
-                    Text(stringResource(R.string.severe_issues_one_tap_summary, issueCount))
+                    Text(
+                        if (issueCount > 0) stringResource(R.string.severe_issues_one_tap_summary, issueCount)
+                        else stringResource(R.string.severe_issues_none_local),
+                    )
                 },
-                modifier = Modifier.clickable(enabled = issueCount > 0) {
-                    scope.launch {
-                        val events = vm.issueEvents()
-                        if (events.isEmpty()) {
-                            snackbarHostState.showSnackbar(context.getString(R.string.severe_issues_none_local))
-                        } else {
-                            sendIssueReportByEmail(context, events)
-                            vm.clearIssueLog()
-                        }
-                    }
+                modifier = Modifier.clickable {
+                    vm.refreshIssueCount()
+                    showSevereReport = true
                 },
             )
                 }
