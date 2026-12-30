@@ -189,9 +189,13 @@ fun CodeTab(
         }
 
         when {
-            state.isLoading && state.entries.isEmpty() && state.viewingFile == null -> com.pockethub.ui.components.SkeletonList(
-                Modifier.fillMaxSize(), rows = 8, topPadding = 8.dp,
-            )
+            state.isLoading && state.entries.isEmpty() && state.viewingFile == null -> {
+                val look = com.pockethub.ui.theme.currentStyleLook()
+                if (look != null) com.pockethub.ui.curated.CuratedCodeSkeleton(look)
+                else com.pockethub.ui.components.SkeletonList(
+                    Modifier.fillMaxSize(), rows = 8, topPadding = 8.dp,
+                )
+            }
 
             state.viewingFile != null -> FileViewerContent(
                 entry = state.viewingFile!!,
@@ -207,14 +211,24 @@ fun CodeTab(
                 },
             )
 
-            state.error != null && state.entries.isEmpty() -> Column(
-                Modifier.fillMaxSize(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Text(state.error ?: stringResource(R.string.error_load_files), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(8.dp))
-                TextButton(onClick = { vm.listDir(state.currentPath) }) { Text(stringResource(R.string.action_retry)) }
+            state.error != null && state.entries.isEmpty() -> {
+                val look = com.pockethub.ui.theme.currentStyleLook()
+                if (look != null) {
+                    com.pockethub.ui.curated.CuratedCodeMessage(
+                        look = look,
+                        text = state.error ?: stringResource(R.string.error_load_files),
+                        actionLabel = stringResource(R.string.action_retry),
+                        onAction = { vm.listDir(state.currentPath) },
+                    )
+                } else Column(
+                    Modifier.fillMaxSize(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Text(state.error ?: stringResource(R.string.error_load_files), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(8.dp))
+                    TextButton(onClick = { vm.listDir(state.currentPath) }) { Text(stringResource(R.string.action_retry)) }
+                }
             }
 
             else -> LazyColumn(

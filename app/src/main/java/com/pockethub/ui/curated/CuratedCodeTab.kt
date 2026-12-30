@@ -355,3 +355,26 @@ internal fun CuratedCodeMessage(
         }
     }
 }
+
+/** Skeleton rows for the curated code browser while the first directory listing loads. */
+@Composable
+internal fun CuratedCodeSkeleton(look: StyleLook, rows: Int = 8) {
+    val pal = look.palette
+    val jewel = look.spec == StyleSpec.JewelSerifNight
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = look.metrics.margin, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        repeat(rows) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(if (jewel) 54.dp else 48.dp)
+                    .clip(RoundedCornerShape(if (jewel) look.shape.tile else look.shape.plate))
+                    .background(if (jewel) pal.plate else pal.well),
+            )
+        }
+    }
+}
