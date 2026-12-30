@@ -66,7 +66,7 @@ object IssueIdentity {
     private fun normalizeText(text: String): String {
         var out = text
         out = HASH_RE.replace(out, "")
-        out = LAMBDA_RE.replace(out, "\\$λ")
+        out = LAMBDA_RE.replace(out, "LAMBDA")
         out = NUMBER_RE.replace(out, "N")
         out = WHITESPACE_RE.replace(out, " ")
         return out.trim()
