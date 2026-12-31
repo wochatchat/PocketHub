@@ -174,14 +174,15 @@ fun InkExploreScreen(
                 )
                 Spacer(Modifier.height(10.dp))
                 // The single electric-blue underline — signature of Ink & Stone.
-                Box(
-                    Modifier
-                        .padding(start = 142.dp)
-                        .width(96.dp)
-                        .height(3.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(STAR_BLUE),
-                )
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Box(
+                        Modifier
+                            .width(96.dp)
+                            .height(3.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(STAR_BLUE),
+                    )
+                }
                 Spacer(Modifier.height(20.dp))
                 Row(
                     Modifier.fillMaxWidth(),

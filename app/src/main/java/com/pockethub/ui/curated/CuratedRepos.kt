@@ -162,10 +162,12 @@ private fun InkReposList(
                     size = 34,
                 )
                 Spacer(Modifier.height(10.dp))
-                Box(
-                    Modifier.padding(start = 142.dp).width(96.dp).height(3.dp)
-                        .clip(RoundedCornerShape(2.dp)).background(InkStarBlue),
-                )
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Box(
+                        Modifier.width(96.dp).height(3.dp)
+                            .clip(RoundedCornerShape(2.dp)).background(InkStarBlue),
+                    )
+                }
                 Spacer(Modifier.height(18.dp))
             }
         }

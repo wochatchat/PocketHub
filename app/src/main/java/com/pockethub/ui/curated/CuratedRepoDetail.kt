@@ -545,9 +545,9 @@ private fun PillAction(
 
 
 /**
- * Dialogs for the curated repo detail path — RepoDetailScreen's legacy
- * Scaffold keeps its own copies; the curated branch returns before reaching
- * them, so this host re-creates them with state owned here.
+ * Dialogs for the repo detail screen (fork / visibility / delete / dispatch).
+ * Hosted here because both the curated branch and the legacy Scaffold render
+ * this same host — state is owned by RepoDetailScreen.
  */
 @Composable
 internal fun CuratedRepoDialogs(
