@@ -86,6 +86,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import com.pockethub.ui.markdown.LinkKind
 import com.pockethub.ui.theme.Hairline
 
