@@ -79,6 +79,10 @@ fun CuratedReleasesTab(
     val pal = look.palette
     val jewel = look.spec == StyleSpec.JewelSerifNight
     val listState = rememberRestorableListState(contentReady = releases.isNotEmpty())
+    // Held here rather than inside the lazy item lambda: per-row remember is
+    // dropped when the row scrolls out of composition, closing the confirm
+    // dialog underneath the user mid-tap.
+    var pendingDeleteId by remember { mutableStateOf<Long?>(null) }
 
     when {
         isLoading && releases.isEmpty() -> CuratedReleasesSkeleton(look)
@@ -101,7 +105,6 @@ fun CuratedReleasesTab(
             verticalArrangement = Arrangement.spacedBy(if (jewel) 12.dp else 0.dp),
         ) {
             items(releases, key = { it.id }) { release ->
-                var showDeleteConfirm by remember { mutableStateOf(false) }
                 ReleaseCard(
                     look = look,
                     jewel = jewel,
@@ -113,11 +116,11 @@ fun CuratedReleasesTab(
                     onLinkClick = onLinkClick,
                     onNavigateToUser = onNavigateToUser,
                     onDownloadAsset = onDownloadAsset,
-                    onAskDelete = { showDeleteConfirm = true },
+                    onAskDelete = { pendingDeleteId = release.id },
                 )
-                if (showDeleteConfirm) {
+                if (pendingDeleteId == release.id) {
                     AlertDialog(
-                        onDismissRequest = { if (!isDeletingRelease) showDeleteConfirm = false },
+                        onDismissRequest = { if (!isDeletingRelease) pendingDeleteId = null },
                         title = { Text(stringResource(R.string.delete_release_title)) },
                         text = {
                             Text(
@@ -128,7 +131,7 @@ fun CuratedReleasesTab(
                         confirmButton = {
                             TextButton(
                                 onClick = {
-                                    showDeleteConfirm = false
+                                    pendingDeleteId = null
                                     onDeleteRelease(release.id)
                                 },
                                 enabled = !isDeletingRelease,
@@ -136,7 +139,7 @@ fun CuratedReleasesTab(
                         },
                         dismissButton = {
                             TextButton(
-                                onClick = { showDeleteConfirm = false },
+                                onClick = { pendingDeleteId = null },
                                 enabled = !isDeletingRelease,
                             ) { Text(stringResource(R.string.action_cancel)) }
                         },

@@ -116,7 +116,11 @@ fun CuratedProfileScreen(
 
     val actions = listOf(
         ProfileAction(stringResource(R.string.curated_profile_action_issues), Icons.Outlined.TaskAlt) {
-            user?.login?.takeIf { it.isNotBlank() }?.let(onNavigateToUserDetail) ?: onNavigateToSettings()
+            // Prefer the loaded profile login; fall back to the active account
+            // while the profile request is still in flight. Never divert the
+            // tap to Settings — that read as the Issues shortcut opening the
+            // wrong screen.
+            (user?.login ?: accountLogin)?.takeIf { it.isNotBlank() }?.let(onNavigateToUserDetail)
         },
         ProfileAction(stringResource(R.string.curated_profile_action_starred), Icons.Outlined.Star) { onNavigateToReposTab(ReposTab.STARRED) },
         ProfileAction(stringResource(R.string.curated_profile_action_downloads), Icons.Outlined.Download, onNavigateToDownloads),

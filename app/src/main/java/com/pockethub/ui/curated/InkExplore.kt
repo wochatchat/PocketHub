@@ -45,6 +45,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.stringResource
+import com.pockethub.R
 import com.pockethub.data.remote.feed.DiscoverItem
 import com.pockethub.ui.components.Haptics
 import com.pockethub.ui.components.PhAsyncImage
@@ -108,6 +110,9 @@ fun InkExploreScreen(
     val trendingSource by vm.trendingSourceOption.collectAsStateWithLifecycle()
     val featuredSource by vm.featuredSourceOption.collectAsStateWithLifecycle()
     val pinnedRepos by vm.pinnedRepos.collectAsStateWithLifecycle()
+    // Hoisted out of the trendshift toolbar's lazy item: state remembered
+    // inside an item lambda dies the moment the toolbar scrolls off screen.
+    var showTrendshiftLanguages by remember { mutableStateOf(false) }
     val tsPeriodId by vm.trendshiftPeriod.collectAsStateWithLifecycle()
     val tsLang by vm.trendshiftLanguage.collectAsStateWithLifecycle()
     val tsDate by vm.trendshiftDate.collectAsStateWithLifecycle()
@@ -143,6 +148,19 @@ fun InkExploreScreen(
                     ) {
                         Icon(Icons.Outlined.Search, contentDescription = null, tint = pal.ink, modifier = Modifier.size(18.dp))
                     }
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        Modifier.size(34.dp).clip(CircleShape).background(pal.well)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = { Haptics.tick(view); onNavigateToSettings() },
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Outlined.Settings, contentDescription = null, tint = pal.ink, modifier = Modifier.size(18.dp))
+                    }
+                    Spacer(Modifier.weight(1f))
                 }
                 Spacer(Modifier.height(22.dp))
                 InkDisplay(
@@ -239,7 +257,7 @@ fun InkExploreScreen(
                 isLoading && feed.isEmpty() -> items(6, key = { "sk_feed_$it" }) { InkFeedSkeleton(look) }
                 !feedAvailable -> item(key = "feed_unavailable") {
                     Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("Following feed is unavailable.", color = pal.secondary)
+                        Text(stringResource(R.string.following_feed_unavailable_title), color = pal.secondary)
                     }
                 }
                 error != null && feed.isEmpty() -> item(key = "feed_err") {
@@ -247,7 +265,7 @@ fun InkExploreScreen(
                         Text(error ?: "", color = pal.secondary)
                         Spacer(Modifier.height(12.dp))
                         Text(
-                            "Try again",
+                            stringResource(R.string.action_retry),
                             color = STAR_BLUE,
                             modifier = Modifier.clickable { vm.refresh() },
                             fontWeight = FontWeight.SemiBold,
@@ -256,7 +274,7 @@ fun InkExploreScreen(
                 }
                 feed.isEmpty() -> item(key = "feed_empty") {
                     Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("Nothing from the people you follow yet.", color = pal.secondary)
+                        Text(stringResource(R.string.feed_empty_subtitle), color = pal.secondary)
                     }
                 }
                 else -> itemsIndexed(feed, key = { _, it -> it.id }) { index, ev ->
@@ -272,23 +290,22 @@ fun InkExploreScreen(
         } else {
             if (section == ExploreSection.FEATURED && featuredSource == FeedSourceOption.TRENDSHIFT) {
                 item(key = "ts_toolbar") {
-                    var showLangSheet by remember { mutableStateOf(false) }
                     com.pockethub.ui.explore.TrendshiftToolbar(
                         period = com.pockethub.data.remote.feed.TrendshiftPeriod.fromId(tsPeriodId),
                         dateKey = tsDate,
                         language = tsLang,
                         onPickPeriod = { p -> vm.setTrendshiftPeriod(p.id, tsLang) },
                         onPickDate = { k -> vm.setTrendshiftFilters(tsPeriodId, tsLang, k) },
-                        onOpenLanguages = { showLangSheet = true },
+                        onOpenLanguages = { showTrendshiftLanguages = true },
                     )
-                    if (showLangSheet) {
+                    if (showTrendshiftLanguages) {
                         com.pockethub.ui.explore.TrendshiftLanguageSheet(
                             current = tsLang,
                             onPick = { lang ->
-                                showLangSheet = false
+                                showTrendshiftLanguages = false
                                 vm.setTrendshiftFilters(tsPeriodId, lang, tsDate)
                             },
-                            onDismiss = { showLangSheet = false },
+                            onDismiss = { showTrendshiftLanguages = false },
                         )
                     }
                 }
@@ -300,7 +317,7 @@ fun InkExploreScreen(
                         Text(error ?: "", color = pal.secondary)
                         Spacer(Modifier.height(12.dp))
                         Text(
-                            "Try again",
+                            stringResource(R.string.action_retry),
                             color = STAR_BLUE,
                             modifier = Modifier.clickable { vm.refresh() },
                             fontWeight = FontWeight.SemiBold,
@@ -309,7 +326,7 @@ fun InkExploreScreen(
                 }
                 items.isEmpty() -> item(key = "empty") {
                     Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("Nothing here yet.", color = pal.secondary)
+                        Text(stringResource(R.string.curated_explore_empty), color = pal.secondary)
                     }
                 }
                 else -> itemsIndexed(items, key = { _, it -> it.id }) { index, item ->
@@ -643,7 +660,7 @@ fun InkRepoCard(
             ) {
                 Icon(Icons.Outlined.BookmarkBorder, contentDescription = null, tint = pal.secondary, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("Save", style = TextStyle(fontFamily = LexendFamily, fontSize = 12.sp, color = pal.secondary))
+                Text(stringResource(R.string.curated_action_save), style = TextStyle(fontFamily = LexendFamily, fontSize = 12.sp, color = pal.secondary))
             }
         }
         Spacer(Modifier.height(14.dp))

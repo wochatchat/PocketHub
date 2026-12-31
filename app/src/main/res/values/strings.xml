@@ -816,4 +816,11 @@
     <string name="curated_profile_stat_starred">Starred</string>
     <string name="curated_profile_guest">Sign in to see your profile</string>
     <string name="curated_profile_stat_repos">Repos</string>
+    <string name="curated_explore_empty">Nothing here yet.</string>
+    <string name="curated_feed_unavailable">Following feed is unavailable.</string>
+    <string name="curated_feed_empty">Nothing from the people you follow yet.</string>
+    <string name="curated_jewel_light_out">The lights went out for a moment.</string>
+    <string name="curated_jewel_wall_empty">An empty wall — for now.</string>
+    <string name="curated_explore_all">All</string>
+    <string name="curated_action_save">Save</string>
 </resources>

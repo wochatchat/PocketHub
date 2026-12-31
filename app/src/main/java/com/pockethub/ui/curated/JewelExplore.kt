@@ -53,6 +53,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.res.stringResource
+import com.pockethub.R
 import com.pockethub.data.remote.feed.DiscoverItem
 import com.pockethub.data.remote.feed.FeedSourceOption
 import com.pockethub.ui.components.Haptics
@@ -126,6 +128,9 @@ fun JewelExploreScreen(
     val trendingSource by vm.trendingSourceOption.collectAsStateWithLifecycle()
     val featuredSource by vm.featuredSourceOption.collectAsStateWithLifecycle()
     val pinnedRepos by vm.pinnedRepos.collectAsStateWithLifecycle()
+    // Hoisted out of the trendshift toolbar's lazy item: state remembered
+    // inside an item lambda dies the moment the toolbar scrolls off screen.
+    var showTrendshiftLanguages by remember { mutableStateOf(false) }
     val tsPeriodId by vm.trendshiftPeriod.collectAsStateWithLifecycle()
     val tsLang by vm.trendshiftLanguage.collectAsStateWithLifecycle()
     val tsDate by vm.trendshiftDate.collectAsStateWithLifecycle()
@@ -204,23 +209,22 @@ fun JewelExploreScreen(
 
         if (section == ExploreSection.FEATURED && featuredSource == FeedSourceOption.TRENDSHIFT) {
             item(key = "ts_toolbar") {
-                var showLangSheet by remember { mutableStateOf(false) }
                 com.pockethub.ui.explore.TrendshiftToolbar(
                     period = com.pockethub.data.remote.feed.TrendshiftPeriod.fromId(tsPeriodId),
                     dateKey = tsDate,
                     language = tsLang,
                     onPickPeriod = { p -> vm.setTrendshiftPeriod(p.id, tsLang) },
                     onPickDate = { k -> vm.setTrendshiftFilters(tsPeriodId, tsLang, k) },
-                    onOpenLanguages = { showLangSheet = true },
+                    onOpenLanguages = { showTrendshiftLanguages = true },
                 )
-                if (showLangSheet) {
+                if (showTrendshiftLanguages) {
                     com.pockethub.ui.explore.TrendshiftLanguageSheet(
                         current = tsLang,
                         onPick = { lang ->
-                            showLangSheet = false
+                            showTrendshiftLanguages = false
                             vm.setTrendshiftFilters(tsPeriodId, lang, tsDate)
                         },
-                        onDismiss = { showLangSheet = false },
+                        onDismiss = { showTrendshiftLanguages = false },
                     )
                 }
             }
@@ -232,7 +236,7 @@ fun JewelExploreScreen(
                 error != null && items.isEmpty() -> item(key = "jewel_err") {
                     Column(Modifier.fillMaxWidth().padding(24.dp)) {
                         Text(
-                            "The lights went out for a moment.",
+                            stringResource(R.string.curated_jewel_light_out),
                             color = pal.ink,
                             style = TextStyle(fontFamily = PlayfairFamily, fontSize = 22.sp, lineHeight = 29.sp),
                         )
@@ -240,7 +244,7 @@ fun JewelExploreScreen(
                         Text(error ?: "", color = pal.secondary, style = TextStyle(fontFamily = LexendFamily, fontSize = 13.sp))
                         Spacer(Modifier.height(12.dp))
                         Text(
-                            "Try again",
+                            stringResource(R.string.action_retry),
                             color = pal.accent,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.clickable { vm.refresh() },
@@ -250,7 +254,7 @@ fun JewelExploreScreen(
                 items.isEmpty() -> item(key = "jewel_empty") {
                     Column(Modifier.fillMaxWidth().padding(24.dp)) {
                         Text(
-                            "An empty wall — for now.",
+                            stringResource(R.string.curated_jewel_wall_empty),
                             color = pal.secondary,
                             style = TextStyle(fontFamily = PlayfairFamily, fontSize = 22.sp, lineHeight = 29.sp),
                         )
@@ -276,7 +280,7 @@ fun JewelExploreScreen(
                 isLoading && feed.isEmpty() -> items(3, key = { "jfeed_sk_$it" }) { JewelTileSkeleton() }
                 !feedAvailable -> item(key = "jfeed_unavailable") {
                     Text(
-                        "The following feed is unavailable.",
+                        stringResource(R.string.curated_feed_unavailable),
                         color = pal.secondary,
                         style = TextStyle(fontFamily = PlayfairFamily, fontSize = 17.sp),
                         modifier = Modifier.padding(vertical = 12.dp),
@@ -287,7 +291,7 @@ fun JewelExploreScreen(
                         Text(error ?: "", color = pal.secondary, style = TextStyle(fontFamily = LexendFamily, fontSize = 13.sp))
                         Spacer(Modifier.height(10.dp))
                         Text(
-                            "Try again",
+                            stringResource(R.string.action_retry),
                             color = pal.accent,
                             modifier = Modifier.clickable { vm.refresh() },
                             style = TextStyle(fontFamily = LexendFamily, fontWeight = FontWeight.SemiBold, fontSize = 13.sp),
@@ -296,7 +300,7 @@ fun JewelExploreScreen(
                 }
                 feed.isEmpty() -> item(key = "jfeed_empty") {
                     Text(
-                        "Nothing from the people you follow yet.",
+                        stringResource(R.string.curated_feed_empty),
                         color = pal.secondary,
                         style = TextStyle(fontFamily = PlayfairFamily, fontSize = 17.sp),
                         modifier = Modifier.padding(vertical = 12.dp),
@@ -548,7 +552,7 @@ private fun JewelTile(
                     Spacer(Modifier.weight(1f))
                     Icon(
                         Icons.Outlined.BookmarkBorder,
-                        contentDescription = "Save",
+                        contentDescription = stringResource(R.string.curated_action_save),
                         tint = Color.White.copy(alpha = 0.86f),
                         modifier = Modifier.size(18.dp).clickable { Haptics.tick(view) },
                     )

@@ -189,7 +189,7 @@ private fun InkReposList(
                     Text(error, color = pal.secondary, style = TextStyle(fontFamily = LexendFamily, fontSize = 13.sp))
                     Spacer(Modifier.height(12.dp))
                     Text(
-                        "Try again",
+                        stringResource(R.string.action_retry),
                         color = InkStarBlue,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.clickable { Haptics.tick(view); onRetry() },
@@ -261,12 +261,12 @@ private fun InkRepoTabPicker(tab: ReposTab, onTab: (ReposTab) -> Unit) {
 @Composable
 private fun InkRepoFilterRow(filter: RepoFilter, onFilter: (RepoFilter) -> Unit) {
     val labels = mapOf(
-        RepoFilter.ALL to "All",
-        RepoFilter.OWNER to "Owner",
-        RepoFilter.MEMBER to "Member",
-        RepoFilter.PUBLIC to "Public",
-        RepoFilter.PRIVATE to "Private",
-        RepoFilter.FORKS to "Forks",
+        RepoFilter.ALL to stringResource(R.string.repo_filter_all),
+        RepoFilter.OWNER to stringResource(R.string.repo_filter_owner),
+        RepoFilter.MEMBER to stringResource(R.string.repo_filter_member),
+        RepoFilter.PUBLIC to stringResource(R.string.repo_filter_public),
+        RepoFilter.PRIVATE to stringResource(R.string.repo_filter_private),
+        RepoFilter.FORKS to stringResource(R.string.repo_filter_forks),
     )
     LazyRow(
         contentPadding = PaddingValues(vertical = 6.dp),
@@ -497,7 +497,7 @@ private fun JewelReposList(
                     Text(error, color = pal.secondary, style = TextStyle(fontFamily = LexendFamily, fontSize = 13.sp))
                     Spacer(Modifier.height(12.dp))
                     Text(
-                        "Try again",
+                        stringResource(R.string.action_retry),
                         color = pal.accent,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.clickable { Haptics.tick(view); onRetry() },
@@ -567,12 +567,12 @@ private fun JewelReposPill(tab: ReposTab, onTab: (ReposTab) -> Unit) {
 @Composable
 private fun JewelRepoFilterTabs(filter: RepoFilter, onFilter: (RepoFilter) -> Unit) {
     val labels = mapOf(
-        RepoFilter.ALL to "All",
-        RepoFilter.OWNER to "Owner",
-        RepoFilter.MEMBER to "Member",
-        RepoFilter.PUBLIC to "Public",
-        RepoFilter.PRIVATE to "Private",
-        RepoFilter.FORKS to "Forks",
+        RepoFilter.ALL to stringResource(R.string.repo_filter_all),
+        RepoFilter.OWNER to stringResource(R.string.repo_filter_owner),
+        RepoFilter.MEMBER to stringResource(R.string.repo_filter_member),
+        RepoFilter.PUBLIC to stringResource(R.string.repo_filter_public),
+        RepoFilter.PRIVATE to stringResource(R.string.repo_filter_private),
+        RepoFilter.FORKS to stringResource(R.string.repo_filter_forks),
     )
     LazyRow(horizontalArrangement = Arrangement.spacedBy(22.dp), contentPadding = PaddingValues(vertical = 6.dp)) {
         items(RepoFilter.entries) { f ->

@@ -66,11 +66,16 @@ fun InkHomeScreen(
         }
     }
 
-    val inset = Modifier.padding(bottom = 92.dp)
+    // Each surface owns its own capsule clearance (Explore footer 110dp, Repos
+    // / Profile list contentPadding 132dp). Applying a second bottom inset in
+    // the shell stacked up to ~200dp of dead scroll space below the last row.
+    // Centered guest gates have no list padding of their own, so they keep a
+    // bottom inset wide enough to clear the floating capsule.
+    val guestInset = Modifier.padding(bottom = 92.dp)
     Box(Modifier.fillMaxSize().background(pal.canvas)) {
         when (selectedTab) {
             0 -> ExploreScreen(
-                modifier = inset,
+                modifier = Modifier,
                 refreshTrigger = exploreRefreshTrigger,
                 onNavigateToRepo = onNavigateToRepo,
                 onNavigateToUser = onNavigateToUser,
@@ -80,7 +85,7 @@ fun InkHomeScreen(
                 onNavigateToSettings = onNavigateToSettings,
             )
             1 -> if (isGuest) {
-                GuestGateScreen(onLogin = onNavigateToLogin, modifier = inset)
+                GuestGateScreen(onLogin = onNavigateToLogin, modifier = guestInset)
             } else {
                 CuratedReposScreen(
                     look = look,
@@ -90,11 +95,11 @@ fun InkHomeScreen(
                     onNavigateToRepo = onNavigateToRepo,
                     onNavigateToUser = onNavigateToUser,
                     onNavigateToSettings = onNavigateToSettings,
-                    modifier = inset,
+                    modifier = Modifier,
                 )
             }
             else -> if (isGuest) {
-                GuestGateScreen(onLogin = onNavigateToLogin, modifier = inset)
+                GuestGateScreen(onLogin = onNavigateToLogin, modifier = guestInset)
             } else {
                 CuratedProfileScreen(
                     look = look,
@@ -110,7 +115,7 @@ fun InkHomeScreen(
                     onNavigateToHistory = onNavigateToHistory,
                     onNavigateToNotifications = onNavigateToNotifications,
                     onNavigateToLogin = onNavigateToLogin,
-                    modifier = inset,
+                    modifier = Modifier,
                 )
             }
         }
