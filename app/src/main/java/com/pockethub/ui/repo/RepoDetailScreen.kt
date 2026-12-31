@@ -739,6 +739,25 @@ fun RepoDetailScreen(
 
 
 
+
+    // Legacy themes lost these dialogs when the curated branch moved them into
+    // CuratedRepoDialogs — render the same host here so fork / visibility /
+    // delete / dispatch keep working outside the curated looks.
+    CuratedRepoDialogs(
+        owner = owner,
+        repo = repo,
+        vm = vm,
+        repoData = repoData,
+        showForkDialog = showForkDialog,
+        onDismissFork = { showForkDialog = false },
+        showVisibilityDialog = showVisibilityDialog,
+        onDismissVisibility = { showVisibilityDialog = false },
+        showDeleteDialog = showDeleteDialog,
+        onDismissDelete = { showDeleteDialog = false },
+        showDispatchDialog = showDispatchDialog,
+        onDismissDispatch = { showDispatchDialog = false },
+    )
+
 }
 
 

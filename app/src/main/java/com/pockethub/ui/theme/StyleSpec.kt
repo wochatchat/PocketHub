@@ -139,8 +139,8 @@ private val inkLook = StyleLook(
         accent = Color(0xFF8FA9C4),
     ),
     shape = StyleShape(
-        hero = 20.dp, tile = 20.dp, plate = 24.dp, pill = 9999.dp,
-        disc = 24.dp, iconButton = 40.dp, tabItem = 9999.dp,
+        hero = 16.dp, tile = 16.dp, plate = 18.dp, pill = 9999.dp,
+        disc = 20.dp, iconButton = 40.dp, tabItem = 9999.dp,
     ),
     metrics = StyleMetrics(
         margin = 16.dp, platePadding = 16.dp, gridGap = 12.dp, sectionGap = 16.dp,
@@ -173,8 +173,8 @@ private val jewelLook = StyleLook(
         accent = Color(0xFF7EC8BE),
     ),
     shape = StyleShape(
-        hero = 30.dp, tile = 24.dp, plate = 26.dp, pill = 9999.dp,
-        disc = 28.dp, iconButton = 40.dp, tabItem = 9999.dp,
+        hero = 22.dp, tile = 18.dp, plate = 20.dp, pill = 9999.dp,
+        disc = 22.dp, iconButton = 40.dp, tabItem = 9999.dp,
     ),
     metrics = StyleMetrics(
         margin = 20.dp, platePadding = 20.dp, gridGap = 12.dp, sectionGap = 28.dp,

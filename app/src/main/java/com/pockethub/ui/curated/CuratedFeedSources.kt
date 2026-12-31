@@ -58,14 +58,12 @@ import com.pockethub.ui.components.Haptics
 import com.pockethub.ui.settings.FeedSourcesViewModel
 import com.pockethub.ui.settings.optionDescription
 import com.pockethub.ui.settings.optionDisplayName
-import com.pockethub.ui.theme.CornerBlob
 import com.pockethub.ui.theme.Hairline
 import com.pockethub.ui.theme.LexendFamily
 import com.pockethub.ui.theme.PlayfairFamily
 import com.pockethub.ui.theme.StyleLook
 import com.pockethub.ui.theme.StyleSpec
 import com.pockethub.ui.theme.jewelAt
-import com.pockethub.ui.theme.blobAt
 
 /**
  * Curated feed-source picker — the Ink & Stone / Jewel Serif Night chrome for
@@ -325,13 +323,6 @@ private fun CuratedFeedOptionRow(
                         .clickable(onClick = onClick)
                         .padding(horizontal = 16.dp, vertical = 13.dp),
                 ) { content(true) }
-                if (look.blobs.isNotEmpty()) {
-                    CornerBlob(
-                        style = look.blobAt(index),
-                        size = 16.dp,
-                        modifier = Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 10.dp),
-                    )
-                }
             }
         } else {
             Row(

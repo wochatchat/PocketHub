@@ -116,7 +116,6 @@ import com.pockethub.ui.repo.toggleReaction
 import com.pockethub.ui.repo.unresolveThread
 import com.pockethub.ui.repo.AddReviewerSheet
 import com.pockethub.ui.repo.ThreadState
-import com.pockethub.ui.theme.CornerBlob
 import com.pockethub.ui.theme.Hairline
 import com.pockethub.ui.theme.LexendFamily
 import com.pockethub.ui.theme.MonoFamily
@@ -126,7 +125,6 @@ import com.pockethub.ui.theme.StyleSpec
 import com.pockethub.ui.theme.semanticColors
 import kotlinx.coroutines.launch
 import java.text.DateFormat
-import com.pockethub.ui.theme.blobAt
 
 /**
  * Curated (Ink & Stone / Jewel Serif Night) rendering of the pull-request
@@ -939,10 +937,6 @@ private fun CuratedPrSummaryPlate(
                     )
                 }
             }
-        }
-        if (jewel) {
-            val blob = look.blobAt((pr.number))
-            CornerBlob(blob, size = 40.dp, modifier = Modifier.align(Alignment.TopEnd))
         }
     }
 }

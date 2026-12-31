@@ -78,15 +78,15 @@ fun CuratedBottomCapsule(
             .height(58.dp)
             .shadow(
                 elevation = 18.dp,
-                shape = RoundedCornerShape(29.dp),
+                shape = RoundedCornerShape(24.dp),
                 ambientColor = Color.Black.copy(alpha = 0.35f),
                 spotColor = Color.Black.copy(alpha = 0.45f),
             )
-            .clip(RoundedCornerShape(29.dp))
+            .clip(RoundedCornerShape(24.dp))
             .background(capsule)
             .then(
                 if (jewel) {
-                    Modifier.border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(29.dp))
+                    Modifier.border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(24.dp))
                 } else Modifier
             ),
         contentAlignment = Alignment.CenterStart,
@@ -104,7 +104,7 @@ fun CuratedBottomCapsule(
                     .offset(x = indicatorOffset)
                     .width(slotWidth)
                     .height(46.dp)
-                    .clip(RoundedCornerShape(23.dp))
+                    .clip(RoundedCornerShape(20.dp))
                     .background(inner),
             )
             Row(Modifier.fillMaxWidth()) {
@@ -124,7 +124,7 @@ fun CuratedBottomCapsule(
                         Modifier
                             .width(slotWidth)
                             .height(46.dp)
-                            .clip(RoundedCornerShape(23.dp))
+                            .clip(RoundedCornerShape(20.dp))
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,

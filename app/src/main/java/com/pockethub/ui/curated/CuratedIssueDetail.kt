@@ -86,13 +86,11 @@ import com.pockethub.ui.markdown.rememberGitHubLinkHandler
 import com.pockethub.ui.repo.AttachmentBar
 import com.pockethub.ui.components.rememberContrastColor
 import com.pockethub.ui.repo.IssueDetailViewModel
-import com.pockethub.ui.theme.CornerBlob
 import com.pockethub.ui.theme.Hairline
 import com.pockethub.ui.theme.LexendFamily
 import com.pockethub.ui.theme.StyleLook
 import com.pockethub.ui.theme.StyleSpec
 import kotlinx.coroutines.launch
-import com.pockethub.ui.theme.blobAt
 
 private val IssueInkBlue = Color(0xFF2563EB)
 
@@ -519,10 +517,6 @@ private fun CuratedIssueBodyTile(
                     onLinkClick = onLinkClick,
                 )
             }
-        }
-        if (jewel) {
-            val blob = look.blobAt((issue.number))
-            CornerBlob(blob, size = 40.dp, modifier = Modifier.align(Alignment.TopEnd).padding(top = 0.dp))
         }
     }
 }

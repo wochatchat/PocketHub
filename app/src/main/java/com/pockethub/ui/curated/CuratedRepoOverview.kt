@@ -53,13 +53,11 @@ import com.pockethub.ui.components.rememberRestorableScrollState
 import com.pockethub.ui.markdown.LinkKind
 import com.pockethub.ui.markdown.MarkdownText
 import com.pockethub.ui.markdown.rememberImageResolver
-import com.pockethub.ui.theme.CornerBlob
 import com.pockethub.ui.theme.Hairline
 import com.pockethub.ui.theme.LexendFamily
 import com.pockethub.ui.theme.StyleLook
 import com.pockethub.ui.theme.StyleSpec
 import com.pockethub.ui.theme.jewelAt
-import com.pockethub.ui.theme.blobAt
 
 /**
  * Curated repo overview tab (redesign v2).
@@ -374,13 +372,6 @@ private fun CuratedOverviewInfoCard(
                     }
                 }
             }
-        }
-        if (jewel && look.blobs.isNotEmpty()) {
-            CornerBlob(
-                style = look.blobAt(hueIndex),
-                size = 26.dp,
-                modifier = Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 12.dp),
-            )
         }
     }
 }

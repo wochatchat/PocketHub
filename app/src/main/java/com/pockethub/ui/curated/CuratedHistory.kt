@@ -52,14 +52,12 @@ import com.pockethub.ui.components.PhAsyncImage
 import com.pockethub.ui.components.languageColorHex
 import com.pockethub.ui.components.parseColorHex
 import com.pockethub.ui.history.HistoryViewModel
-import com.pockethub.ui.theme.CornerBlob
 import com.pockethub.ui.theme.Hairline
 import com.pockethub.ui.theme.LexendFamily
 import com.pockethub.ui.theme.PlayfairFamily
 import com.pockethub.ui.theme.StyleLook
 import com.pockethub.ui.theme.StyleSpec
 import com.pockethub.ui.theme.jewelAt
-import com.pockethub.ui.theme.blobAt
 
 /**
  * Curated browse-history screen (redesign v2) — same [HistoryViewModel] and
@@ -284,13 +282,6 @@ private fun CuratedHistoryRow(
                 )
                 Spacer(Modifier.width(12.dp))
                 body()
-            }
-            if (look.blobs.isNotEmpty()) {
-                CornerBlob(
-                    style = look.blobAt(index),
-                    size = 16.dp,
-                    modifier = Modifier.align(Alignment.TopEnd).padding(top = 7.dp, end = 10.dp),
-                )
             }
         }
     } else {

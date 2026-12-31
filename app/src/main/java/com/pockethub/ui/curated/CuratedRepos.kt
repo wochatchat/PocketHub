@@ -61,7 +61,6 @@ import com.pockethub.ui.theme.Motion
 import com.pockethub.ui.theme.PlayfairFamily
 import com.pockethub.ui.theme.StyleSpec
 import com.pockethub.ui.theme.StyleLook
-import com.pockethub.ui.theme.blobAt
 
 /** Ink & Stone metric palette (same pair as the explore card). */
 private val InkStarBlue = Color(0xFF2563EB)
@@ -483,7 +482,7 @@ private fun JewelReposList(
             isLoading && repos.isEmpty() -> items(3, key = { "repos_jewel_sk_$it" }) {
                 Box(
                     Modifier.fillMaxWidth().padding(top = 14.dp).height(168.dp)
-                        .clip(RoundedCornerShape(30.dp)).background(Color(0xFF1F1F1F)),
+                        .clip(RoundedCornerShape(22.dp)).background(Color(0xFF1F1F1F)),
                 )
             }
             error != null && repos.isEmpty() -> item(key = "repos_jewel_err") {
@@ -537,7 +536,7 @@ private fun JewelReposList(
 @Composable
 private fun JewelReposPill(tab: ReposTab, onTab: (ReposTab) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(24.dp)).background(Color.White).padding(4.dp),
+        Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(18.dp)).background(Color.White).padding(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         listOf(ReposTab.MINE to "Mine", ReposTab.STARRED to "Starred").forEach { (value, label) ->
@@ -599,7 +598,6 @@ private fun JewelRepoCard(
     val pal = look.palette
     val view = LocalView.current
     val tone = CuratedJewelTones[index % CuratedJewelTones.size]
-    val blob = look.blobAt(index)
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -610,7 +608,7 @@ private fun JewelRepoCard(
     Box(Modifier.fillMaxWidth().padding(top = 14.dp)) {
         Box(
             Modifier.fillMaxWidth().graphicsLayer { scaleX = scale; scaleY = scale }
-                .clip(RoundedCornerShape(30.dp)).background(tone)
+                .clip(RoundedCornerShape(22.dp)).background(tone)
                 .clickable(interactionSource = interaction, indication = null, onClick = onClick)
                 .padding(20.dp),
         ) {
@@ -692,12 +690,6 @@ private fun JewelRepoCard(
                 }
             }
         }
-        com.pockethub.ui.theme.CornerBlob(
-            style = blob,
-            size = 44.dp,
-            modifier = Modifier.align(Alignment.TopEnd)
-                .graphicsLayer { translationX = 12.dp.toPx(); translationY = (-14).dp.toPx() },
-        )
     }
 }
 

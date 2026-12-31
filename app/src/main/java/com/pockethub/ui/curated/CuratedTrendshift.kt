@@ -64,12 +64,10 @@ import com.pockethub.ui.explore.formatCount
 import com.pockethub.ui.trendshift.AchievementsCard
 import com.pockethub.ui.trendshift.MomentumCard
 import com.pockethub.ui.trendshift.TrendshiftRepoViewModel
-import com.pockethub.ui.theme.CornerBlob
 import com.pockethub.ui.theme.LexendFamily
 import com.pockethub.ui.theme.PlayfairFamily
 import com.pockethub.ui.theme.StyleLook
 import com.pockethub.ui.theme.StyleSpec
-import com.pockethub.ui.theme.blobAt
 
 /** Jewel tile tones — kept in step with JewelExplore's gems. */
 private val TsJewelTeal = Color(0xFF0F4A47)
@@ -430,16 +428,11 @@ private fun JewelTsHead(
     val (owner, name) = splitName(detail.full_name)
     val paletteIndex = detail.id.takeIf { it != 0 } ?: (detail.full_name.hashCode() and 0x7fffffff)
     val tone = TsJewelTones[paletteIndex % TsJewelTones.size]
-    val blob = look.blobAt(paletteIndex)
-    val pop = remember { Animatable(0f) }
-    LaunchedEffect(detail.full_name) {
-        pop.animateTo(1f, animationSpec = tween(280, easing = LinearOutSlowInEasing))
-    }
     Column(Modifier.fillMaxWidth().padding(horizontal = look.metrics.margin)) {
         Spacer(Modifier.height(14.dp))
         Box(Modifier.fillMaxWidth().padding(top = 14.dp)) {
             Box(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp)).background(tone)
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(tone)
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                         Haptics.tick(view); onOpenRepo()
                     }
@@ -485,16 +478,6 @@ private fun JewelTsHead(
                     }
                 }
             }
-            CornerBlob(
-                style = blob,
-                size = 44.dp,
-                modifier = Modifier.align(Alignment.TopEnd).padding(end = 14.dp).graphicsLayer {
-                    translationX = 12.dp.toPx()
-                    translationY = (-14).dp.toPx()
-                    scaleX = pop.value
-                    scaleY = pop.value
-                },
-            )
         }
         Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -645,7 +628,7 @@ private fun JewelTsAlsoTile(look: StyleLook, item: TrendshiftAlsoLike, index: In
     val view = LocalView.current
     val tone = TsJewelTones[(index + 1) % TsJewelTones.size]
     Box(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(tone)
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(tone)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                 Haptics.tick(view); onClick()
             }

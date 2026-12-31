@@ -62,7 +62,6 @@ import com.pockethub.ui.components.Haptics
 import com.pockethub.ui.components.rememberRestorableListState
 import com.pockethub.ui.download.DownloadTab
 import com.pockethub.ui.download.DownloadViewModel
-import com.pockethub.ui.theme.CornerBlob
 import com.pockethub.ui.theme.LexendFamily
 import com.pockethub.ui.theme.MonoFamily
 import com.pockethub.ui.theme.PlayfairFamily
@@ -71,7 +70,6 @@ import com.pockethub.ui.theme.StyleSpec
 import com.pockethub.util.humanBytes
 import java.io.File
 import com.pockethub.ui.theme.jewelAt
-import com.pockethub.ui.theme.blobAt
 
 /**
  * Curated downloads screen (redesign v2) — same [DownloadViewModel] and the
@@ -362,13 +360,6 @@ private fun CuratedDlTile(
                     .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
                     .padding(horizontal = 16.dp, vertical = 13.dp),
             ) { content() }
-            if (look.blobs.isNotEmpty()) {
-                CornerBlob(
-                    style = look.blobAt(index),
-                    size = 18.dp,
-                    modifier = Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 10.dp),
-                )
-            }
         }
     } else {
         Box(

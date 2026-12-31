@@ -70,12 +70,10 @@ import com.pockethub.ui.explore.LANGUAGES
 import com.pockethub.ui.explore.TIME_RANGES
 import com.pockethub.ui.explore.komiCategoryLabel
 import com.pockethub.ui.explore.komiPlatformLabel
-import com.pockethub.ui.theme.CornerBlob
 import com.pockethub.ui.theme.LexendFamily
 import com.pockethub.ui.theme.Motion
 import com.pockethub.ui.theme.PlayfairFamily
 import com.pockethub.ui.theme.StyleLook
-import com.pockethub.ui.theme.blobAt
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
@@ -98,8 +96,7 @@ private val JewelHairline = Color(0x24FFFFFF)
  * Composition: eyebrow chrome → two-voice serif display (italic lead + one
  * upright, yellow payload word) → one white pill (the single inverted block)
  * as the section switcher → small eyebrow filter tabs → a vertical stack of
- * jewel tiles, each carrying one flat organic blob overhanging its top-right
- * corner. Headline numerals stay tabular grotesk, never serif.
+ * jewel tiles. Headline numerals stay tabular grotesk, never serif.
  */
 @Composable
 fun JewelExploreScreen(
@@ -370,7 +367,7 @@ private fun JewelSectionPill(
     }
     val view = LocalView.current
     Row(
-        Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(24.dp)).background(Color.White).padding(4.dp),
+        Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(18.dp)).background(Color.White).padding(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         tabs.forEach { (value, label) ->
@@ -442,9 +439,8 @@ private object JewelPalette {
 }
 
 /**
- * A jewel tile: deep jewel-tone plate, serif title, one flat blob overhanging
- * the top-right corner (colour + shape = its theme). Bottom floor strip holds
- * the tabular grotesk metrics.
+ * A jewel tile: deep jewel-tone plate, serif title, tone-coloured plate face.
+ * Bottom floor strip holds the tabular grotesk metrics.
  */
 @Composable
 private fun JewelTile(
@@ -458,7 +454,6 @@ private fun JewelTile(
     val pal = look.palette
     val view = LocalView.current
     val tone = JewelTileTones[index % JewelTileTones.size]
-    val blob = look.blobAt(index)
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -466,11 +461,6 @@ private fun JewelTile(
         animationSpec = Motion.Lift,
         label = "jewel_tile_press",
     )
-    // The blob eases in with a small overshoot when the tile composes.
-    val blobPop = remember { Animatable(0f) }
-    LaunchedEffect(item.id) {
-        blobPop.animateTo(1f, animationSpec = tween(260 + (index % 4) * look.staggerMs, easing = androidx.compose.animation.core.LinearOutSlowInEasing))
-    }
     Box(modifier.fillMaxWidth().padding(top = 14.dp)) {
         Box(
             Modifier
@@ -479,7 +469,7 @@ private fun JewelTile(
                     scaleX = scale
                     scaleY = scale
                 }
-                .clip(RoundedCornerShape(30.dp))
+                .clip(RoundedCornerShape(22.dp))
                 .background(tone)
                 .clickable(interactionSource = interaction, indication = null, onClick = onClick)
                 .padding(20.dp),
@@ -559,20 +549,6 @@ private fun JewelTile(
                 }
             }
         }
-        // The corner blob sits on the tile edge, overhanging the top-right by 14dp.
-        CornerBlob(
-            style = blob,
-            size = 44.dp,
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 0.dp, end = 14.dp)
-                .graphicsLayer {
-                    translationX = 12.dp.toPx()
-                    translationY = (-14).dp.toPx()
-                    scaleX = blobPop.value
-                    scaleY = blobPop.value
-                },
-        )
     }
 }
 
@@ -594,7 +570,7 @@ private fun JewelMetric(icon: ImageVector, count: String) {
 @Composable
 private fun JewelTileSkeleton() {
     Box(
-        Modifier.fillMaxWidth().height(168.dp).clip(RoundedCornerShape(30.dp)).background(Color(0xFF1F1F1F)),
+        Modifier.fillMaxWidth().height(168.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xFF1F1F1F)),
     )
 }
 

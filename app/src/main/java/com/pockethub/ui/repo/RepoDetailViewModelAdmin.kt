@@ -23,7 +23,13 @@ internal fun RepoDetailViewModel.fork(owner: String, repo: String, newName: Stri
                     else "Forked to $trimmed"
                 }
             } else {
-                _forkMessage.update { "Fork failed: ${resp.code()}" }
+                _forkMessage.update {
+                    when (resp.code()) {
+                        422 -> "Fork failed: 422 (name already exists on this account?)"
+                        403 -> "Fork failed: 403 (token needs the repo scope)"
+                        else -> "Fork failed: ${resp.code()}"
+                    }
+                }
             }
         } catch (e: Exception) {
             issueReporter.reportError("RepoDetail", "fork", e)

@@ -60,12 +60,10 @@ import com.pockethub.ui.components.PhAsyncImage
 import com.pockethub.ui.profile.ProfileViewModel
 import com.pockethub.ui.repos.ReposTab
 import com.pockethub.ui.search.issueOwnerRepo
-import com.pockethub.ui.theme.CornerBlob
 import com.pockethub.ui.theme.LexendFamily
 import com.pockethub.ui.theme.PlayfairFamily
 import com.pockethub.ui.theme.StyleLook
 import com.pockethub.ui.theme.StyleSpec
-import com.pockethub.ui.theme.blobAt
 
 /**
  * Curated Profile tab for both styles. Data comes from the existing
@@ -516,7 +514,7 @@ private fun JewelProfile(
         item(key = "profile_jewel_card") {
             Box(Modifier.fillMaxWidth().padding(top = 6.dp)) {
                 Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp)).background(JewelProfileTeal).padding(20.dp),
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(JewelProfileTeal).padding(20.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Avatar(user, 56.dp, CircleShape, Color.White.copy(alpha = 0.15f), Color.White)
@@ -552,11 +550,6 @@ private fun JewelProfile(
                         JewelStat(curatedCount(starredTotal.toLong()), stringResource(R.string.curated_profile_stat_starred), Modifier.weight(1f))
                     }
                 }
-                CornerBlob(
-                    style = look.blobs.first(),
-                    size = 44.dp,
-                    modifier = Modifier.align(Alignment.TopEnd).graphicsLayer { translationX = 12.dp.toPx(); translationY = (-14).dp.toPx() },
-                )
             }
         }
         item(key = "profile_jewel_actions") {
@@ -595,7 +588,7 @@ private fun JewelProfile(
         }
         when {
             workLoading && workItems.isEmpty() -> items(3, key = { "profile_jewel_task_sk_$it" }) {
-                Box(Modifier.fillMaxWidth().height(96.dp).clip(RoundedCornerShape(24.dp)).background(Color(0xFF1F1F1F)))
+                Box(Modifier.fillMaxWidth().height(96.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xFF1F1F1F)))
             }
             workError != null && workItems.isEmpty() -> item(key = "profile_jewel_tasks_err") {
                 Column {
@@ -682,13 +675,12 @@ private fun JewelActionFlow(actions: List<ProfileAction>) {
 @Composable
 private fun JewelTaskCard(issue: com.pockethub.data.model.Issue, index: Int, look: StyleLook, onClick: () -> Unit) {
     val tone = JewelProfileTones[index % JewelProfileTones.size]
-    val blob = look.blobAt(index)
     val isPr = issue.pullRequest != null
     val repoFullName = issueOwnerRepo(issue)?.let { (o, n) -> "$o/$n" }
     val stamp = issue.updatedAt ?: issue.createdAt
     Box(Modifier.fillMaxWidth().padding(top = 14.dp)) {
         Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(tone)
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(tone)
                 .clickable(onClick = onClick).padding(18.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -740,11 +732,6 @@ private fun JewelTaskCard(issue: com.pockethub.data.model.Issue, index: Int, loo
                 )
             }
         }
-        CornerBlob(
-            style = blob,
-            size = 36.dp,
-            modifier = Modifier.align(Alignment.TopEnd).graphicsLayer { translationX = 10.dp.toPx(); translationY = (-12).dp.toPx() },
-        )
     }
 }
 

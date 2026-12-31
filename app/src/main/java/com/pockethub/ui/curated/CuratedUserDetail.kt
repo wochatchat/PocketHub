@@ -70,14 +70,12 @@ import com.pockethub.ui.components.Haptics
 import com.pockethub.ui.components.LoginReason
 import com.pockethub.ui.components.PhAsyncImage
 import com.pockethub.ui.components.rememberGuestGuard
-import com.pockethub.ui.theme.CornerBlob
 import com.pockethub.ui.theme.LexendFamily
 import com.pockethub.ui.theme.PlayfairFamily
 import com.pockethub.ui.theme.StyleLook
 import com.pockethub.ui.theme.StyleSpec
 import com.pockethub.ui.user.FollowListSheet
 import com.pockethub.ui.user.UserDetailViewModel
-import com.pockethub.ui.theme.blobAt
 
 /**
  * Curated user profile (Ink & Stone notebook page / Jewel Serif Night
@@ -528,14 +526,6 @@ private fun JewelUserHead(
                     }
                 }
             }
-            if (look.blobs.isNotEmpty()) {
-                CornerBlob(
-                    style = look.blobAt((login.hashCode() and 0x7fffffff)),
-                    size = 40.dp,
-                    modifier = Modifier.align(Alignment.TopEnd)
-                        .graphicsLayer { translationX = 10.dp.toPx(); translationY = (-12).dp.toPx() },
-                )
-            }
         }
         if (!isSelf && user != null) {
             Spacer(Modifier.height(14.dp))
@@ -671,7 +661,6 @@ private fun InkUserRepoRow(look: StyleLook, repo: Repository, rank: Int, onClick
 private fun JewelUserRepoCard(look: StyleLook, repo: Repository, index: Int, onClick: () -> Unit) {
     val pal = look.palette
     val tone = JewelTones[index % JewelTones.size]
-    val blob = look.blobAt(index)
     Box(Modifier.fillMaxWidth().padding(horizontal = look.metrics.margin, vertical = 4.dp).padding(top = 10.dp)) {
         Column(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(look.shape.tile)).background(tone)
@@ -725,11 +714,6 @@ private fun JewelUserRepoCard(look: StyleLook, repo: Repository, index: Int, onC
                 Text(curatedCount(repo.forks.toLong()), style = TextStyle(fontFamily = LexendFamily, fontWeight = FontWeight.Medium, fontSize = 12.sp, color = Color.White.copy(alpha = 0.86f), fontFeatureSettings = "tnum"))
             }
         }
-        CornerBlob(
-            style = blob,
-            size = 34.dp,
-            modifier = Modifier.align(Alignment.TopEnd).padding(end = 0.dp).graphicsLayer { translationX = 9.dp.toPx(); translationY = (-11).dp.toPx() },
-        )
     }
 }
 

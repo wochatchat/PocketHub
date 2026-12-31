@@ -83,14 +83,12 @@ import com.pockethub.ui.search.SearchTab
 import com.pockethub.ui.search.SearchViewModel
 import com.pockethub.ui.search.UsersFilterRow
 import com.pockethub.ui.search.issueOwnerRepo
-import com.pockethub.ui.theme.CornerBlob
 import com.pockethub.ui.theme.LexendFamily
 import com.pockethub.ui.theme.PlayfairFamily
 import com.pockethub.ui.theme.StyleLook
 import com.pockethub.ui.theme.StyleSpec
 import com.pockethub.ui.theme.currentStyleLook
 import com.pockethub.ui.theme.jewelAt
-import com.pockethub.ui.theme.blobAt
 
 /**
  * Curated search screen (redesign v2) — the same [SearchViewModel] and the
@@ -616,13 +614,6 @@ private fun CuratedResultPlate(
                     .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
                     .padding(horizontal = 16.dp, vertical = 13.dp),
             ) { content() }
-            if (look.blobs.isNotEmpty()) {
-                CornerBlob(
-                    style = look.blobAt(index),
-                    size = 18.dp,
-                    modifier = Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 10.dp),
-                )
-            }
         }
     } else {
         Row(

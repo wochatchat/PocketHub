@@ -67,7 +67,6 @@ import com.pockethub.ui.markdown.GitHubLinkNav
 import com.pockethub.ui.markdown.rememberGitHubLinkHandler
 import com.pockethub.ui.repo.CommitDetailViewModel
 import com.pockethub.ui.repo.CommitPatchPreview
-import com.pockethub.ui.theme.CornerBlob
 import com.pockethub.ui.theme.Hairline
 import com.pockethub.ui.theme.LexendFamily
 import com.pockethub.ui.theme.PlayfairFamily

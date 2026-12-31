@@ -55,7 +55,6 @@ import com.pockethub.ui.components.PhAsyncImage
 import com.pockethub.ui.components.rememberRestorableListState
 import com.pockethub.ui.repo.IssueStateFilter
 import com.pockethub.ui.repo.PRStateFilter
-import com.pockethub.ui.theme.CornerBlob
 import com.pockethub.ui.theme.Hairline
 import com.pockethub.ui.theme.LexendFamily
 import com.pockethub.ui.theme.StyleLook

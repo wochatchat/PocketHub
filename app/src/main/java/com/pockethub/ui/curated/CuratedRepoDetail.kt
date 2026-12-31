@@ -46,6 +46,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -76,7 +77,6 @@ import com.pockethub.ui.theme.LexendFamily
 import com.pockethub.ui.theme.StyleLook
 import com.pockethub.ui.theme.StyleSpec
 import com.pockethub.ui.theme.jewelAt
-import com.pockethub.ui.theme.blobAt
 
 /** Ink metric pair — identical to the explore / repos plates. */
 private val DetailStarBlue = Color(0xFF2563EB)
@@ -373,13 +373,6 @@ private fun JewelMasthead(look: StyleLook, owner: String, repo: String, data: Re
                 MonoLabel(data?.language ?: "", pal.secondary)
             }
         }
-        if (look.blobs.isNotEmpty()) {
-            com.pockethub.ui.theme.CornerBlob(
-                style = look.blobAt((owner.length + repo.length)),
-                size = 34.dp,
-                modifier = Modifier.align(Alignment.TopEnd).padding(top = 0.dp, end = 0.dp),
-            )
-        }
     }
 }
 
@@ -582,6 +575,13 @@ internal fun CuratedRepoDialogs(
 
     if (showForkDialog) {
         var forkName by remember { mutableStateOf(repo) }
+        // Keep the dialog (and its spinner) up until the request settles; the
+        // screen shows the outcome in a snackbar.
+        var wasForking by remember { mutableStateOf(false) }
+        LaunchedEffect(isForking) {
+            if (wasForking && !isForking) onDismissFork()
+            wasForking = isForking
+        }
         AlertDialog(
             onDismissRequest = { if (!isForking) onDismissFork() },
             title = { Text(stringResource(R.string.fork_dialog_title)) },
@@ -606,10 +606,7 @@ internal fun CuratedRepoDialogs(
             },
             confirmButton = {
                 TextButton(
-                    onClick = {
-                        onDismissFork()
-                        vm.fork(owner, repo, newName = forkName)
-                    },
+                    onClick = { vm.fork(owner, repo, newName = forkName) },
                     enabled = !isForking && forkName.trim().isNotEmpty(),
                 ) {
                     if (isForking) {

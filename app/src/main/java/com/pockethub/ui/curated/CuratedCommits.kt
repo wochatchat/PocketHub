@@ -46,7 +46,6 @@ import com.pockethub.data.remote.GitHubApi
 import com.pockethub.ui.components.PhAsyncImage
 import com.pockethub.ui.components.rememberRestorableListState
 import com.pockethub.ui.repo.CommitsViewModel
-import com.pockethub.ui.theme.CornerBlob
 import com.pockethub.ui.theme.Hairline
 import com.pockethub.ui.theme.LexendFamily
 import com.pockethub.ui.theme.StyleLook
@@ -55,7 +54,6 @@ import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
 import com.pockethub.ui.theme.jewelAt
-import com.pockethub.ui.theme.blobAt
 
 /**
  * Curated commits tab (redesign v2).
@@ -284,13 +282,6 @@ private fun JewelCommitTile(
                     MonoLabel(dateFmt.format(parseIsoDate(dateStr)), pal.tertiary, size = 10)
                 }
             }
-        }
-        if (look.blobs.isNotEmpty()) {
-            CornerBlob(
-                style = look.blobAt((commit.sha.hashCode() and 0x7fffffff)),
-                size = 16.dp,
-                modifier = Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 10.dp),
-            )
         }
     }
 }
