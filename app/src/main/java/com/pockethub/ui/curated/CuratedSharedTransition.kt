@@ -6,6 +6,8 @@ import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
@@ -43,6 +45,8 @@ val LocalNavAnimatedContentScope = compositionLocalOf<AnimatedContentScope?> { n
  */
 object CuratedSharedKeys {
     fun repo(fullName: String): Any = "repo:$fullName"
+    /** The repo card plate (list row → detail masthead). Distinct from [repo]. */
+    fun repoPlate(fullName: String): Any = "repoPlate:$fullName"
     fun user(login: String): Any = "user:$login"
     fun issue(owner: String, repo: String, number: Int): Any = "issue:$owner/$repo#$number"
     fun pr(owner: String, repo: String, number: Int): Any = "pr:$owner/$repo#$number"
@@ -76,10 +80,38 @@ fun Modifier.sharedElementFor(key: Any?, cornerRadius: Dp): Modifier {
 }
 
 /**
- * One tween path for every shared element: the list row should glide into
- * the masthead at the same pace the nav transition uses, no bounce.
+ * Shared *bounds* element for a whole card plate: the list row's plate morphs
+ * into the detail masthead plate while their contents cross-fade. A shared
+ * text alone reads as a flash on a 320 ms nav slide; the plate carries the eye
+ * across the screen so the transition is actually visible.
+ *
+ * @param key one of [CuratedSharedKeys] (`repoPlate`), the same on both ends
+ * @param cornerRadius clip rounding while the plate is in flight
+ */
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+fun Modifier.sharedPlateFor(key: Any?, cornerRadius: Dp): Modifier {
+    val scope = LocalSharedTransitionScope.current ?: return this
+    val contentScope = LocalNavAnimatedContentScope.current ?: return this
+    if (key == null) return this
+    val shape = RoundedCornerShape(cornerRadius)
+    return with(scope) {
+        this@sharedPlateFor.sharedBounds(
+            sharedContentState = rememberSharedContentState(key),
+            animatedVisibilityScope = contentScope,
+            enter = fadeIn(tween(durationMillis = 260, delayMillis = 60)),
+            exit = fadeOut(tween(durationMillis = 140)),
+            boundsTransform = curatedBoundsTransform,
+            clipInOverlayDuringTransition = OverlayClip(shape),
+        )
+    }
+}
+
+/**
+ * One tween path for every shared element: a long decelerating glide so the
+ * morph is unmistakable, then the content settles. No bounce.
  */
 @OptIn(ExperimentalSharedTransitionApi::class)
 private val curatedBoundsTransform = BoundsTransform { _, _ ->
-    tween<androidx.compose.ui.geometry.Rect>(durationMillis = 340, easing = FastOutSlowInEasing)
+    tween<androidx.compose.ui.geometry.Rect>(durationMillis = 460, easing = FastOutSlowInEasing)
 }

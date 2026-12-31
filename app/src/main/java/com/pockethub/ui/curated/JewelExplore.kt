@@ -465,6 +465,7 @@ private fun JewelTile(
         Box(
             Modifier
                 .fillMaxWidth()
+                .sharedPlateFor(CuratedSharedKeys.repoPlate("${item.owner}/${item.repo}"), 22.dp)
                 .graphicsLayer {
                     scaleX = scale
                     scaleY = scale

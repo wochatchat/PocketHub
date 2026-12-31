@@ -306,7 +306,9 @@ private fun InkRepoRow(repo: Repository, rank: Int, look: StyleLook, onClick: ()
     )
     Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp)) {
         Box(
-            Modifier.fillMaxWidth().graphicsLayer { scaleX = scale; scaleY = scale }
+            Modifier.fillMaxWidth()
+                .sharedPlateFor(CuratedSharedKeys.repoPlate("${repo.owner.login}/${repo.name}"), 20.dp)
+                .graphicsLayer { scaleX = scale; scaleY = scale }
                 .shadow(4.dp, RoundedCornerShape(20.dp), ambientColor = Color(0x14101014), spotColor = Color(0x24101014))
                 .clip(RoundedCornerShape(20.dp)).background(pal.plate)
                 .clickable(interactionSource = interaction, indication = null, onClick = onClick)
@@ -609,7 +611,9 @@ private fun JewelRepoCard(
     )
     Box(Modifier.fillMaxWidth().padding(top = 14.dp)) {
         Box(
-            Modifier.fillMaxWidth().graphicsLayer { scaleX = scale; scaleY = scale }
+            Modifier.fillMaxWidth()
+                .sharedPlateFor(CuratedSharedKeys.repoPlate("${repo.owner.login}/${repo.name}"), 22.dp)
+                .graphicsLayer { scaleX = scale; scaleY = scale }
                 .clip(RoundedCornerShape(22.dp)).background(tone)
                 .clickable(interactionSource = interaction, indication = null, onClick = onClick)
                 .padding(20.dp),

@@ -66,11 +66,12 @@ import com.pockethub.ui.theme.jewelAt
  * (README fetch, translation toggle, link routing) but renders Material cards.
  * This renderer keeps the contract and swaps only the surface language:
  *
- *  - Ink & Stone: one white notebook plate with hairline rules, mono metric
- *    triple, README section on the canvas under a ruled eyebrow.
- *  - Jewel Serif Night: a jewel-tile info block (hue from the repo id) with a
- *    corner blob, serif owner line, white pill translation toggle, README on
- *    a dark plate.
+ *  - Ink & Stone: README section on the canvas under a ruled eyebrow.
+ *  - Jewel Serif Night: README on a dark plate under a serif eyebrow.
+ *
+ * The repo facts (owner, homepage, licence, topics, metrics) are rendered by
+ * [CuratedMastheadInfo] inside the collapsible masthead above the tab strip,
+ * so this tab never repeats them.
  */
 @Composable
 fun CuratedRepoOverview(
@@ -96,9 +97,11 @@ fun CuratedRepoOverview(
         return
     }
     val data = repoData ?: return
-    val jewel = look.spec == StyleSpec.JewelSerifNight
     val scroll = rememberRestorableScrollState(contentReady = true)
 
+    // The repo facts (owner, homepage, licence, topics, metrics) live in the
+    // collapsible masthead above the tab strip — the overview tab only carries
+    // the README, so nothing is shown twice.
     Column(
         Modifier
             .fillMaxSize()
@@ -107,15 +110,6 @@ fun CuratedRepoOverview(
             .padding(top = look.metrics.sectionGap, bottom = look.metrics.bottomInset + 24.dp),
         verticalArrangement = Arrangement.spacedBy(look.metrics.gridGap),
     ) {
-        CuratedOverviewInfoCard(
-            look = look,
-            data = data,
-            jewel = jewel,
-            onTopicClick = onTopicClick,
-            onNavigateToRepo = onNavigateToRepo,
-            onLinkClick = onLinkClick,
-        )
-
         val showReadmeSection = readme != null || isLoading || isLoadingReadme || (readmeMissing && repoData != null)
         if (showReadmeSection) {
             CuratedReadmeSection(
@@ -145,7 +139,6 @@ private fun CuratedOverviewSkeleton(look: StyleLook) {
             .padding(horizontal = look.metrics.margin, vertical = look.metrics.sectionGap),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        SkeletonBox(Modifier.fillMaxWidth().height(120.dp), shape = RoundedCornerShape(look.shape.plate))
         SkeletonBox(Modifier.fillMaxWidth(0.55f).height(16.dp))
         SkeletonBox(Modifier.fillMaxWidth(0.85f).height(13.dp))
         SkeletonBox(Modifier.fillMaxWidth().height(180.dp), shape = RoundedCornerShape(look.shape.plate))
@@ -154,7 +147,7 @@ private fun CuratedOverviewSkeleton(look: StyleLook) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CuratedOverviewInfoCard(
+internal fun CuratedMastheadInfo(
     look: StyleLook,
     data: Repository,
     jewel: Boolean,
@@ -166,210 +159,201 @@ private fun CuratedOverviewInfoCard(
     val view = LocalView.current
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
-    val cardShape = RoundedCornerShape(if (jewel) look.shape.tile else look.shape.plate)
-    val hueIndex = (data.id.hashCode().let { it xor (it ushr 16) } and 0x7fffffff)
-    val hue = if (jewel) pal.jewelAt(hueIndex) else pal.well
     val hasForkChip = data.fork && data.parent != null
     val homepage = data.homepage?.takeIf { it.isNotBlank() }
     val license = data.license?.let { it.spdxId ?: it.name }?.takeIf { it.isNotBlank() }
 
-    Box(Modifier.fillMaxWidth()) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .background(if (jewel) hue.copy(alpha = 0.22f) else pal.plate, cardShape)
-                .then(if (jewel) Modifier else Modifier.border(1.dp, pal.rule, cardShape))
-                .padding(look.metrics.platePadding),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            // ── Owner row + copy pill ──
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(look.shape.pill))
-                        .clickable {
-                            Haptics.tick(view)
-                            onLinkClick(
-                                data.owner.htmlUrl ?: "https://github.com/${data.owner.login}",
-                                LinkKind.GITHUB_USER,
-                            )
-                        },
-                ) {
-                    PhAsyncImage(
-                        model = data.owner.avatarUrl,
-                        contentDescription = data.owner.login,
-                        modifier = Modifier.size(34.dp).clip(CircleShape),
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Column {
-                        Text(
-                            text = data.owner.login,
-                            style = TextStyle(
-                                fontFamily = LexendFamily,
-                                fontWeight = if (jewel) FontWeight.SemiBold else FontWeight.Bold,
-                                fontSize = 15.sp,
-                                lineHeight = 19.sp,
-                                color = pal.ink,
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+    Column(
+        Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(13.dp),
+    ) {
+        // ── Owner row + copy pill ──
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(look.shape.pill))
+                    .clickable {
+                        Haptics.tick(view)
+                        onLinkClick(
+                            data.owner.htmlUrl ?: "https://github.com/${data.owner.login}",
+                            LinkKind.GITHUB_USER,
                         )
-                        MonoLabel(
-                            text = data.fullName,
-                            color = if (jewel) pal.ink.copy(alpha = 0.72f) else pal.secondary,
-                            size = 10,
-                            maxLines = 1,
-                        )
-                    }
-                }
-                Spacer(Modifier.width(8.dp))
-                Box(
-                    Modifier
-                        .clip(RoundedCornerShape(look.shape.pill))
-                        .then(if (jewel) Modifier.border(1.dp, pal.rule, RoundedCornerShape(look.shape.pill)) else Modifier)
-                        .background(if (jewel) Color.Transparent else pal.well)
-                        .clickable {
-                            Haptics.tick(view)
-                            val url = data.htmlUrl ?: "https://github.com/${data.fullName}"
-                            clipboard.setText(AnnotatedString(url))
-                            Toast.makeText(context, context.getString(R.string.copied_toast), Toast.LENGTH_SHORT).show()
-                        }
-                        .padding(horizontal = 11.dp, vertical = 6.dp),
-                ) {
+                    },
+            ) {
+                PhAsyncImage(
+                    model = data.owner.avatarUrl,
+                    contentDescription = data.owner.login,
+                    modifier = Modifier.size(34.dp).clip(CircleShape),
+                )
+                Spacer(Modifier.width(10.dp))
+                Column {
                     Text(
-                        stringResource(R.string.copy_address),
+                        text = data.owner.login,
+                        style = TextStyle(
+                            fontFamily = LexendFamily,
+                            fontWeight = if (jewel) FontWeight.SemiBold else FontWeight.Bold,
+                            fontSize = 15.sp,
+                            lineHeight = 19.sp,
+                            color = pal.ink,
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    MonoLabel(
+                        text = data.fullName,
+                        color = if (jewel) pal.ink.copy(alpha = 0.72f) else pal.secondary,
+                        size = 10,
+                        maxLines = 1,
+                    )
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(look.shape.pill))
+                    .then(if (jewel) Modifier.border(1.dp, pal.rule, RoundedCornerShape(look.shape.pill)) else Modifier)
+                    .background(if (jewel) Color.Transparent else pal.well)
+                    .clickable {
+                        Haptics.tick(view)
+                        val url = data.htmlUrl ?: "https://github.com/${data.fullName}"
+                        clipboard.setText(AnnotatedString(url))
+                        Toast.makeText(context, context.getString(R.string.copied_toast), Toast.LENGTH_SHORT).show()
+                    }
+                    .padding(horizontal = 11.dp, vertical = 6.dp),
+            ) {
+                Text(
+                    stringResource(R.string.copy_address),
+                    style = TextStyle(
+                        fontFamily = LexendFamily,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 11.sp,
+                        color = if (jewel) pal.ink else pal.secondary,
+                    ),
+                )
+            }
+        }
+
+        if (jewel) Hairline(Modifier.fillMaxWidth(), pal.rule)
+
+        // ── Fork source chip ──
+        if (hasForkChip) {
+            val parent = data.parent!!
+            val parentOwner = parent.owner.login
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(look.shape.pill))
+                    .background(if (jewel) Color.Transparent else pal.well)
+                    .then(if (jewel) Modifier.border(1.dp, pal.rule, RoundedCornerShape(look.shape.pill)) else Modifier)
+                    .clickable {
+                        Haptics.tick(view)
+                        onNavigateToRepo(parentOwner, parent.name)
+                    }
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+            ) {
+                Icon(
+                    Icons.Outlined.CallSplit,
+                    contentDescription = null,
+                    modifier = Modifier.size(13.dp),
+                    tint = if (jewel) pal.accent else pal.secondary,
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    stringResource(R.string.repo_forked_from, "$parentOwner/${parent.name}"),
+                    style = TextStyle(
+                        fontFamily = LexendFamily,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 12.sp,
+                        color = pal.ink,
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
+        // ── Homepage link ──
+        if (homepage != null) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(look.shape.pill))
+                    .clickable { onLinkClick(homepage, LinkKind.EXTERNAL) }
+                    .padding(vertical = 2.dp),
+            ) {
+                Icon(
+                    Icons.Outlined.Language,
+                    contentDescription = null,
+                    modifier = Modifier.size(14.dp),
+                    tint = if (jewel) pal.accent else pal.ink,
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    homepage,
+                    style = TextStyle(
+                        fontFamily = LexendFamily,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 12.5.sp,
+                        color = if (jewel) pal.accent else pal.ink,
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
+        // ── Meta: license / updated ──
+        val metaParts = buildList {
+            license?.let { add(it) }
+            data.pushedAt?.let { iso ->
+                val ago = curatedAgo(iso)
+                if (ago.isNotBlank()) add(ago)
+            }
+        }
+        if (metaParts.isNotEmpty()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                metaParts.forEachIndexed { i, part ->
+                    if (i > 0) {
+                        Spacer(Modifier.width(8.dp))
+                        Box(Modifier.size(3.dp).clip(CircleShape).background(pal.tertiary))
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    MonoLabel(part, pal.secondary, size = 11)
+                }
+            }
+        }
+
+        // ── Topics ──
+        if (data.topics.isNotEmpty()) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                data.topics.take(12).forEach { topic ->
+                    Text(
+                        topic,
                         style = TextStyle(
                             fontFamily = LexendFamily,
                             fontWeight = FontWeight.Medium,
                             fontSize = 11.sp,
                             color = if (jewel) pal.ink else pal.secondary,
                         ),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(look.shape.pill))
+                            .background(if (jewel) Color.Transparent else pal.well)
+                            .then(if (jewel) Modifier.border(1.dp, pal.rule, RoundedCornerShape(look.shape.pill)) else Modifier)
+                            .clickable { onTopicClick(topic) }
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
                     )
                 }
-            }
-
-            if (jewel) Hairline(Modifier.fillMaxWidth(), pal.rule)
-
-            // ── Fork source chip ──
-            if (hasForkChip) {
-                val parent = data.parent!!
-                val parentOwner = parent.owner.login
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(look.shape.pill))
-                        .background(if (jewel) Color.Transparent else pal.well)
-                        .then(if (jewel) Modifier.border(1.dp, pal.rule, RoundedCornerShape(look.shape.pill)) else Modifier)
-                        .clickable {
-                            Haptics.tick(view)
-                            onNavigateToRepo(parentOwner, parent.name)
-                        }
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                ) {
-                    Icon(
-                        Icons.Outlined.CallSplit,
-                        contentDescription = null,
-                        modifier = Modifier.size(13.dp),
-                        tint = if (jewel) pal.accent else pal.secondary,
-                    )
-                    Spacer(Modifier.width(6.dp))
+                if (data.topics.size > 12) {
                     Text(
-                        stringResource(R.string.repo_forked_from, "$parentOwner/${parent.name}"),
-                        style = TextStyle(
-                            fontFamily = LexendFamily,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 12.sp,
-                            color = pal.ink,
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        "+${data.topics.size - 12}",
+                        style = TextStyle(fontFamily = LexendFamily, fontSize = 11.sp, color = pal.tertiary),
+                        modifier = Modifier.padding(vertical = 5.dp),
                     )
-                }
-            }
-
-            // ── Homepage link ──
-            if (homepage != null) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(look.shape.pill))
-                        .clickable { onLinkClick(homepage, LinkKind.EXTERNAL) }
-                        .padding(vertical = 2.dp),
-                ) {
-                    Icon(
-                        Icons.Outlined.Language,
-                        contentDescription = null,
-                        modifier = Modifier.size(14.dp),
-                        tint = if (jewel) pal.accent else pal.ink,
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        homepage,
-                        style = TextStyle(
-                            fontFamily = LexendFamily,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 12.5.sp,
-                            color = if (jewel) pal.accent else pal.ink,
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-
-            // ── Meta: license / updated ──
-            val metaParts = buildList {
-                license?.let { add(it) }
-                data.pushedAt?.let { iso ->
-                    val ago = curatedAgo(iso)
-                    if (ago.isNotBlank()) add(ago)
-                }
-            }
-            if (metaParts.isNotEmpty()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    metaParts.forEachIndexed { i, part ->
-                        if (i > 0) {
-                            Spacer(Modifier.width(8.dp))
-                            Box(Modifier.size(3.dp).clip(CircleShape).background(pal.tertiary))
-                            Spacer(Modifier.width(8.dp))
-                        }
-                        MonoLabel(part, pal.secondary, size = 11)
-                    }
-                }
-            }
-
-            // ── Topics ──
-            if (data.topics.isNotEmpty()) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    data.topics.take(12).forEach { topic ->
-                        Text(
-                            topic,
-                            style = TextStyle(
-                                fontFamily = LexendFamily,
-                                fontWeight = FontWeight.Medium,
-                                fontSize = 11.sp,
-                                color = if (jewel) pal.ink else pal.secondary,
-                            ),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(look.shape.pill))
-                                .background(if (jewel) Color.Transparent else pal.well)
-                                .then(if (jewel) Modifier.border(1.dp, pal.rule, RoundedCornerShape(look.shape.pill)) else Modifier)
-                                .clickable { onTopicClick(topic) }
-                                .padding(horizontal = 10.dp, vertical = 5.dp),
-                        )
-                    }
-                    if (data.topics.size > 12) {
-                        Text(
-                            "+${data.topics.size - 12}",
-                            style = TextStyle(fontFamily = LexendFamily, fontSize = 11.sp, color = pal.tertiary),
-                            modifier = Modifier.padding(vertical = 5.dp),
-                        )
-                    }
                 }
             }
         }

@@ -77,21 +77,58 @@ import com.pockethub.ui.theme.LexendFamily
 import com.pockethub.ui.theme.StyleLook
 import com.pockethub.ui.theme.StyleSpec
 import com.pockethub.ui.theme.jewelAt
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import com.pockethub.ui.markdown.LinkKind
+import com.pockethub.ui.theme.Hairline
 
 /** Ink metric pair — identical to the explore / repos plates. */
 private val DetailStarBlue = Color(0xFF2563EB)
 private val DetailForkAmber = Color(0xFFD97706)
 
 /**
- * Curated repo-detail chrome: masthead card + tab pill strip. The tab bodies
- * stay the legacy [Overview]/[Code]/[Issues]… composables so every pipe
- * (README rendering, translation, code browsing, workflow dispatch) keeps
- * working unchanged; only the shell around them is curated.
+ * Scroll-driven collapse state for the repo-detail masthead.
+ *
+ * The host screen owns one instance and feeds it scroll deltas through a
+ * `NestedScrollConnection`; the header reads it to shrink the masthead and to
+ * fade the repo name into the pinned top bar (collapsing-toolbar behaviour).
+ */
+@Stable
+class CollapsingHeaderState {
+    /** Natural height of the masthead block, measured once it is laid out. */
+    var expandedHeightPx by mutableFloatStateOf(0f)
+
+    /** How much of the masthead is currently scrolled away (0 = expanded). */
+    var collapsedPx by mutableFloatStateOf(0f)
+
+    /** 0 = expanded, 1 = fully collapsed. */
+    val fraction: Float
+        get() = if (expandedHeightPx > 0f) (collapsedPx / expandedHeightPx).coerceIn(0f, 1f) else 0f
+}
+
+/**
+ * Curated repo-detail chrome: pinned top bar, collapsing masthead, pinned tab
+ * strip. The tab bodies stay the legacy [Overview]/[Code]/[Issues]…
+ * composables so every pipe (README rendering, translation, code browsing,
+ * workflow dispatch) keeps working unchanged; only the shell around them is
+ * curated.
+ *
+ * The masthead is the single home for repo facts (name, description, metrics,
+ * owner, homepage, licence, topics) — the overview tab no longer repeats them.
+ * It collapses with the scroll like a Material collapsing toolbar and the repo
+ * name fades into the pinned bar.
  *
  * Ink & Stone: white masthead plate with overhanging display rank, black disc
- * glyph + star/fork metrics, then a black segmented tab pill.
- * Jewel Serif Night: jewel-tile header (hue from the repo id) with a corner
- * blob, serif name, one white tab pill with a black selected capsule.
+ * glyph + star/fork metrics, black segmented tab pill.
+ * Jewel Serif Night: jewel-tile header (hue from the repo id) with serif name,
+ * one white tab pill with a black selected capsule.
  */
 @Composable
 fun CuratedRepoHeader(
@@ -116,9 +153,15 @@ fun CuratedRepoHeader(
     onShare: () -> Unit,
     onToggleVisibility: () -> Unit,
     onDelete: () -> Unit,
+    onTopicClick: (String) -> Unit,
+    onNavigateToRepo: (String, String) -> Unit,
+    onLinkClick: (String, LinkKind) -> Unit,
+    collapse: CollapsingHeaderState,
 ) {
     val pal = look.palette
+    val density = LocalDensity.current
     Column(Modifier.fillMaxWidth().background(pal.canvas)) {
+        // Pinned top bar — the repo name fades in as the masthead scrolls away.
         Column(Modifier.statusBarsPadding().padding(horizontal = look.metrics.margin)) {
             HeaderBar(
                 look = look,
@@ -128,33 +171,67 @@ fun CuratedRepoHeader(
                 isWatching = isWatching,
                 canDelete = canDelete,
                 isBusy = isBusy,
+                collapse = collapse,
                 onBack = onBack,
                 onTogglePin = onTogglePin,
                 onToggleWatch = onToggleWatch,
                 onToggleVisibility = onToggleVisibility,
                 onDelete = onDelete,
             )
-            Spacer(Modifier.height(10.dp))
-            when (look.spec) {
-                StyleSpec.JewelSerifNight -> JewelMasthead(look, owner, repo, data)
-                StyleSpec.InkStone -> InkMasthead(look, owner, repo, data)
+            Spacer(Modifier.height(4.dp))
+        }
+
+        // Collapsing block: laid out at its natural height, then clipped and
+        // translated up as the scroll progresses.
+        val visibleHeight = if (collapse.expandedHeightPx > 0f) {
+            (collapse.expandedHeightPx - collapse.collapsedPx).coerceAtLeast(0f)
+        } else {
+            null
+        }
+        Box(
+            Modifier.fillMaxWidth()
+                .then(
+                    if (visibleHeight != null) Modifier.height(with(density) { visibleHeight.toDp() })
+                    else Modifier,
+                )
+                .clipToBounds(),
+        ) {
+            Column(
+                Modifier.fillMaxWidth()
+                    .wrapContentHeight(Alignment.Top, unbounded = true)
+                    .offset { IntOffset(0, -collapse.collapsedPx.roundToInt()) }
+                    .onSizeChanged { collapse.expandedHeightPx = it.height.toFloat() }
+                    .padding(horizontal = look.metrics.margin),
+            ) {
+                when (look.spec) {
+                    StyleSpec.JewelSerifNight -> JewelMasthead(
+                        look, owner, repo, data, onTopicClick, onNavigateToRepo, onLinkClick,
+                    )
+                    StyleSpec.InkStone -> InkMasthead(
+                        look, owner, repo, data, onTopicClick, onNavigateToRepo, onLinkClick,
+                    )
+                }
+                Spacer(Modifier.height(14.dp))
+                ActionStrip(
+                    look = look,
+                    isStarred = isStarred,
+                    isForking = isForking,
+                    isStarDisabled = data == null,
+                    onToggleStar = onToggleStar,
+                    onFork = onFork,
+                    onShare = onShare,
+                )
+                Spacer(Modifier.height(10.dp))
             }
-            Spacer(Modifier.height(16.dp))
+        }
+
+        // Pinned tab strip.
+        Column(Modifier.padding(horizontal = look.metrics.margin)) {
             if (look.spec == StyleSpec.JewelSerifNight) {
                 JewelTabPill(look, tabs, selectedIndex, onSelectTab)
             } else {
                 InkTabSegments(look, tabs, selectedIndex, onSelectTab)
             }
-            Spacer(Modifier.height(8.dp))
-            ActionStrip(
-                look = look,
-                isStarred = isStarred,
-                isForking = isForking,
-                isStarDisabled = data == null,
-                onToggleStar = onToggleStar,
-                onFork = onFork,
-                onShare = onShare,
-            )
             Spacer(Modifier.height(8.dp))
         }
     }
@@ -171,6 +248,7 @@ private fun HeaderBar(
     isWatching: Boolean,
     canDelete: Boolean,
     isBusy: Boolean,
+    collapse: CollapsingHeaderState,
     onBack: () -> Unit,
     onTogglePin: () -> Unit,
     onToggleWatch: () -> Unit,
@@ -185,7 +263,17 @@ private fun HeaderBar(
             Haptics.tick(view); onBack()
         }
         Spacer(Modifier.width(4.dp))
-        Eyebrow(owner, pal.secondary, modifier = Modifier.weight(1f))
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            Eyebrow(owner, pal.secondary)
+            Spacer(Modifier.width(6.dp))
+            // Only reads the collapse state in the draw phase — no recomposition
+            // of the bar while scrolling.
+            Eyebrow(
+                text = repo,
+                color = pal.ink,
+                modifier = Modifier.graphicsLayer { alpha = collapse.fraction },
+            )
+        }
         GhostIcon(
             look,
             Icons.Outlined.PushPin,
@@ -255,11 +343,21 @@ private fun GhostIcon(
 // ── Mastheads ─────────────────────────────────────────────────────────────────
 
 @Composable
-private fun InkMasthead(look: StyleLook, owner: String, repo: String, data: Repository?) {
+private fun InkMasthead(
+    look: StyleLook,
+    owner: String,
+    repo: String,
+    data: Repository?,
+    onTopicClick: (String) -> Unit,
+    onNavigateToRepo: (String, String) -> Unit,
+    onLinkClick: (String, LinkKind) -> Unit,
+) {
     val pal = look.palette
+    val shape = RoundedCornerShape(look.shape.plate)
     Column(
         Modifier.fillMaxWidth()
-            .background(pal.plate, RoundedCornerShape(look.shape.plate))
+            .sharedPlateFor(CuratedSharedKeys.repoPlate("$owner/$repo"), look.shape.plate)
+            .background(pal.plate, shape)
             .padding(horizontal = 18.dp, vertical = 18.dp),
     ) {
         Row(verticalAlignment = Alignment.Top) {
@@ -275,7 +373,7 @@ private fun InkMasthead(look: StyleLook, owner: String, repo: String, data: Repo
                     Text(
                         text = desc,
                         style = MaterialTheme.typography.bodyMedium.copy(color = pal.secondary),
-                        maxLines = 3,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -284,14 +382,13 @@ private fun InkMasthead(look: StyleLook, owner: String, repo: String, data: Repo
             Column(horizontalAlignment = Alignment.End) {
                 if (data?.private == true) {
                     Icon(Icons.Outlined.Lock, null, tint = pal.tertiary, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.height(6.dp))
                 }
-                Spacer(Modifier.height(6.dp))
                 MonoLabel(
                     text = data?.language ?: "—",
                     color = pal.tertiary,
                     size = 11,
                 )
-                (data?.language ?: "").takeIf { it.isNotBlank() }?.let { }
             }
         }
         Spacer(Modifier.height(14.dp))
@@ -318,17 +415,40 @@ private fun InkMasthead(look: StyleLook, owner: String, repo: String, data: Repo
                 unitSize = 11,
             )
         }
+        if (data != null) {
+            Spacer(Modifier.height(14.dp))
+            Hairline(Modifier.fillMaxWidth(), pal.rule)
+            Spacer(Modifier.height(14.dp))
+            CuratedMastheadInfo(
+                look = look,
+                data = data,
+                jewel = false,
+                onTopicClick = onTopicClick,
+                onNavigateToRepo = onNavigateToRepo,
+                onLinkClick = onLinkClick,
+            )
+        }
     }
 }
 
 @Composable
-private fun JewelMasthead(look: StyleLook, owner: String, repo: String, data: Repository?) {
+private fun JewelMasthead(
+    look: StyleLook,
+    owner: String,
+    repo: String,
+    data: Repository?,
+    onTopicClick: (String) -> Unit,
+    onNavigateToRepo: (String, String) -> Unit,
+    onLinkClick: (String, LinkKind) -> Unit,
+) {
     val pal = look.palette
     val hue = look.palette.jewelAt(owner.length + repo.length)
+    val shape = RoundedCornerShape(look.shape.hero)
     Box(Modifier.fillMaxWidth()) {
         Column(
             Modifier.fillMaxWidth()
-                .background(hue.copy(alpha = 0.16f), RoundedCornerShape(look.shape.hero))
+                .sharedPlateFor(CuratedSharedKeys.repoPlate("$owner/$repo"), look.shape.hero)
+                .background(hue.copy(alpha = 0.16f), shape)
                 .padding(horizontal = 20.dp, vertical = 20.dp),
         ) {
             Eyebrow(owner, pal.secondary)
@@ -351,7 +471,7 @@ private fun JewelMasthead(look: StyleLook, owner: String, repo: String, data: Re
                 Text(
                     text = desc,
                     style = MaterialTheme.typography.bodyMedium.copy(color = pal.secondary),
-                    maxLines = 3,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -371,6 +491,19 @@ private fun JewelMasthead(look: StyleLook, owner: String, repo: String, data: Re
                     MonoLabel(curatedCount((data?.forks ?: 0).toLong()), pal.ink)
                 }
                 MonoLabel(data?.language ?: "", pal.secondary)
+            }
+            if (data != null) {
+                Spacer(Modifier.height(14.dp))
+                Hairline(Modifier.fillMaxWidth(), pal.rule)
+                Spacer(Modifier.height(14.dp))
+                CuratedMastheadInfo(
+                    look = look,
+                    data = data,
+                    jewel = true,
+                    onTopicClick = onTopicClick,
+                    onNavigateToRepo = onNavigateToRepo,
+                    onLinkClick = onLinkClick,
+                )
             }
         }
     }

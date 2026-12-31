@@ -521,6 +521,7 @@ fun InkRepoCard(
         Box(
             Modifier
                 .fillMaxWidth()
+                .sharedPlateFor(CuratedSharedKeys.repoPlate("${item.owner}/${item.repo}"), 20.dp)
                 .graphicsLayer {
                     scaleX = scale
                     scaleY = scale

@@ -36,6 +36,7 @@ import com.pockethub.data.model.Repository
 import com.pockethub.data.remote.GitHubApi
 import com.pockethub.ui.components.RefreshContainer
 import com.pockethub.ui.curated.CuratedRepoHeader
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import com.pockethub.ui.repo.loadMoreIssues
 import com.pockethub.ui.repo.loadMorePulls
 import com.pockethub.ui.repo.setWorkflowFilter
@@ -163,8 +164,33 @@ internal fun CuratedRepoChrome(
         },
     )
 
+    // Collapsing masthead (CollapsingToolbarLayout behaviour): the scroll delta
+    // is consumed here while the masthead slides away, and the same delta
+    // brings it back once the user scrolls the other way. Consuming in
+    // onPreScroll (outermost first) also keeps pull-to-refresh from stealing
+    // the downward drag while the masthead is collapsed.
+    val headerCollapse = remember { com.pockethub.ui.curated.CollapsingHeaderState() }
+    val headerScroll = remember(headerCollapse) {
+        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            override fun onPreScroll(
+                available: androidx.compose.ui.geometry.Offset,
+                source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
+            ): androidx.compose.ui.geometry.Offset {
+                val max = headerCollapse.expandedHeightPx
+                if (max <= 0f || available.y == 0f) return androidx.compose.ui.geometry.Offset.Zero
+                val old = headerCollapse.collapsedPx
+                // available.y < 0 == scrolling forward: collapse the masthead.
+                val next = (old - available.y).coerceIn(0f, max)
+                headerCollapse.collapsedPx = next
+                return androidx.compose.ui.geometry.Offset(0f, -(next - old))
+            }
+        }
+    }
+
     Box(Modifier.fillMaxSize()) {
-    Column(Modifier.fillMaxSize()) {
+    Column(
+        Modifier.fillMaxSize().nestedScroll(headerScroll),
+    ) {
         CuratedRepoHeader(
             look = look,
             owner = owner,
@@ -187,6 +213,10 @@ internal fun CuratedRepoChrome(
             onShare = onShare,
             onToggleVisibility = onToggleVisibility,
             onDelete = onDelete,
+            onTopicClick = { topic -> onNavigateToSearch(topic) },
+            onNavigateToRepo = onNavigateToRepo,
+            onLinkClick = linkHandler,
+            collapse = headerCollapse,
         )
 
         if (error != null && current != RepoTab.OVERVIEW) {
